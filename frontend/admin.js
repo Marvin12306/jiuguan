@@ -1,0 +1,318 @@
+const root = document.querySelector("#app");
+const notice = document.querySelector("#notice");
+let token = sessionStorage.getItem("jiuguan.session") || "";
+let me = null;
+let renderVersion = 0;
+let noticeTimer;
+let loading = false;
+
+const escape = value => String(value ?? "").replace(/[&<>"']/g, char =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
+const nav = (path, label, css = "") => `<a href="#${path}" class="btn ${css}">${label}</a>`;
+const action = (name, label, css = "") => `<button type="button" data-action="${name}" class="${css}">${label}</button>`;
+const badge = (text, css = "") => `<span class="tag ${css}">${escape(text)}</span>`;
+const statusLabel = { recruiting:"招募中", locked:"已锁定", disbanded:"已解散", cancelled:"已取消" };
+const date = value => new Intl.DateTimeFormat("zh-CN", {
+  timeZone:"Asia/Shanghai", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+}).format(new Date(value));
+const pageHead = (title, text = "", controls = "") =>
+  `<div class="page-head"><div><h1>${escape(title)}</h1><p>${escape(text)}</p></div><div class="actions">${controls}</div></div>`;
+
+function storeSession(value) {
+  token = value;
+  if (value) sessionStorage.setItem("jiuguan.session", value);
+  else { sessionStorage.removeItem("jiuguan.session"); me = null; }
+}
+
+async function api(path, method = "GET", body) {
+  const headers = new Headers();
+  if (token) headers.set("Authorization", "Bearer " + token);
+  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch("/api/v1" + path, {
+    method, headers, cache:"no-store", body:body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (response.status === 204) return null;
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith("/auth/")) storeSession("");
+    throw new Error(result?.message || ({400:"请检查填写内容",401:"请先登录",403:"当前账号没有权限",404:"记录不存在"}[response.status] ?? "请求失败，请重试"));
+  }
+  return result;
+}
+
+function showNotice(text, error = false) {
+  notice.textContent = text;
+  notice.toggleAttribute("data-error", error);
+  notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice.hidden = true; }, 4500);
+}
+
+const eventStatus = {registration_open:"报名中",draw_blocked:"待处理",drawn:"已分桌",running:"进行中",results_public:"成绩已公示",completed:"已结束",cancelled:"已取消"};
+const caseStatus={pending:"待处理",investigating:"核查中",resolved:"已处理",dismissed:"已驳回"};
+const caseKinds={result_appeal:"成绩异议",content_report:"内容举报"};
+let caseFilters={status:"",kind:""};
+
+
+function shell(content) {
+  root.innerHTML=`<div class="live-shell admin-shell"><header class="live-header">
+    <a class="brand" href="#admin"><span class="brand-mark" aria-hidden="true">✦</span><span>酒馆运营后台</span></a>
+    ${me?`<div class="actions"><span>${escape(me.displayName)}</span>${action("logout","退出登录","quiet")}</div>`:""}
+  </header><main>${content}</main></div>`;
+}
+
+function loginForm() {
+  return `<section class="panel admin-login"><h1>管理员登录</h1>
+    <form class="stack" data-form="login">
+      <label>用户名<input name="username" autocomplete="username" required></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <p role="alert" class="auth-error" hidden></p>
+      <button class="primary">登录后台</button>
+    </form>
+  </section>`;
+}
+
+const adminSections={overview:"运营概览",players:"玩家管理",cars:"车队管理",events:"赛事管理",cases:"举报与异议",audit:"操作记录"};
+
+function adminShell(section, content) {
+  return pageHead("平台运营后台")+
+    `<div class="admin-layout"><nav class="panel admin-nav" aria-label="后台导航">
+      ${Object.entries(adminSections).map(([key,label])=>`<a href="#admin${key==="overview"?"":"/"+key}" ${key===section?'aria-current="page"':""}>${label}</a>`).join("")}
+    </nav><div class="stack admin-content">${content}</div></div>`;
+}
+
+const playersStatus={active:"正常",restricted:"受限",closed:"已关闭"};
+const auditKinds={player:"玩家",car:"车队",event:"赛事",moderation_case:"反馈"};
+const auditActions={
+  "player.status_updated":"变更账号状态",
+  "car.moderation_cancelled":"关闭车队",
+  "event.cancelled":"取消赛事",
+  "event.organizer_changed":"更换主办方",
+  "moderation.case_updated":"处理反馈"
+};
+
+function auditList(entries) {
+  if(!entries.length) return "<p>暂无符合条件的操作记录。</p>";
+  return `<ol class="admin-audit-list">${entries.map(entry=>{
+    const paths={player:"players",car:"cars",event:"events"};
+    const target=paths[entry.targetType]&&/^\d+$/.test(entry.targetId)?
+      nav(`admin/${paths[entry.targetType]}/${entry.targetId}`,escape(entry.targetName),"quiet"):escape(entry.targetName);
+    const statuses={player:playersStatus,car:statusLabel,event:eventStatus,moderation_case:caseStatus}[entry.targetType]||{};
+    const transition=entry.beforeStatus&&entry.afterStatus?
+      ` · ${escape(statuses[entry.beforeStatus]||entry.beforeStatus)} → ${escape(statuses[entry.afterStatus]||entry.afterStatus)}`:"";
+    return `<li><div><strong>${auditActions[entry.action]}</strong> ${target}</div>
+      <small>${date(entry.occurredAt)} · ${escape(entry.actor||"系统维护")}${transition}</small>
+      ${entry.reason?`<p class="event-instructions">${escape(entry.reason)}</p>`:""}</li>`;
+  }).join("")}</ol>`;
+}
+
+function adminPagination(page,hasNext,pageLink) {
+  return `<div class="actions admin-pagination">${page>1?nav(pageLink(page-1),"上一页","quiet"):""}<span>第 ${page} 页</span>${hasNext?nav(pageLink(page+1),"下一页","quiet"):""}</div>`;
+}
+
+async function auditPage(params) {
+  const kind=params.get("kind")||"";
+  const page=Number(params.get("page")||1);
+  const data=await api("/admin/audit?"+new URLSearchParams({kind,page}));
+  return adminShell("audit",`<section class="panel"><h2>操作记录</h2>
+    <form class="admin-search" data-form="audit-search">
+      <label>记录类型<select name="kind"><option value="">全部类型</option>
+        ${Object.entries(auditKinds).map(([value,label])=>`<option value="${value}" ${kind===value?"selected":""}>${label}</option>`).join("")}
+      </select></label><button class="primary">筛选</button>
+    </form>
+    ${auditList(data.entries)}
+    ${adminPagination(page,data.hasNext,number=>"admin/audit?"+new URLSearchParams({kind,page:number}))}
+  </section>`);
+}
+
+async function adminPage(route) {
+  const [path,query=""]=route.split("?");
+  const [,resource,id]=path.split("/");
+  const section=resource||"overview";
+  if(id) return adminRecord(section,id,new URLSearchParams(query).get("from")==="cases");
+  if(section==="cases") return adminShell(section,await cases());
+  if(section==="audit") return auditPage(new URLSearchParams(query));
+  if(section==="overview"){
+    const [overview,audit]=await Promise.all([api("/admin/overview"),api("/admin/audit?limit=5")]);
+    const metrics=[["players","注册玩家",overview.players],["cars","招募或锁定中的车队",overview.activeCars],
+      ["events","待分桌或进行中的赛事",overview.activeEvents],["cases","待处理反馈",overview.openCases]];
+    return adminShell(section,`<section aria-labelledby="admin-overview"><h2 id="admin-overview">运营概览</h2>
+      <div class="admin-metric-grid">${metrics.map(([key,label,count])=>`<a class="card admin-stat" href="#admin/${key}"><span>${label}</span><strong>${count}</strong><small>${adminSections[key]} →</small></a>`).join("")}</div></section>
+      <section class="panel"><div class="score-title"><h2>最近操作</h2>${nav("admin/audit","查看全部","quiet")}</div>${auditList(audit.entries)}</section>`);
+  }
+  const params=new URLSearchParams(query);
+  const search=params.get("q")||"";
+  const page=Number(params.get("page")||1);
+  const status=params.get("status")||"";
+  const data=await api("/admin/directory/"+section+"?"+new URLSearchParams({q:search,status,page}));
+  const labels=section==="players"?playersStatus:
+    section==="cars"?statusLabel:{...eventStatus,draft:"草稿",draw_pending:"待分桌"};
+  const related={players:"战网 ID",cars:"队长",events:"主办方"}[section];
+  const pageLink=number=>`admin/${section}?`+new URLSearchParams({q:search,status,page:number});
+  return adminShell(section,`<section class="panel"><h2>${adminSections[section]}</h2>
+    <form class="admin-search" data-form="admin-search" data-section="${section}">
+      <label>搜索<input name="q" value="${escape(search)}" maxlength="160" placeholder="名称、${related}或编号"></label>
+      <label>状态<select name="status"><option value="">全部状态</option>
+        ${Object.entries(labels).map(([value,label])=>`<option value="${value}" ${status===value?"selected":""}>${label}</option>`).join("")}
+      </select></label><button class="primary">查询</button>${search||status?nav("admin/"+section,"清除","quiet"):""}
+    </form>
+    ${data.entries.length?`<div class="admin-table-wrap"><table class="admin-table">
+      <thead><tr><th scope="col">编号</th><th scope="col">名称</th><th scope="col">${related}</th><th scope="col">状态</th><th scope="col">创建时间</th></tr></thead>
+      <tbody>${data.entries.map(row=>`<tr><td>${row.id}</td><th scope="row">${nav("admin/"+section+"/"+row.id,escape(row.name),"quiet")}</th>
+        <td>${escape(row.relatedName||"—")}</td><td>${badge(labels[row.status]||row.status,"dim")}</td><td>${date(row.createdAt)}</td></tr>`).join("")}</tbody>
+    </table></div>`:"<p>没有匹配的记录。</p>"}
+    ${adminPagination(page,data.hasNext,pageLink)}
+  </section>`);
+}
+
+function managementForm(section,id,label,description,status="") {
+  return `<details class="panel admin-management"><summary>${label}</summary>
+    <p>${description}</p>
+    <form class="stack" data-form="management" data-section="${section}" data-id="${id}" data-status="${status}">
+      <label>操作原因<textarea name="reason" rows="3" maxlength="500" required></textarea></label>
+      <button class="${status==="active"?"primary":"danger"}">${label}</button>
+    </form></details>`;
+}
+
+async function adminRecord(section,id,fromCases) {
+  const record=await api(`/admin/${section}/${id}`);
+  const back=nav(fromCases?"admin/cases":"admin/"+section,fromCases?"返回举报与异议":"返回列表","quiet");
+  if(section==="players") {
+    const player=record;
+    const restricted=player.status==="restricted";
+    const label=restricted?"恢复账号":"限制账号";
+    return adminShell(section,`<section class="panel">${pageHead(player.displayName,`玩家 #${player.id} · ${{active:"正常",restricted:"受限",closed:"已关闭"}[player.status]}`,back)}
+      <p>战网 ID ${escape(player.gameId||"未登记")}</p>${player.administrator?"<p>平台管理员</p>":""}</section>
+      ${!player.administrator&&player.status!=="closed"?managementForm(section,id,label,
+        restricted?"恢复后，玩家可重新登录。":"限制后，玩家会退出登录，直至解除限制。",restricted?"active":"restricted"):""}`);
+  }
+  const {detail,history,results}=record;
+  if(section==="cars") {
+    const {car,members}=detail;
+    return adminShell(section,`<section class="panel">${pageHead(car.title,`车队 #${car.id} · ${statusLabel[car.status]} · ${car.memberCount}/${car.capacity} 人`,back)}
+      <p>${car.startsAt?date(car.startsAt)+" 开打":"随时开打"}</p>
+      ${car.notes?`<p class="event-instructions">${escape(car.notes)}</p>`:""}
+      <h3>车队成员</h3>${members.length?`<ul>${members.map(member=>`<li>${escape(member.displayName)}${member.id===car.captainId?" · 队长":""}</li>`).join("")}</ul>`:"<p>暂无当前成员。</p>"}
+      <h3>已确认成绩</h3>${history.length?`<ul>${history.map(row=>`<li>${escape(row.displayName)} · 第 ${row.roundNo} 局 · 第 ${row.rank} 名 · ${row.points} 分</li>`).join("")}</ul>`:"<p>暂无已确认成绩。</p>"}</section>
+      ${["recruiting","locked"].includes(car.status)?managementForm(section,id,"关闭车队","关闭后停止招募，待接受的邀请失效，未确认的本局成绩作废，已确认成绩保留。"):""}`);
+  }
+  const {event,rounds}=detail;
+  const status=eventStatus[event.status]||event.status;
+  return adminShell(section,`<section class="panel">${pageHead(event.title,`赛事 #${event.id} · ${status}`,back)}
+    <p>主办方 ${escape(event.organizer)} · ${escape(event.template)}</p>
+    <p>开赛 ${date(event.startsAt)} · 正式报名 ${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting} 人</p>
+    <p class="event-instructions">${escape(event.instructions)}</p>
+    ${detail.cancellationReason?`<p class="note">取消原因：${escape(detail.cancellationReason)}</p>`:""}
+    ${detail.drawIssue?`<p class="note">${escape(detail.drawIssue)}</p>`:""}
+    <h3>各轮分桌</h3>${rounds.length?[...rounds].reverse().map((round,index)=>`<details class="event-draw-round" ${index===0?"open":""}>
+      <summary>第 ${round.number} 轮 · ${round.complete?"已结算":"已分桌"}</summary>
+      <div class="event-draw-grid">${round.tables.map(table=>`<section class="event-draw-table"><h3>第 ${table.number} 桌</h3>
+        <ol>${table.seats.map(seat=>`<li><strong>${escape(seat.displayName)}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
+      </details>`).join(""):"<p>暂无已发布分桌。</p>"}
+    ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
+    ${["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status)?managementForm(section,id,"取消赛事","此操作停止报名、分桌及报分。待确认赞助会关闭，已确认赞助仍可线下退款，取消原因公开展示。"):""}`);
+}
+
+async function cases() {
+  const query=new URLSearchParams(caseFilters);
+  const records=await api("/admin/cases?"+query);
+  const selectors=Object.entries({status:caseStatus,kind:caseKinds}).map(([key,options])=>
+    `<label>${key==="status"?"状态":"类型"}<select data-case-filter="${key}"><option value="">全部</option>
+      ${Object.entries(options).map(([value,label])=>`<option value="${value}" ${caseFilters[key]===value?"selected":""}>${label}</option>`).join("")}</select></label>`).join("");
+  const cards=records.map(record=>{
+    const target=record.targetType==="event"?"events/":"cars/";
+    const open=["pending","investigating"].includes(record.status);
+    return `<article class="panel"><div class="score-title"><h2>${escape(caseKinds[record.kind])} · ${escape(record.targetTitle)}</h2>${badge(caseStatus[record.status],open?"dim":"good")}</div>
+      <p class="muted">${date(record.createdAt)} · ${escape(record.reporter)}</p>
+      <p class="event-instructions">${escape(record.description)}</p>
+      ${record.resolution?`<p class="note event-instructions">处理结论：${escape(record.resolution)}</p>`:""}
+      <div class="actions">${nav("admin/"+target+record.targetId+"?from=cases","查看原记录","quiet")}</div>
+      ${open?`<form class="form-grid reward-form" data-form="case-transition" data-case-id="${record.id}">
+        <label>处理状态<select name="status"><option value="investigating">标记核查中</option><option value="resolved">处理并结案</option><option value="dismissed">驳回并结案</option></select></label>
+        <label>处理结论<input name="resolution" maxlength="2000" placeholder="结案时必填"></label>
+        <div class="actions full"><button class="primary">保存处理结果</button></div></form>`:""}</article>`;
+  }).join("");
+  return `<h2>举报与异议</h2><div class="panel form-grid moderation-filters">${selectors}</div>`+
+    `<div class="stack">${cards||'<section class="panel"><p>暂无符合条件的记录。</p></section>'}</div>`;
+}
+
+async function render() {
+  const version=++renderVersion;
+  try {
+    if(token&&!me) me=await api("/me");
+    const route=location.hash.slice(1);
+    const valid=/^admin(?:\/(?:cases|audit|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
+    const content=me?await adminPage(valid?route:"admin"):loginForm();
+    if(version===renderVersion) shell(content);
+  } catch(error) {
+    if(version!==renderVersion) return;
+    if(!token) shell(loginForm());
+    else shell(pageHead("暂时无法加载",error.message,action("retry","重试")));
+  }
+}
+
+root.addEventListener("submit",async event=>{
+  const form=event.target;
+  if(!form.dataset.form) return;
+  event.preventDefault();
+  if(loading) return;
+  loading=true;
+  const submit=form.querySelector("button");
+  submit.disabled=true;
+  const data=Object.fromEntries(new FormData(form));
+  try {
+    if(form.dataset.form==="login") {
+      const session=await api("/auth/login","POST",data);
+      storeSession(session.token);
+      await render();
+    } else if(form.dataset.form==="admin-search") {
+      location.hash="admin/"+form.dataset.section+"?"+new URLSearchParams({q:data.q.trim(),status:data.status});
+    } else if(form.dataset.form==="audit-search") {
+      location.hash="admin/audit?"+new URLSearchParams({kind:data.kind});
+    } else if(form.dataset.form==="management") {
+      const {section,id,status}=form.dataset;
+      const reason=data.reason.trim();
+      if(!reason) {showNotice("请填写操作原因",true);return;}
+      if(!window.confirm("确认"+submit.textContent+"？")) return;
+      await api(`/admin/${section}/${id}/${status?"status":"cancel"}`,status?"PUT":"POST",status?{status,reason}:{reason});
+      showNotice("管理操作已完成");
+      await render();
+    } else if(form.dataset.form==="case-transition") {
+      await api("/admin/cases/"+form.dataset.caseId,"PUT",data);
+      showNotice("处理结果已保存");
+      await render();
+    }
+  } catch(error) {
+    const field=form.querySelector("[role=alert]");
+    if(field) {
+      field.textContent=error.message;
+      field.hidden=false;
+    } else if(!token) {
+      await render();
+    } else showNotice(error.message,true);
+  } finally {
+    loading=false;
+    submit.disabled=false;
+  }
+});
+
+root.addEventListener("click",async event=>{
+  const command=event.target.closest("[data-action]")?.dataset.action;
+  if(command==="retry") await render();
+  if(command==="logout") {
+    try {
+      await api("/auth/logout","POST");
+      storeSession("");
+      await render();
+    } catch(error) {
+      if(!token) await render();
+      else showNotice(error.message,true);
+    }
+  }
+});
+root.addEventListener("change",event=>{
+  const key=event.target.dataset.caseFilter;
+  if(key) {caseFilters[key]=event.target.value;render();}
+});
+window.addEventListener("hashchange",render);
+render();

@@ -1,0 +1,105 @@
+# 酒馆战棋后端
+
+首批可运行接口使用 Java 21、Spring Boot、Spring JDBC、Flyway 和 MySQL 8.4。API 默认监听本机。微信登录、真实附件存储及运营后台其余模块后续实现。当前抽签扫描随 Spring Boot Web 进程启动，独立任务进程后续部署。网页已接入下表接口。
+
+## 本地运行
+
+创建名为 `jiuguan` 的空 MySQL 数据库与供本地开发使用的数据库账号。Flyway 在启动时执行 `V1` 建表基线、`V2` 网页凭据与登录会话、`V3` 可选开打时间和 `V4` 登录端隔离迁移。生产环境需要通过 HTTPS 提供 API，并配置合适的迁移及应用账号、登录限流、会话清理和密钥管理。
+
+```sh
+cd backend
+export JIUGUAN_DB_URL='jdbc:mysql://127.0.0.1:3306/jiuguan?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
+export JIUGUAN_DB_USER=jiuguan
+export JIUGUAN_DB_PASSWORD='replace-with-local-password'
+mvn package
+PORT=8081 JIUGUAN_SURFACE=player java -jar target/jiuguan-backend-0.1.0-SNAPSHOT.jar
+```
+
+在另一个终端使用相同的数据库环境变量，再启动运营后台：
+
+```sh
+cd backend
+PORT=8082 JIUGUAN_SURFACE=admin \
+  java -jar target/jiuguan-backend-0.1.0-SNAPSHOT.jar
+```
+
+玩家端使用 `http://127.0.0.1:8081/`，运营后台使用 `http://127.0.0.1:8082/`。两个进程共享 MySQL，登录会话绑定各自端。后台仅接受管理员登录，抽签定时任务只在玩家进程运行。车队、赛事和反馈的原记录在后台内查看。
+
+`V1__baseline.sql` 是原数据库方案的冻结副本，新改动使用新增迁移。首次启动前请选用空库，已有按方案手动建表的库需要独立核对迁移基线。MySQL 的业务连接使用 UTC 和 READ COMMITTED。车队写操作先锁父记录，随后读取最新名单和当前局。
+
+## 已实现 API
+
+接口统一以 `/api/v1` 开头。登录返回 12 小时有效的 Bearer 令牌。主键在响应中以字符串传输。
+
+| 方法 | 路径 | 功能 |
+|---|---|---|
+| POST | `/auth/register` | 注册网页账号，需要 `username`、`gameId`、`password`。战网 ID 格式为 `昵称#数字编号`，同步作为显示昵称 |
+| POST | `/auth/login` | 使用 `username` 和 `password` 登录 |
+| POST | `/auth/logout` | 撤销当前令牌 |
+| GET | `/me` | 查看自己的资料 |
+| PUT | `/me/game-id` | 更新国服游戏 ID，字段为 `gameId` |
+| GET / POST | `/cars` | 浏览招募中车队或创建车队。创建必填 `title`，可选 `startsAt`、`notes` 和 `voicePreference`，开打时间为空表示随时开打 |
+| GET | `/cars/mine/locked` | 查看自己已加入且当前锁车的车队 |
+| GET | `/cars/{id}` | 查看车队、成员和当前局。开放局名次仅有效成员可查 |
+| POST | `/cars/{id}/join` | 加入车队 |
+| GET / POST | `/cars/{id}/invitations` | 队长查看已发邀请，或填写 `gameId` 发送定向邀请 |
+| GET | `/cars/invitations/mine` | 查看收到的邀请 |
+| POST | `/cars/invitations/{inviteId}/accept` | 本人接受邀请并加入车队 |
+| POST | `/cars/invitations/{inviteId}/decline` | 本人拒绝邀请 |
+| PUT | `/cars/{id}/recruitment` | 队长锁定或重新开放招募，字段为 `locked` |
+| DELETE | `/cars/{id}/members/{playerId}` | 成员退出或队长移除，释放招募名额 |
+| PUT | `/cars/{id}/rounds/{roundId}/players/{playerId}` | 仅在满 8 人且锁车时为本局任意有效成员登记名次，字段为 `rank` |
+| POST | `/cars/{id}/rounds/{roundId}/confirm` | 队长确认整局成绩 |
+| POST | `/cars/{id}/rounds/{roundId}/next` | 队长开始下一局 |
+| POST | `/cars/{id}/rounds/{roundId}/disband` | 队长解散并保留名次历史。锁车时不满 8 人的车队无需报分，可直接解散 |
+| GET | `/cars/{id}/history` | 查看已确认战绩 |
+| GET | `/event-rule-templates` | 读取三套单排赛事模板 |
+
+### 赛事接口
+
+| 方法 | 路径 | 功能 |
+|---|---|---|
+| GET / POST | `/events` | 赛事大厅、创建并发布赛事 |
+| GET | `/events/{id}` | 比赛说明、报名状态、截至后抽签结果 |
+| GET | `/events/{id}/scores` | 查看当前报分、各轮各桌已确认的单局战绩与累计积分、已结算晋级状态及最终排名 |
+| POST / DELETE | `/events/{id}/registration` | 报名、候补、撤回。正式名额空出时递补最早候补 |
+| GET / POST | `/events/{id}/sponsors` | 查看可见的赞助记录、登记追加金额 |
+| POST | `/events/{id}/sponsors/{sponsorId}/confirm` | 由主办方确认到账 |
+| POST | `/events/{id}/cancel` | 主办方取消尚未开始报分的赛事，记录公开原因 |
+| POST | `/events/{id}/sponsors/{sponsorId}/refund` | 主办方登记已线下全额退回的追加赞助 |
+
+抽签任务默认每 5 秒扫描一次到期赛事，可通过 `JIUGUAN_DRAW_INTERVAL_MS` 调整。名单冻结、随机分桌和结果发布使用同一事务。人数不足时保存名单并显示待处理。本次已接入逐局录分、主办方整局确认、同分晋级、后续轮次抽签和决赛公示。已支持奖金和实物方案、开赛前锁定与赛后发放登记。支持取消尚未开始报分的赛事和登记线下全额退款。已接入平台举报和成绩异议处理。成绩更正、截图上传及其他平台模块待接入。
+
+### 奖励接口
+
+| 方法 | 路径 | 功能 |
+|---|---|---|
+| GET / POST | `/events/{id}/rewards` | 查奖励方案及发放清单，或由主办方增设名次奖励 |
+| DELETE | `/events/{id}/rewards/{item}` | 移除尚未锁定的奖励 |
+| POST | `/events/{id}/rewards/lock` | 开赛前锁定方案与奖金池 |
+| PUT | `/events/{id}/rewards/payouts/{payout}` | 登记线下发放状态和备注 |
+
+仅已锁定方案会在决赛公示时生成发放清单。发放备注只对主办方可见。
+
+### 平台反馈接口
+
+| 方法 | 路径 | 功能 |
+|---|---|---|
+| POST | `/cars/{id}/reports` | 登录玩家举报车队邀约 |
+| POST | `/events/{id}/appeals` | 正式参赛者提交成绩异议 |
+| GET | `/me/cases` | 查看自己的反馈与处理结论 |
+| GET | `/admin/cases` | 平台管理员按类型和状态查看队列 |
+| PUT | `/admin/cases/{id}` | 标记核查中、处理结案或驳回结案 |
+
+管理员通过数据库已有的 `app_users.is_platform_admin` 标识授予，普通注册账号无管理权限。由具备权限的运营人员在数据库内按内部玩家 ID 授权，用户重新登录或刷新页面后可见后台入口。结案仅记录处理结论，赛事成绩更正由后续流程处理。
+
+## 验证
+
+启动后，对可写的临时测试数据库运行：
+
+```sh
+python3 scripts/smoke.py
+python3 scripts/event_smoke.py
+```
+
+脚本会创建测试账号和车队，验证并发抢位、代填名次、冲突拦截、队长确认、下一局重试、锁定后补位、解散和历史积分。可通过 `JIUGUAN_API` 指定测试 API 地址。

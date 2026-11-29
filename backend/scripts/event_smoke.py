@@ -1,0 +1,218 @@
+"""Run against an isolated, writable test database after starting Spring Boot."""
+import json
+import os
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+base = os.getenv("JIUGUAN_API", "http://127.0.0.1:8080/api/v1")
+prefix = uuid.uuid4().hex[:10]
+
+
+def call(path, method="GET", body=None, token=None, expected=200):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = Request(base + path, method=method, headers=headers,
+                      data=json.dumps(body).encode() if body is not None else None)
+    try:
+        response = urlopen(request, timeout=10)
+    except HTTPError as error:
+        response = error
+    with response:
+        data = response.read()
+        assert response.code == expected, (path, response.code, data.decode())
+        return json.loads(data) if data else None
+
+
+def player(index):
+    login = {"username": prefix + str(index), "password": "local-event-test-password"}
+    call("/auth/register", "POST", {**login, "gameId": login["username"]+"#2026"}, expected=201)
+    return call("/auth/login", "POST", login)["token"]
+
+
+players = [player(i) for i in range(10)]
+deadline = datetime.now(timezone.utc) + timedelta(seconds=9)
+body = {"title": "赛事联调杯", "capacity": 8, "templateId": 1, "instructions": "测试报名和截止分桌",
+        "signupClosesAt": deadline.isoformat(), "startsAt": (deadline+timedelta(seconds=1)).isoformat(),
+        "initialFen": 30000}
+path = "/events/" + call("/events", "POST", body, players[0], 201)["event"]["id"]
+for token in players[1:9]:
+    assert call(path+"/registration", "POST", token=token)["status"] == "confirmed"
+assert call(path+"/registration", "POST", token=players[9])["status"] == "waitlisted"
+call(path+"/registration", "DELETE", token=players[1], expected=204)
+assert call(path, token=players[9])["myRegistration"] == "confirmed"
+sponsor = {"requestKey": "sponsor-smoke", "amountFen": 10000, "anonymous": True}
+call(path+"/sponsors", "POST", sponsor, players[2], 204)
+call(path+"/sponsors", "POST", sponsor, players[2], 204)
+assert call(path)["event"]["poolFen"] == 30000
+pending = [row for row in call(path+"/sponsors", token=players[0]) if row["status"] == "pending"]
+assert len(pending) == 1
+confirm_path = path+"/sponsors/"+pending[0]["id"]+"/confirm"
+call(confirm_path, "POST", token=players[2], expected=403)
+call(confirm_path, "POST", token=players[0], expected=204)
+call(confirm_path, "POST", token=players[0], expected=204)
+assert call(path)["event"]["poolFen"] == 40000
+reward_path=path+"/rewards"
+cash={"rank":1,"kind":"cash","amountFen":25000}
+call(reward_path,"POST",cash,players[2],403)
+call(reward_path,"POST",{**cash,"amountFen":40001},players[0],409)
+call(reward_path,"POST",cash,players[0],204)
+call(reward_path,"POST",{"rank":1,"kind":"goods","goodsName":"冠军徽章","quantity":1},players[0],204)
+call(reward_path+"/lock","POST",token=players[0],expected=204)
+assert call(reward_path)["locked"] and call(reward_path)["allocatedFen"]==25000
+call(reward_path,"POST",{"rank":2,"kind":"cash","amountFen":10000},players[0],409)
+call(path+"/sponsors","POST",{**sponsor,"requestKey":"after-lock"},players[2],409)
+
+for attempt in range(32):
+    detail = call(path)
+    if detail["event"]["status"] == "drawn":
+        break
+    time.sleep(0.5)
+assert detail["event"]["status"] == "drawn", detail
+assert len(detail["tables"]) == 1 and len(detail["tables"][0]["seats"]) == 8
+assert all(seat["displayName"] != prefix+"1#2026" for seat in detail["tables"][0]["seats"])
+call(path+"/registration", "POST", token=players[1], expected=409)
+time.sleep(1)
+assert call(path)["tables"] == detail["tables"]
+print("PASS: publish, capacity and waitlist promotion, sponsorship idempotency, automatic draw and deadline rejection")
+
+time.sleep(1)
+for number in range(1,4):
+    board=call(path+"/scores", token=players[0])
+    desk=board["desks"][0]
+    assert board["pointsThreshold"]==20 and board["gameLimit"] is None
+    assert desk["nextGame"]==number and desk["open"] and not desk["complete"]
+    game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
+    call(game+"/confirm","POST",token=players[0],expected=409)
+    for rank,seat in enumerate(desk["seats"],1):
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+    call(game+"/seats/"+desk["seats"][1]["id"],"PUT",{"rank":1},players[0],409)
+    public_history=call(path+"/scores")["history"]
+    assert len(public_history)==(0 if number==1 else 1)
+    if public_history:
+        assert len(public_history[0]["standings"][0]["games"])==number-1
+    listed=call(path+"/scores",token=players[0])["desks"][0]
+    assert 1 in listed["seats"][1]["occupiedRanks"] and 1 not in listed["seats"][0]["occupiedRanks"]
+    call(game+"/confirm","POST",token=players[0],expected=204)
+assert call(path)["event"]["status"]=="results_public"
+published=call(path+"/scores")
+results=published["results"]
+winner=published["history"][0]["standings"][0]
+assert winner["points"]==27 and winner["advanced"] is None
+assert winner["games"]==[{"game":n,"rank":1,"points":9} for n in range(1,4)]
+winner_token=next(token for token in players if call("/me",token=token)["gameId"]==winner["name"])
+stats=call("/me/stats",token=winner_token)
+assert stats["eventsPlayed"]==1 and stats["competition"]=={"games":3,"points":27,"wins":3,"topFour":3}
+assert stats["casual"]["points"]==0
+assert len(results)==8 and results[0]["points"]==27 and results[0]["rank"]==1
+payouts=call(reward_path)["payouts"]
+assert len(payouts)==2 and all(p["name"]==results[0]["name"] for p in payouts)
+payout=reward_path+"/payouts/"+payouts[0]["id"]
+call(payout,"PUT",{"status":"issued"},players[2],403)
+call(payout,"PUT",{"status":"issued","note":"线下发放已核对"},players[0],204)
+call(payout,"PUT",{"status":"issued"},players[0],204)
+call(payout,"PUT",{"status":"pending"},players[0],409)
+assert call(reward_path)["payouts"][0]["status"]=="issued"
+assert call(reward_path)["payouts"][0]["note"] is None
+print("PASS: reward budget, plan lock, final payout generation and issue audit")
+
+print("PASS: organizer report, whole-table confirmation, 20-point final and public results")
+result_event=path
+
+qualifiers = players + [player(i) for i in range(10, 17)]
+deadline = datetime.now(timezone.utc) + timedelta(seconds=7)
+body.update(title="十六人晋级联调", capacity=16, templateId=2, initialFen=0,
+            signupClosesAt=deadline.isoformat(), startsAt=(deadline+timedelta(seconds=1)).isoformat())
+path = "/events/" + call("/events", "POST", body, qualifiers[0], 201)["event"]["id"]
+for token in qualifiers[1:]:
+    assert call(path+"/registration", "POST", token=token)["status"] == "confirmed"
+for attempt in range(26):
+    board=call(path+"/scores", token=qualifiers[0])
+    if len(board["desks"])==2 and board["desks"][0]["seats"][0]["editable"]:
+        break
+    time.sleep(0.5)
+assert len(board["desks"])==2 and board["gameLimit"]==2
+initial_rounds=call(path)["rounds"]
+assert len(initial_rounds)==1 and not initial_rounds[0]["complete"]
+assert all(seat["advanced"] is None for table in initial_rounds[0]["tables"] for seat in table["seats"])
+for desk in board["desks"]:
+    for number, ranks in enumerate(([1,2,3,4,5,6,7,8],[8,7,6,5,4,3,2,1]),1):
+        game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
+        for rank,seat in zip(ranks,desk["seats"]):
+            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},qualifiers[0],204)
+        call(game+"/confirm","POST",token=qualifiers[0],expected=204)
+final=call(path+"/scores",token=qualifiers[0])
+assert final["stageNo"]==2 and len(final["desks"])==1
+expected={desk["seats"][i]["name"] for desk in board["desks"] for i in [0,7,1,6]}
+assert {seat["name"] for seat in final["desks"][0]["seats"]}==expected
+rounds=call(path)["rounds"]
+assert [round_["number"] for round_ in rounds]==[1,2]
+assert rounds[0]["complete"] and not rounds[1]["complete"]
+assert {seat["displayName"] for table in rounds[0]["tables"] for seat in table["seats"] if seat["advanced"]}==expected
+assert {seat["displayName"] for table in rounds[1]["tables"] for seat in table["seats"]}==expected
+history=call(path+"/scores")["history"]
+assert len(history)==2 and all(table["stage"]==1 and table["advanceCount"]==4 for table in history)
+assert {row["name"] for table in history for row in table["standings"] if row["advanced"]}==expected
+assert all([row["advanced"] for row in table["standings"]]==[True]*4+[False]*4 for table in history)
+print("PASS: two-table qualifiers, tie-break ranking, public confirmed game history and automatic next-stage draw")
+
+deadline = datetime.now(timezone.utc) + timedelta(seconds=4)
+body.update(title="取消与退款联调", capacity=8, templateId=1, initialFen=30000,
+            signupClosesAt=deadline.isoformat(), startsAt=(deadline+timedelta(hours=1)).isoformat())
+path="/events/"+call("/events","POST",body,players[0],201)["event"]["id"]
+call(path+"/registration","POST",token=players[1])
+call(path+"/sponsors","POST",{"requestKey":"paid","amountFen":10000},players[1],204)
+call(path+"/sponsors","POST",{"requestKey":"waiting","amountFen":20000},players[2],204)
+paid,pending=[row for row in call(path+"/sponsors",token=players[0]) if row["kind"]=="additional"]
+paid_path=path+"/sponsors/"+paid["id"]
+call(paid_path+"/confirm","POST",token=players[0],expected=204)
+call(paid_path+"/refund","POST",{},players[0],409)
+cancel={"reason":"组织方无法到场"}
+call(path+"/cancel","POST",cancel,players[1],403)
+call(path+"/cancel","POST",cancel,players[0],204)
+call(path+"/cancel","POST",cancel,players[0],204)
+detail=call(path)
+assert detail["event"]["status"]=="cancelled" and detail["event"]["confirmed"]==1
+assert detail["cancellationReason"]==cancel["reason"] and detail["event"]["poolFen"]==40000
+call(path+"/registration","POST",token=players[2],expected=409)
+call(path+"/sponsors/"+pending["id"]+"/confirm","POST",token=players[0],expected=409)
+call(paid_path+"/refund","POST",{},players[1],403)
+call(paid_path+"/refund","POST",{"note":"线下全额退回"},players[0],204)
+call(paid_path+"/refund","POST",{},players[0],204)
+assert call(path)["event"]["poolFen"]==30000
+assert any(row["status"]=="refunded" for row in call(path+"/sponsors"))
+time.sleep(max(0,(deadline-datetime.now(timezone.utc)).total_seconds())+0.8)
+assert call(path)["event"]["status"]=="cancelled" and call(path)["tables"]==[]
+print("PASS: cancellation disables draw and sponsorship writes, refunds are authorized and idempotent")
+
+if os.getenv("MYSQL_TEST_SOCKET"):
+    import subprocess
+    regular=players[2]
+    admin=players[0]
+    admin_id=int(call("/me",token=admin)["id"])
+    subprocess.run([os.environ["MYSQL_TEST_CLIENT"],"--no-defaults","--socket="+os.environ["MYSQL_TEST_SOCKET"],
+                    "-uroot","jiuguan","-e",f"UPDATE app_users SET is_platform_admin=1 WHERE id={admin_id}"],check=True)
+    assert call("/me",token=admin)["platformAdmin"] is True
+    call("/admin/cases",token=regular,expected=403)
+    call(result_event+"/appeals","POST",{"description":"我是未参赛的主办方"},admin,403)
+    entry=call(result_event+"/appeals","POST",{"description":"请核对第 2 局名次。"},regular,201)
+    call(result_event+"/appeals","POST",{"description":"重复提交"},regular,409)
+    car=call("/cars")[0]["id"] if call("/cars") else None
+    if not car:
+        car=call("/cars","POST",{"title":"测试举报的车队","startsAt":datetime.now(timezone.utc).isoformat(),"capacity":4},admin,201)["car"]["id"]
+    report=call("/cars/"+car+"/reports","POST",{"description":"请核查这条邀约。"},regular,201)
+    assert all(row["id"] not in [entry["id"],report["id"]] for row in call("/me/cases",token=players[3]))
+    path="/admin/cases/"+entry["id"]
+    call(path,"PUT",{"status":"investigating"},regular,403)
+    call(path,"PUT",{"status":"investigating"},admin,204)
+    queue=call("/admin/cases?status=investigating&kind=result_appeal",token=admin)
+    assert len(queue)==1 and queue[0]["id"]==entry["id"]
+    call(path,"PUT",{"status":"resolved"},admin,400)
+    call(path,"PUT",{"status":"resolved","resolution":"已核对本局记录。"},admin,204)
+    personal=call("/me/cases",token=regular)
+    assert any(row["id"]==entry["id"] and row["resolution"]=="已核对本局记录。" for row in personal)
+    call(path,"PUT",{"status":"dismissed","resolution":"改变处理结果"},admin,409)
+    print("PASS: participant appeal, content reporting, authorization, filtering, case resolution and privacy")

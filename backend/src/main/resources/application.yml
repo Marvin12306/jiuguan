@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${JIUGUAN_DB_URL:jdbc:mysql://127.0.0.1:3306/jiuguan?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    username: ${JIUGUAN_DB_USER:jiuguan}
+    password: ${JIUGUAN_DB_PASSWORD:}
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+      connection-init-sql: "SET time_zone = '+00:00'"
+server:
+  address: ${JIUGUAN_BIND:127.0.0.1}
+  port: ${PORT:8080}
+jiuguan:
+  surface: ${JIUGUAN_SURFACE:player}

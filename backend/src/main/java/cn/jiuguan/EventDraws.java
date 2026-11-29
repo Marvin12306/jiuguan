@@ -1,0 +1,123 @@
+package cn.jiuguan;
+
+import java.security.SecureRandom;
+import java.util.*;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+class DrawSchedule {
+    private final JdbcClient db;
+    private final EventDraws draws;
+
+    DrawSchedule(JdbcClient db,EventDraws draws) {
+        this.db=db;
+        this.draws=draws;
+    }
+
+    @Scheduled(fixedDelayString="${JIUGUAN_DRAW_INTERVAL_MS:5000}")
+    void scan() {
+        var due=db.sql("""
+            SELECT id FROM events WHERE status='registration_open' AND signup_closes_at<=UTC_TIMESTAMP(6)
+            ORDER BY signup_closes_at,id LIMIT 100
+            """).query(Long.class).list();
+        for (long id:due) {
+            try { draws.closeAndDraw(id); }
+            catch (RuntimeException error) { LoggerFactory.getLogger(DrawSchedule.class).error("赛事 {} 截止抽签失败",id,error); }
+        }
+    }
+}
+
+@Service
+class EventDraws {
+    private final JdbcClient db;
+    private final SecureRandom random=new SecureRandom();
+
+    EventDraws(JdbcClient db) {
+        this.db=db;
+    }
+
+    private record Rule(long version,int regular,int advance,boolean single,Integer finalGames,Integer threshold) {}
+    record Entry(long registration,String gameId) {}
+
+    @Transactional
+    void closeAndDraw(long event) {
+        boolean due=db.sql("""
+            SELECT status='registration_open' AND signup_closes_at<=UTC_TIMESTAMP(6)
+            FROM events WHERE id=? FOR UPDATE
+            """).param(event).query(Boolean.class).optional().orElse(false);
+        if (!due) return;
+        Rule rule=db.sql("""
+            SELECT v.id,CAST(v.rules->>'$.regularGames' AS UNSIGNED),t.advance_per_table,
+                   t.single_table,t.final_games,t.final_threshold
+            FROM events e JOIN event_rule_versions v ON v.id=e.active_rule_version_id
+            JOIN event_rule_templates t ON t.id=v.template_id WHERE e.id=?
+            """).param(event).query((rs,row)->new Rule(rs.getLong(1),rs.getInt(2),rs.getInt(3),rs.getBoolean(4),
+                rs.getObject(5,Integer.class),rs.getObject(6,Integer.class))).single();
+        var entries=new ArrayList<>(db.sql("""
+            SELECT r.id,u.game_id FROM event_registrations r JOIN app_users u ON u.id=r.user_id
+            WHERE r.event_id=? AND r.status='confirmed' AND u.status='active' AND u.game_id IS NOT NULL ORDER BY r.id
+            """).param(event).query((rs,row)->new Entry(rs.getLong(1),rs.getString(2))).list());
+        publish(event,1,rule,entries,"cutoff");
+    }
+
+    void drawNext(long event,long version,int stageNo,List<Entry> entries) {
+        Rule rule=db.sql("""
+            SELECT v.id,CAST(v.rules->>'$.regularGames' AS UNSIGNED),
+                   CAST(v.rules->>'$.advancePerTable' AS UNSIGNED),t.single_table,t.final_games,t.final_threshold
+            FROM event_rule_versions v JOIN event_rule_templates t ON t.id=v.template_id WHERE v.id=?
+            """).param(version).query((rs,row)->new Rule(rs.getLong(1),rs.getInt(2),rs.getInt(3),rs.getBoolean(4),
+                rs.getObject(5,Integer.class),rs.getObject(6,Integer.class))).single();
+        publish(event,stageNo,rule,new ArrayList<>(entries),"advanced");
+    }
+
+    private void publish(long event,int stageNo,Rule rule,ArrayList<Entry> entries,String source) {
+        int count=entries.size();
+        int tables=Math.max(1,(count+7)/8);
+        boolean finalStage=rule.single()||tables==1;
+        boolean blocked=finalStage?count!=8:count/tables<=rule.advance();
+        long stage=Ids.insert(db.sql("""
+            INSERT INTO event_stages(event_id,rule_version_id,stage_no,kind,game_limit,points_threshold,status)
+            VALUES (?,?,?,?,?,?,?)
+            """).param(event).param(rule.version()).param(stageNo).param(finalStage?"final":"qualifier")
+            .param(5,finalStage?rule.finalGames():Integer.valueOf(rule.regular()),java.sql.Types.SMALLINT)
+            .param(6,finalStage?rule.threshold():null,java.sql.Types.SMALLINT).param(7,blocked?"pending":"drawn"));
+        long seed=random.nextLong();
+        String reason=blocked?"有效报名人数不足以按已公示赛制完成分桌":null;
+        long draw=Ids.insert(db.sql("""
+            INSERT INTO event_draws(event_id,stage_id,rule_version_id,revision,status,request_key,algorithm_version,
+                                   random_seed,reason,published_at)
+            VALUES (?,?,?,1,?,?,'shuffle-v1',?,?,IF(?='published',UTC_TIMESTAMP(6),NULL))
+            """).param(event).param(stage).param(rule.version()).param(blocked?"blocked":"published")
+            .param("stage:"+stageNo).param(Long.toString(seed)).param(7,reason,java.sql.Types.VARCHAR).param(8,blocked?"blocked":"published"));
+        for(Entry entry:entries) {
+            db.sql("""
+                INSERT INTO event_draw_entries(draw_id,event_id,registration_id,game_id_snapshot,source)
+                VALUES (?,?,?,?,?)
+                """).params(draw,event,entry.registration(),entry.gameId(),source).update();
+        }
+        if (!blocked) {
+            Collections.shuffle(entries,new Random(seed));
+            int offset=0;
+            for(int i=0;i<tables;i++) {
+                int size=count/tables+(i<count%tables?1:0);
+                long table=Ids.insert(db.sql("""
+                    INSERT INTO event_tables(draw_id,table_no,expected_players,advance_count) VALUES (?,?,?,?)
+                    """).params(draw,i+1,size,finalStage?0:rule.advance()));
+                for(int seat=1;seat<=size;seat++) {
+                    db.sql("""
+                        INSERT INTO event_table_seats(draw_id,table_id,seat_no,registration_id) VALUES (?,?,?,?)
+                        """).params(draw,table,seat,entries.get(offset++).registration()).update();
+                }
+            }
+        }
+        db.sql("UPDATE events SET status=?,signup_locked_at=COALESCE(signup_locked_at,UTC_TIMESTAMP(6)) WHERE id=?")
+            .params(blocked?"draw_blocked":"drawn",event).update();
+        db.sql("INSERT INTO audit_events(event_id,action,object_type,object_key) VALUES (?,?,'event_draw',?)")
+            .params(event,blocked?"event.draw_blocked":"event.draw_published",Long.toString(draw)).update();
+    }
+}

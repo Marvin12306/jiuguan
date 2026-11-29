@@ -1,0 +1,189 @@
+package cn.jiuguan;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/v1/admin")
+class Admin {
+    private static final int PAGE_SIZE = 20;
+    private final Accounts accounts;
+    private final JdbcClient db;
+
+    private final Cars cars;
+    private final Events events;
+    private final EventScores scores;
+
+    Admin(Accounts accounts, JdbcClient db, Cars cars, Events events, EventScores scores) {
+        this.accounts = accounts;
+        this.db = db;
+        this.cars = cars;
+        this.events = events;
+        this.scores = scores;
+    }
+
+    record Overview(long players, long activeCars, long activeEvents, long openCases) {}
+    record Entry(String id, String name, String relatedName, String status, Instant createdAt) {}
+    record Directory(List<Entry> entries, boolean hasNext) {}
+
+    @GetMapping("/overview")
+    Overview overview(@RequestHeader(value="Authorization", required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        return db.sql("""
+            SELECT (SELECT COUNT(*) FROM app_users),
+                   (SELECT COUNT(*) FROM car_sessions WHERE status IN ('recruiting','locked')),
+                   (SELECT COUNT(*) FROM events WHERE status IN ('registration_open','draw_pending','draw_blocked','drawn','running')),
+                   (SELECT COUNT(*) FROM moderation_cases WHERE status IN ('pending','investigating')
+                     AND (car_id IS NOT NULL OR event_id IS NOT NULL) AND kind IN ('content_report','result_appeal'))
+            """).query((rs,row)->new Overview(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4))).single();
+    }
+
+    record CarRecord(Cars.Detail detail, List<Cars.History> history) {}
+    record EventRecord(Events.Detail detail, List<EventScores.Result> results) {}
+
+    @GetMapping("/cars/{id}")
+    CarRecord car(@PathVariable long id, @RequestHeader(value="Authorization", required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        return new CarRecord(cars.detail(id,null),cars.history(id));
+    }
+
+    @GetMapping("/events/{id}")
+    EventRecord event(@PathVariable long id, @RequestHeader(value="Authorization", required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        return new EventRecord(events.detail(id,null),scores.view(id,null).results());
+    }
+
+    record PlayerRecord(String id,String displayName,String gameId,String status,boolean administrator) {}
+    record StatusChange(@NotBlank @Pattern(regexp="active|restricted") String status,
+                        @NotBlank @Size(max=500) String reason) {}
+    record Reason(@NotBlank @Size(max=500) String reason) {}
+
+    @GetMapping("/players/{id}")
+    PlayerRecord player(@PathVariable long id, @RequestHeader(value="Authorization", required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        return player(id,false);
+    }
+
+    @PutMapping("/players/{id}/status")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void setPlayerStatus(@PathVariable long id, @RequestBody @Valid StatusChange change,
+                         @RequestHeader(value="Authorization", required=false) String auth) {
+        long actor=accounts.requireAdministrator(auth).id();
+        var player=player(id,true);
+        if (player.administrator() || "closed".equals(player.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"管理员或已关闭账号不能通过此操作变更状态");
+        if (player.status().equals(change.status())) return;
+        db.sql("UPDATE app_users SET status=? WHERE id=?").params(change.status(),id).update();
+        if ("restricted".equals(change.status()))
+            db.sql("DELETE FROM user_sessions WHERE user_id=?").param(id).update();
+        db.sql("""
+            INSERT INTO audit_events(actor_id,action,object_type,object_key,reason,before_data,after_data)
+            VALUES (?,'player.status_updated','player',?,?,JSON_OBJECT('status',?),JSON_OBJECT('status',?))
+            """).params(actor,Long.toString(id),change.reason().strip(),player.status(),change.status()).update();
+    }
+
+    @PostMapping("/cars/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void cancelCar(@PathVariable long id, @RequestBody @Valid Reason input,
+                   @RequestHeader(value="Authorization", required=false) String auth) {
+        cars.cancelForModeration(id,accounts.requireAdministrator(auth).id(),input.reason().strip());
+    }
+
+    @PostMapping("/events/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void cancelEvent(@PathVariable long id, @RequestBody @Valid Reason input,
+                     @RequestHeader(value="Authorization", required=false) String auth) {
+        events.cancelForModeration(id,accounts.requireAdministrator(auth).id(),input.reason().strip());
+    }
+
+    private PlayerRecord player(long id,boolean lock) {
+        return db.sql("SELECT id,display_name,game_id,status,is_platform_admin FROM app_users WHERE id=?"+(lock?" FOR UPDATE":""))
+            .param(id).query((rs,row)->new PlayerRecord(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getBoolean(5)))
+            .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"玩家不存在"));
+    }
+
+    record AuditEntry(String action,String targetType,String targetId,String targetName,String actor,
+                      String reason,String beforeStatus,String afterStatus,Instant occurredAt) {}
+    record AuditPage(List<AuditEntry> entries, boolean hasNext) {}
+
+    @GetMapping("/audit")
+    AuditPage audit(@RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="1") int page,
+                    @RequestParam(defaultValue="20") int limit,
+                    @RequestHeader(value="Authorization", required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        if (page<1 || limit<1 || limit>PAGE_SIZE || !List.of("","player","car","event","moderation_case").contains(kind))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"筛选条件无效");
+        var entries=db.sql("""
+            SELECT a.action,a.object_type,a.object_key,
+                COALESCE(player.display_name,c.title,e.title,CONCAT('反馈 #',a.object_key)),u.display_name,a.reason,
+                JSON_UNQUOTE(JSON_EXTRACT(a.before_data,'$.status')),
+                JSON_UNQUOTE(JSON_EXTRACT(a.after_data,'$.status')),a.occurred_at
+            FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id
+            LEFT JOIN app_users player ON a.object_type='player' AND a.object_key=CAST(player.id AS CHAR)
+            LEFT JOIN car_sessions c ON c.id=a.car_id
+            LEFT JOIN events e ON e.id=a.event_id
+            WHERE a.action IN ('player.status_updated','car.moderation_cancelled','event.cancelled',
+                'event.organizer_changed','moderation.case_updated')
+              AND (?='' OR a.object_type=?)
+            ORDER BY a.id DESC LIMIT ? OFFSET ?
+            """).params(kind,kind,limit+1,(page-1L)*limit).query((rs,row)->new AuditEntry(rs.getString(1),
+                rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
+                rs.getString(8),rs.getObject(9,LocalDateTime.class).toInstant(ZoneOffset.UTC))).list();
+        return new AuditPage(entries.stream().limit(limit).toList(),entries.size()>limit);
+    }
+
+    @GetMapping("/directory/{resource}")
+    Directory directory(@PathVariable String resource, @RequestParam(defaultValue="") String q,
+                        @RequestParam(defaultValue="1") int page,
+                        @RequestParam(defaultValue="") String status,
+                        @RequestHeader(value="Authorization", required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        if (page < 1 || q.length() > 160)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "查询参数无效");
+        String source = switch (resource) {
+            case "players" -> """
+                SELECT id,display_name AS name,game_id AS related_name,status,created_at FROM app_users
+                """;
+            case "cars" -> """
+                SELECT c.id,c.title AS name,u.display_name AS related_name,c.status,c.created_at
+                FROM car_sessions c JOIN app_users u ON u.id=c.captain_id
+                """;
+            case "events" -> """
+                SELECT e.id,e.title AS name,u.display_name AS related_name,e.status,e.created_at
+                FROM events e JOIN app_users u ON u.id=e.organizer_id
+                """;
+            default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "管理目录不存在");
+        };
+        var statuses=switch(resource) {
+            case "players" -> List.of("active","restricted","closed");
+            case "cars" -> List.of("recruiting","locked","disbanded","cancelled");
+            default -> List.of("draft","registration_open","draw_pending","draw_blocked","drawn","running",
+                "results_public","completed","cancelled");
+        };
+        if (!status.isEmpty()&&!statuses.contains(status))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"状态筛选无效");
+        String search = q.strip();
+        var entries = db.sql("""
+            SELECT id,name,related_name,status,created_at FROM (%s) records
+            WHERE (?='' OR status=?) AND (LOCATE(?,name)>0 OR LOCATE(?,related_name)>0 OR CAST(id AS CHAR)=?)
+            ORDER BY id DESC LIMIT ? OFFSET ?
+            """.formatted(source)).params(status,status,search,search,search,PAGE_SIZE+1,(page-1L)*PAGE_SIZE)
+            .query((rs,row)->new Entry(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
+                rs.getObject(5,LocalDateTime.class).toInstant(ZoneOffset.UTC))).list();
+        return new Directory(entries.stream().limit(PAGE_SIZE).toList(),entries.size()>PAGE_SIZE);
+    }
+}

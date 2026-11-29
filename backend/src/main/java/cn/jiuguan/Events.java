@@ -1,0 +1,322 @@
+package cn.jiuguan;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.time.*;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/v1/events")
+class Events {
+    private final JdbcClient db;
+    private final Accounts accounts;
+
+    Events(JdbcClient db, Accounts accounts) {
+        this.db = db;
+        this.accounts = accounts;
+    }
+
+    record Create(@NotBlank @Size(max=160) String title, @NotNull @Min(8) @Max(256) Integer capacity,
+                  @NotNull Instant signupClosesAt, @NotNull Instant startsAt, @NotNull @Min(1) Integer templateId,
+                  @NotBlank @Size(max=8000) String instructions, @Min(0) Long initialFen) {}
+    record Event(String id,String organizerId,String organizer,String title,int capacity,int confirmed,int waiting,
+                 Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen) {}
+    record Seat(int number,String displayName,Boolean advanced) {}
+    record Table(int number,int advanceCount,List<Seat> seats) {}
+    record DrawRound(int number,boolean complete,List<Table> tables) {}
+    record Detail(Event event,String myRegistration,String drawIssue,String cancellationReason,List<Table> tables,List<DrawRound> rounds) {}
+    record Registration(String status) {}
+    record SponsorRequest(@NotNull @Min(1) @Max(100000000) Long amountFen,Boolean anonymous,
+                          @Size(max=500) String note,@NotBlank @Size(max=100) String requestKey) {}
+    record Sponsor(String id,String name,long amountFen,String status,String kind,boolean canConfirm,boolean canRefund) {}
+    record Cancel(@NotBlank @Size(max=500) String reason) {}
+    record Refund(@Size(max=500) String note) {}
+    private record Locked(long organizer,int capacity,String status,boolean registrationOpen,boolean prizeClosed) {}
+
+    private static final String SUMMARY = """
+        SELECT e.id,e.organizer_id,u.display_name,e.title,e.capacity,e.signup_closes_at,e.starts_at,e.status,
+               t.title template,v.instructions,b.pool_fen,
+               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='confirmed') confirmed,
+               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='waitlisted') waiting
+        FROM events e JOIN app_users u ON u.id=e.organizer_id JOIN event_rule_versions v ON v.id=e.active_rule_version_id
+        JOIN event_rule_templates t ON t.id=v.template_id JOIN event_prize_balances b ON b.event_id=e.id
+        """;
+
+    @GetMapping
+    List<Event> list() {
+        return db.sql(SUMMARY+" ORDER BY e.starts_at DESC,e.id DESC LIMIT 100").query(Events::map).list();
+    }
+
+    @GetMapping("/{id}")
+    @Transactional(readOnly=true)
+    Detail detail(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
+        Event event = db.sql(SUMMARY+" WHERE e.id=?").param(id).query(Events::map).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
+        String mine=auth==null?null:registration(id,accounts.requirePlayer(auth).id());
+        String issue=db.sql("SELECT reason FROM event_draws WHERE event_id=? AND status='blocked' ORDER BY id DESC LIMIT 1")
+            .param(id).query(String.class).optional().orElse(null);
+        var rounds=drawRounds(id);
+        List<Table> tables=rounds.isEmpty()?List.of():rounds.getFirst().tables();
+        String cancellation=event.status().equals("cancelled")?db.sql("""
+            SELECT reason FROM audit_events WHERE event_id=? AND action='event.cancelled' ORDER BY id DESC LIMIT 1
+            """).param(id).query(String.class).optional().orElse(null):null;
+        return new Detail(event,mine,issue,cancellation,tables,rounds);
+    }
+
+    private List<DrawRound> drawRounds(long event) {
+        record DrawSeat(int round,boolean complete,int table,int advanceCount,Seat seat) {}
+        var rows=db.sql("""
+            SELECT st.stage_no,st.status,t.table_no,t.advance_count,s.seat_no,u.display_name,q.advanced
+            FROM event_stages st JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
+            JOIN event_tables t ON t.draw_id=d.id
+            JOIN event_table_seats s ON s.table_id=t.id AND s.vacated_at IS NULL
+            JOIN event_registrations r ON r.id=s.registration_id
+            JOIN app_users u ON u.id=r.user_id
+            LEFT JOIN event_stage_standings q ON q.stage_id=st.id AND q.registration_id=r.id
+                AND q.score_revision=(SELECT MAX(v.score_revision) FROM event_stage_standings v
+                                      WHERE v.stage_id=st.id AND v.registration_id=r.id)
+            WHERE st.event_id=? ORDER BY st.stage_no,t.table_no,s.seat_no
+            """).param(event).query((rs,row)->{
+                boolean complete="completed".equals(rs.getString(2));
+                int advanceCount=rs.getInt(4);
+                boolean advanced=rs.getBoolean(7);
+                Boolean outcome=complete&&advanceCount>0&&!rs.wasNull()?advanced:null;
+                return new DrawSeat(rs.getInt(1),complete,rs.getInt(3),advanceCount,
+                    new Seat(rs.getInt(5),rs.getString(6),outcome));
+            }).list();
+        var rounds=new java.util.LinkedHashMap<Integer,DrawRound>();
+        for(var row:rows) {
+            var round=rounds.computeIfAbsent(row.round(),key->new DrawRound(key,row.complete(),new java.util.ArrayList<>()));
+            var tables=round.tables();
+            if(tables.isEmpty()||tables.getLast().number()!=row.table())
+                tables.add(new Table(row.table(),row.advanceCount(),new java.util.ArrayList<>()));
+            tables.getLast().seats().add(row.seat());
+        }
+        return List.copyOf(rounds.values());
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    Detail create(@RequestBody @Valid Create input,@RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireGameId(auth).id();
+        if (!input.signupClosesAt().isAfter(Instant.now()) || !input.startsAt().isAfter(input.signupClosesAt()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"报名截止须晚于当前时间，开赛须晚于截止");
+        boolean single=db.sql("SELECT single_table FROM event_rule_templates WHERE id=?").param(input.templateId())
+            .query(Boolean.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"请选择有效赛制"));
+        if (single && input.capacity()!=8) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单桌赛须设置 8 个参赛名额");
+        long id=Ids.insert(db.sql("INSERT INTO events(organizer_id,title,capacity,signup_closes_at,starts_at) VALUES (?,?,?,?,?)")
+            .params(actor,input.title().strip(),input.capacity(),utc(input.signupClosesAt()),utc(input.startsAt())));
+        long version=Ids.insert(db.sql("""
+            INSERT INTO event_rule_versions(event_id,template_id,version,published_by,instructions,rules)
+            SELECT ?,id,1,?,?,JSON_OBJECT('regularGames',regular_games,'advancePerTable',advance_per_table,
+                   'finalKind',final_kind,'finalGames',final_games,'finalThreshold',final_threshold,'singleTable',single_table,
+                   'points',JSON_ARRAY(9,7,6,5,4,3,2,1),'tieBreak',JSON_ARRAY('best_ranks','last_rank'))
+            FROM event_rule_templates WHERE id=?
+            """).params(id,actor,input.instructions().strip(),input.templateId()));
+        db.sql("UPDATE events SET active_rule_version_id=?,status='registration_open' WHERE id=?").params(version,id).update();
+        if (input.initialFen()!=null && input.initialFen()>0) {
+            db.sql("""
+                INSERT INTO event_sponsorships(event_id,kind,submitted_by,amount_fen,status,request_key,confirmed_by,confirmed_at)
+                VALUES (?,'initial',?,?,'confirmed','initial',?,UTC_TIMESTAMP(6))
+                """).params(id,actor,input.initialFen(),actor).update();
+        }
+        audit(id,actor,"event.published",id);
+        return detail(id,auth);
+    }
+
+    @PostMapping("/{id}/registration")
+    @Transactional
+    Registration join(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireGameId(auth).id();
+        var event=lock(id);
+        if (!event.registrationOpen()) throw conflict("报名已截止");
+        String existing=registration(id,actor);
+        if ("confirmed".equals(existing)||"waitlisted".equals(existing)) return new Registration(existing);
+        if ("removed".equals(existing)) throw conflict("报名已被移除");
+        int confirmed=db.sql("SELECT COUNT(*) FROM event_registrations WHERE event_id=? AND status='confirmed'")
+            .param(id).query(Integer.class).single();
+        String status=confirmed<event.capacity()?"confirmed":"waitlisted";
+        db.sql("""
+            INSERT INTO event_registrations(event_id,user_id,status,confirmed_at)
+            VALUES (?,?,?,IF(?='confirmed',UTC_TIMESTAMP(6),NULL))
+            ON DUPLICATE KEY UPDATE status=?,applied_at=UTC_TIMESTAMP(6),confirmed_at=IF(?='confirmed',UTC_TIMESTAMP(6),NULL)
+            """).params(id,actor,status,status,status,status).update();
+        audit(id,actor,"event.registration_"+status,actor);
+        return new Registration(status);
+    }
+
+    @DeleteMapping("/{id}/registration")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void withdraw(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requirePlayer(auth).id();
+        if (!lock(id).registrationOpen()) throw conflict("报名已截止");
+        String previous=registration(id,actor);
+        if (!"confirmed".equals(previous)&&!"waitlisted".equals(previous)) return;
+        db.sql("UPDATE event_registrations SET status='withdrawn' WHERE event_id=? AND user_id=?").params(id,actor).update();
+        if ("confirmed".equals(previous)) {
+            db.sql("""
+                UPDATE event_registrations SET status='confirmed',confirmed_at=UTC_TIMESTAMP(6)
+                WHERE event_id=? AND status='waitlisted' ORDER BY applied_at,id LIMIT 1
+                """).param(id).update();
+        }
+        audit(id,actor,"event.registration_withdrawn",actor);
+    }
+
+    @GetMapping("/{id}/sponsors")
+    List<Sponsor> sponsors(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
+        Long actor=auth==null?null:accounts.requirePlayer(auth).id();
+        var event=readEvent(id,false);
+        boolean organizer=actor!=null&&actor==event.organizer();
+        boolean cancelled=event.status().equals("cancelled");
+        return db.sql("""
+            SELECT s.id,IF(s.public_anonymous,'匿名赞助人',u.display_name),s.amount_fen,s.status,s.kind
+            FROM event_sponsorships s JOIN app_users u ON u.id=s.submitted_by
+            WHERE s.event_id=? AND (s.status IN ('confirmed','refunded') OR ? OR s.submitted_by=?) ORDER BY s.id
+            """).params(id,organizer,actor==null?0:actor).query((rs,row)->new Sponsor(rs.getString(1),rs.getString(2),
+                rs.getLong(3),rs.getString(4),rs.getString(5),
+                organizer&&!event.prizeClosed()&&!cancelled&&rs.getString(4).equals("pending"),
+                organizer&&cancelled&&rs.getString(5).equals("additional")&&rs.getString(4).equals("confirmed"))).list();
+    }
+
+    @PostMapping("/{id}/sponsors")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void sponsor(@PathVariable long id,@RequestBody @Valid SponsorRequest input,
+                 @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requirePlayer(auth).id();
+        var event=lock(id);
+        var saved=db.sql("SELECT amount_fen FROM event_sponsorships WHERE event_id=? AND submitted_by=? AND request_key=?")
+            .params(id,actor,input.requestKey()).query(Long.class).optional();
+        if (saved.isPresent()) {
+            if (!saved.get().equals(input.amountFen())) throw conflict("该登记请求已使用");
+            return;
+        }
+        if (event.prizeClosed() || !List.of("registration_open","drawn","draw_blocked").contains(event.status())) throw conflict("当前状态暂停赞助登记");
+        if (input.requestKey().equals("initial")) throw conflict("该登记请求已使用");
+        long sponsor=Ids.insert(db.sql("""
+            INSERT INTO event_sponsorships(event_id,kind,submitted_by,amount_fen,public_anonymous,note,request_key)
+            VALUES (?,'additional',?,?,?,?,?)
+            """).param(id).param(actor).param(input.amountFen()).param(Boolean.TRUE.equals(input.anonymous()))
+                .param(5,input.note(),java.sql.Types.VARCHAR).param(6,input.requestKey()));
+        audit(id,actor,"event.sponsor_registered",sponsor);
+    }
+
+    @PostMapping("/{id}/sponsors/{sponsorId}/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void confirmSponsor(@PathVariable long id,@PathVariable long sponsorId,
+                        @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requirePlayer(auth).id();
+        var event=lock(id);
+        if (event.organizer()!=actor) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅主办方可以确认到账");
+        String status=db.sql("SELECT status FROM event_sponsorships WHERE id=? AND event_id=?").params(sponsorId,id)
+            .query(String.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赞助记录不存在"));
+        if ("confirmed".equals(status)) return;
+        if (!"pending".equals(status) || event.prizeClosed() || event.status().equals("cancelled")) throw conflict("该赞助无法确认，奖池可能已锁定");
+        db.sql("""
+            UPDATE event_sponsorships SET status='confirmed',confirmed_by=?,confirmed_at=UTC_TIMESTAMP(6)
+            WHERE id=? AND event_id=? AND status='pending'
+            """).params(actor,sponsorId,id).update();
+        audit(id,actor,"event.sponsor_confirmed",sponsorId);
+    }
+
+    @PostMapping("/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void cancel(@PathVariable long id,@RequestBody @Valid Cancel input,
+                @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requirePlayer(auth).id();
+        var event=lock(id);
+        requireOrganizer(event,actor);
+        cancelLocked(id,actor,event,input.reason());
+    }
+
+    void cancelForModeration(long id, long actor, String reason) {
+        cancelLocked(id,actor,lock(id),reason);
+    }
+
+    private void cancelLocked(long id, long actor, Locked event, String reason) {
+        if (event.status().equals("cancelled")) return;
+        if (!List.of("registration_open","draw_pending","draw_blocked","drawn").contains(event.status()))
+            throw conflict("已有正式成绩的赛事无法直接取消");
+        int closed=db.sql("""
+            UPDATE event_sponsorships SET status='rejected'
+            WHERE event_id=? AND kind='additional' AND status='pending'
+            """).param(id).update();
+        db.sql("UPDATE events SET status='cancelled' WHERE id=?").param(id).update();
+        db.sql("""
+            INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,after_data)
+            VALUES (?,?,'event.cancelled','event',?,?,JSON_OBJECT('closedPendingSponsorships',?))
+            """).params(actor,id,Long.toString(id),reason.strip(),closed).update();
+    }
+
+    @PostMapping("/{id}/sponsors/{sponsorId}/refund")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void refund(@PathVariable long id,@PathVariable long sponsorId,@RequestBody @Valid Refund input,
+                @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requirePlayer(auth).id();
+        var event=lock(id);
+        requireOrganizer(event,actor);
+        if(!event.status().equals("cancelled")) throw conflict("仅取消赛事可登记退款");
+        String status=db.sql("""
+            SELECT status FROM event_sponsorships WHERE id=? AND event_id=? AND kind='additional'
+            """).params(sponsorId,id).query(String.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"追加赞助记录不存在"));
+        if(status.equals("refunded")) return;
+        if(!status.equals("confirmed")) throw conflict("仅已确认到账的追加赞助可登记退款");
+        db.sql("""
+            UPDATE event_sponsorships SET status='refunded',refunded_by=?,refunded_at=UTC_TIMESTAMP(6)
+            WHERE id=? AND event_id=?
+            """).params(actor,sponsorId,id).update();
+        db.sql("""
+            INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
+            VALUES (?,?,'event.sponsor_refunded','event_sponsor',?,?,JSON_OBJECT('status','confirmed'),JSON_OBJECT('status','refunded'))
+            """).params(actor,id,Long.toString(sponsorId)).param(4,input.note(),java.sql.Types.VARCHAR).update();
+    }
+
+    private static void requireOrganizer(Locked event,long actor) {
+        if(event.organizer()!=actor) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅主办方可执行");
+    }
+
+    private Locked lock(long id) {
+        return readEvent(id,true);
+    }
+
+    private Locked readEvent(long id,boolean lock) {
+        return db.sql("""
+            SELECT organizer_id,capacity,status,status='registration_open' AND signup_closes_at>UTC_TIMESTAMP(6),
+                   prize_locked_at IS NOT NULL OR starts_at<=UTC_TIMESTAMP(6)
+            FROM events WHERE id=?
+            """+(lock?" FOR UPDATE":"")).param(id).query((rs,row)->new Locked(rs.getLong(1),rs.getInt(2),rs.getString(3),rs.getBoolean(4),rs.getBoolean(5)))
+            .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
+    }
+    private String registration(long event,long actor) {
+        return db.sql("SELECT status FROM event_registrations WHERE event_id=? AND user_id=?").params(event,actor)
+            .query(String.class).optional().orElse(null);
+    }
+    private void audit(long event,long actor,String action,long target) {
+        db.sql("INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key) VALUES (?,?,?,'event',?)")
+            .params(actor,event,action,Long.toString(target)).update();
+    }
+    private static LocalDateTime utc(Instant value) {
+        return LocalDateTime.ofInstant(value,ZoneOffset.UTC);
+    }
+    private static Event map(java.sql.ResultSet rs,int row) throws java.sql.SQLException {
+        return new Event(rs.getString("id"),rs.getString("organizer_id"),rs.getString("display_name"),rs.getString("title"),
+            rs.getInt("capacity"),rs.getInt("confirmed"),rs.getInt("waiting"),
+            rs.getObject("signup_closes_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
+            rs.getObject("starts_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
+            rs.getString("status"),rs.getString("template"),rs.getString("instructions"),rs.getBigDecimal("pool_fen").longValueExact());
+    }
+    private static ResponseStatusException conflict(String reason) {
+        return new ResponseStatusException(HttpStatus.CONFLICT,reason);
+    }
+}
