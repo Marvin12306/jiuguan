@@ -57,14 +57,14 @@ let caseFilters={status:"",kind:""};
 function shell(content) {
   root.innerHTML=`<div class="live-shell admin-shell"><header class="live-header">
     <a class="brand" href="#admin"><span class="brand-mark" aria-hidden="true">✦</span><span>酒馆运营后台</span></a>
-    ${me?`<div class="actions"><span>${escape(me.displayName)}</span>${action("logout","退出登录","quiet")}</div>`:""}
+    ${me?`<div class="actions"><span>${escape(me.displayName)}</span>${nav("admin/password","修改密码","quiet")}${action("logout","退出登录","quiet")}</div>`:""}
   </header><main>${content}</main></div>`;
 }
 
 function loginForm() {
   return `<section class="panel admin-login"><h1>管理员登录</h1>
     <form class="stack" data-form="login">
-      <label>用户名<input name="username" autocomplete="username" required></label>
+      <label>用户名或战网 ID<input name="username" autocomplete="username" maxlength="100" required></label>
       <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
       <p role="alert" class="auth-error" hidden></p>
       <button class="primary">登录后台</button>
@@ -85,6 +85,7 @@ const playersStatus={active:"正常",restricted:"受限",closed:"已关闭"};
 const auditKinds={player:"玩家",car:"车队",event:"赛事",moderation_case:"反馈"};
 const auditActions={
   "player.status_updated":"变更账号状态",
+  "admin.password_reset":"重置玩家密码",
   "car.moderation_cancelled":"关闭车队",
   "event.cancelled":"取消赛事",
   "event.organizer_changed":"更换主办方",
@@ -174,6 +175,18 @@ function managementForm(section,id,label,description,status="") {
     </form></details>`;
 }
 
+function resetPasswordForm(id) {
+  return `<details class="panel admin-management"><summary>重置密码</summary>
+    <p>重置后，玩家需要用新密码重新登录。</p>
+    <form class="stack" data-form="player-password" data-id="${id}">
+      <label>新密码<input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+      <label>确认新密码<input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+      <label>操作原因<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
+      <p class="auth-error" role="alert" hidden></p>
+      <button class="danger">重置玩家密码</button>
+    </form></details>`;
+}
+
 async function adminRecord(section,id,fromCases) {
   const record=await api(`/admin/${section}/${id}`);
   const back=nav(fromCases?"admin/cases":"admin/"+section,fromCases?"返回举报与异议":"返回列表","quiet");
@@ -184,7 +197,7 @@ async function adminRecord(section,id,fromCases) {
     return adminShell(section,`<section class="panel">${pageHead(player.displayName,`玩家 #${player.id} · ${{active:"正常",restricted:"受限",closed:"已关闭"}[player.status]}`,back)}
       <p>战网 ID ${escape(player.gameId||"未登记")}</p>${player.administrator?"<p>平台管理员</p>":""}</section>
       ${!player.administrator&&player.status!=="closed"?managementForm(section,id,label,
-        restricted?"恢复后，玩家可重新登录。":"限制后，玩家会退出登录，直至解除限制。",restricted?"active":"restricted"):""}`);
+        restricted?"恢复后，玩家可重新登录。":"限制后，玩家会退出登录，直至解除限制。",restricted?"active":"restricted")+resetPasswordForm(id):""}`);
   }
   const {detail,history,results}=record;
   if(section==="cars") {
@@ -236,13 +249,25 @@ async function cases() {
     `<div class="stack">${cards||'<section class="panel"><p>暂无符合条件的记录。</p></section>'}</div>`;
 }
 
+function passwordPage() {
+  return adminShell("password", `<section class="panel admin-login"><h2>修改密码</h2>
+    <p>密码至少 10 个字符。修改成功后请重新登录。</p>
+    <form class="stack" data-form="password">
+      <label>当前密码<input name="currentPassword" type="password" autocomplete="current-password" minlength="10" maxlength="72" required></label>
+      <label>新密码<input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+      <label>确认新密码<input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+      <p class="auth-error" role="alert" hidden></p>
+      <button class="primary">保存新密码</button>
+    </form></section>`);
+}
+
 async function render() {
   const version=++renderVersion;
   try {
     if(token&&!me) me=await api("/me");
     const route=location.hash.slice(1);
     const valid=/^admin(?:\/(?:cases|audit|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
-    const content=me?await adminPage(valid?route:"admin"):loginForm();
+    const content=me?(route==="admin/password"?passwordPage():await adminPage(valid?route:"admin")):loginForm();
     if(version===renderVersion) shell(content);
   } catch(error) {
     if(version!==renderVersion) return;
@@ -265,10 +290,25 @@ root.addEventListener("submit",async event=>{
       const session=await api("/auth/login","POST",data);
       storeSession(session.token);
       await render();
+    } else if(form.dataset.form==="password") {
+      if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
+      await api("/admin/me/password","PUT",{currentPassword:data.currentPassword,newPassword:data.newPassword});
+      storeSession("");
+      location.hash="admin";
+      showNotice("密码已更新，请重新登录");
+      await render();
     } else if(form.dataset.form==="admin-search") {
       location.hash="admin/"+form.dataset.section+"?"+new URLSearchParams({q:data.q.trim(),status:data.status});
     } else if(form.dataset.form==="audit-search") {
       location.hash="admin/audit?"+new URLSearchParams({kind:data.kind});
+    } else if(form.dataset.form==="player-password") {
+      if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
+      const reason=data.reason.trim();
+      if(!reason) throw new Error("请填写操作原因");
+      if(!window.confirm("确认重置该玩家密码并注销其旧会话？")) return;
+      await api("/admin/players/"+form.dataset.id+"/password","PUT",{newPassword:data.newPassword,reason});
+      showNotice("玩家密码已重置");
+      await render();
     } else if(form.dataset.form==="management") {
       const {section,id,status}=form.dataset;
       const reason=data.reason.trim();

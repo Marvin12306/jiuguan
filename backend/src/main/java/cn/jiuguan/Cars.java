@@ -5,7 +5,9 @@ import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,15 +17,19 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/cars")
 class Cars {
+    private static final ZoneId BEIJING=ZoneId.of("Asia/Shanghai");
     private final JdbcClient db;
     private final Accounts accounts;
 
-    Cars(JdbcClient db, Accounts accounts) {
+    private final PlayerStatistics statistics;
+
+    Cars(JdbcClient db, Accounts accounts, PlayerStatistics statistics) {
         this.db = db;
         this.accounts = accounts;
+        this.statistics = statistics;
     }
 
-    record Create(@NotBlank @Size(max=160) String title, @Size(max=4000) String notes,
+    record Create(@Size(max=160) String title, @Size(max=4000) String notes,
                   @Pattern(regexp="any|preferred|off") String voicePreference,
                   Instant startsAt, @Min(2) @Max(8) Integer capacity) {}
     record Car(String id, String captainId, String title, String notes, String voicePreference,
@@ -31,7 +37,8 @@ class Cars {
     record Round(String id, int number, String status) {}
     record Member(String id, String displayName) {}
     record Score(String playerId, String displayName, Integer rank, Integer points) {}
-    record Detail(Car car, List<Member> members, Round currentRound, List<Score> scores, boolean scoringEnabled) {}
+    record Detail(Car car, List<Member> members, Round currentRound, List<Score> scores, boolean scoringEnabled,
+                  Map<String, PlayerStatistics.Badges> achievementBadges, boolean automaticallyDisbanded) {}
     record Report(@NotNull @Min(1) @Max(8) Integer rank) {}
     record Recruitment(@NotNull Boolean locked) {}
     record Invite(@NotBlank @Size(max=100) String gameId) {}
@@ -45,6 +52,10 @@ class Cars {
         SELECT c.id,c.captain_id,c.title,c.notes,c.voice_preference,c.starts_at,c.capacity,c.status,
                (SELECT COUNT(*) FROM car_members m WHERE m.car_id=c.id AND m.left_at IS NULL) member_count
         FROM car_sessions c
+        """;
+    private static final String IDLE_RECRUITMENT = """
+        c.status='recruiting' AND c.recruitment_activity_at<=UTC_TIMESTAMP(6)-INTERVAL 30 MINUTE
+        AND (SELECT COUNT(*) FROM car_members m WHERE m.car_id=c.id AND m.active_user_id IS NOT NULL)<c.capacity
         """;
 
     @GetMapping
@@ -83,7 +94,11 @@ class Cars {
                 """).param(current.id()).query((rs, row) -> new Score(rs.getString(1), rs.getString(2),
                     rs.getObject(3,Integer.class), current.status().equals("confirmed") ? rs.getObject(4,Integer.class) : null)).list()
             : List.of();
-        return new Detail(car, members, view(current), scores, scoringEnabled);
+        boolean automaticallyDisbanded = car.status().equals("disbanded") && db.sql("""
+            SELECT EXISTS(SELECT 1 FROM audit_events WHERE car_id=? AND action='car.idle_disbanded')
+            """).param(id).query(Boolean.class).single();
+        return new Detail(car, members, view(current), scores, scoringEnabled,
+            statistics.publicBadges(members.stream().map(Member::id).toList(), false), automaticallyDisbanded);
     }
 
     @PostMapping
@@ -91,16 +106,40 @@ class Cars {
     @Transactional
     Detail create(@RequestBody @Valid Create input, @RequestHeader(value="Authorization", required=false) String authorization) {
         var actor = accounts.requireGameId(authorization);
+        lockPlayer(actor.id());
+        requireNoOtherRecruitingCar(actor.id(),0);
+        Instant now=Instant.now();
+        long number=reserveDailyNumber(now);
+        String title=input.title()==null?"":input.title().strip();
+        if(title.isEmpty()) title="车"+number;
         long id = Ids.insert(db.sql("""
-            INSERT INTO car_sessions(captain_id,title,notes,voice_preference,starts_at,capacity) VALUES (?,?,?,?,?,?)
-            """).params(actor.id(),input.title().strip(), input.notes()==null?"":input.notes().strip(),
+            INSERT INTO car_sessions(captain_id,title,notes,voice_preference,starts_at,capacity,created_at) VALUES (?,?,?,?,?,?,?)
+            """).params(actor.id(),title, input.notes()==null?"":input.notes().strip(),
                 input.voicePreference()==null?"any":input.voicePreference())
                 .param(5,input.startsAt()==null?null:LocalDateTime.ofInstant(input.startsAt(), ZoneOffset.UTC),java.sql.Types.TIMESTAMP)
-                .param(6,input.capacity()==null?8:input.capacity()));
+                .param(6,input.capacity()==null?8:input.capacity()).param(7,LocalDateTime.ofInstant(now,ZoneOffset.UTC)));
         addMember(id, actor.id());
         startRound(id, 1);
         audit(id,actor.id(),"car.created");
         return detail(id, authorization);
+    }
+
+    private long reserveDailyNumber(Instant now) {
+        var day=now.atZone(BEIJING).toLocalDate();
+        int changed=db.sql("UPDATE car_daily_sequences SET last_number=last_number+1 WHERE car_date=?")
+            .param(day).update();
+        if(changed==0) {
+            var start=day.atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+            var end=day.plusDays(1).atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+            long existing=db.sql("SELECT COUNT(*) FROM car_sessions WHERE created_at>=? AND created_at<?")
+                .params(start,end).query(Long.class).single();
+            db.sql("""
+                INSERT INTO car_daily_sequences(car_date,last_number) VALUES (?,?)
+                ON DUPLICATE KEY UPDATE last_number=last_number+1
+                """).params(day,existing+1).update();
+        }
+        return db.sql("SELECT last_number FROM car_daily_sequences WHERE car_date=?")
+            .param(day).query(Long.class).single();
     }
 
     @PostMapping("/{id}/join")
@@ -122,6 +161,8 @@ class Cars {
         long count = db.sql("SELECT COUNT(*) FROM car_members WHERE car_id=? AND left_at IS NULL")
             .param(id).query(Long.class).single();
         if (count>=car.capacity()) throw conflict("车队已满");
+        lockPlayer(actor.id());
+        requireNoOtherRecruitingCar(actor.id(),id);
         long membership = addMember(id,actor.id());
         var current = current(id);
         if (current.status().equals("open")) {
@@ -211,8 +252,16 @@ class Cars {
     void recruitment(@PathVariable long id, @RequestBody @Valid Recruitment input,
                      @RequestHeader(value="Authorization", required=false) String authorization) {
         var actor = accounts.requireGameId(authorization);
-        requireCaptain(lock(id),actor.id());
-        db.sql("UPDATE car_sessions SET status=? WHERE id=?").params(input.locked()?"locked":"recruiting",id).update();
+        var car=lock(id);
+        requireCaptain(car,actor.id());
+        if (!input.locked() && car.status().equals("locked") && !canReopen(id))
+            throw conflict("车队中有成员已在其他招募车队，请先协调退出后再开放招募");
+        String status = input.locked() ? "locked" : "recruiting";
+        db.sql("""
+            UPDATE car_sessions SET recruitment_activity_at=
+                CASE WHEN status='locked' AND ?='recruiting' THEN UTC_TIMESTAMP(6) ELSE recruitment_activity_at END,
+                status=? WHERE id=?
+            """).params(status,status,id).update();
         audit(id,actor.id(),input.locked()?"car.locked":"car.reopened");
     }
 
@@ -232,12 +281,14 @@ class Cars {
             WHERE car_id=? AND user_id=? AND left_at IS NULL
             """).params(voluntary?"voluntary":"removed",actor.id(),id,playerId).update();
         if (changed==0) return;
+        markRecruitmentActivity(id);
         var current = current(id);
         if (current.status().equals("open")) {
             db.sql("UPDATE car_round_players SET excluded_at=UTC_TIMESTAMP(6) WHERE round_id=? AND user_id=?")
                 .params(current.id(),playerId).update();
         }
-        db.sql("UPDATE car_sessions SET status='recruiting' WHERE id=?").param(id).update();
+        if (car.status().equals("locked") && canReopen(id))
+            db.sql("UPDATE car_sessions SET status='recruiting' WHERE id=?").param(id).update();
         audit(id,actor.id(),voluntary?"car.left":"car.member_removed",Long.toString(playerId));
     }
 
@@ -341,6 +392,25 @@ class Cars {
             """).params(actor,id,Long.toString(id),reason,car.status()).update();
     }
 
+    List<Long> idleRecruitingCars() {
+        return db.sql("SELECT c.id FROM car_sessions c WHERE "+IDLE_RECRUITMENT
+                +" ORDER BY c.recruitment_activity_at,c.id LIMIT 100").query(Long.class).list();
+    }
+
+    @Transactional
+    void disbandIdleRecruitment(long id) {
+        // Serialize with joins, departures and locking, then check again under the car lock.
+        if (db.sql("SELECT id FROM car_sessions WHERE id=? FOR UPDATE").param(id)
+                .query(Long.class).optional().isEmpty()) return;
+        if (!db.sql("SELECT "+IDLE_RECRUITMENT+" FROM car_sessions c WHERE c.id=?")
+                .param(id).query(Boolean.class).single()) return;
+        close(id,current(id),"disbanded");
+        db.sql("""
+            INSERT INTO audit_events(car_id,action,object_type,object_key,reason)
+            VALUES (?,'car.idle_disbanded','car',?,'招募未满且连续 30 分钟无成员变动')
+            """).params(id,Long.toString(id)).update();
+    }
+
     private void close(long id, Current current, String status) {
         if (current.status().equals("open")) {
             db.sql("UPDATE car_rounds SET status='void' WHERE id=?").param(current.id()).update();
@@ -386,8 +456,46 @@ class Cars {
             .params(id,player).query(Boolean.class).single();
     }
 
+    private void lockPlayer(long player) {
+        db.sql("SELECT id FROM app_users WHERE id=? FOR UPDATE").param(player).query(Long.class).single();
+    }
+
+    private java.util.Optional<Long> otherRecruitingCar(long player,long exceptCar) {
+        return db.sql("""
+            SELECT c.id FROM car_members m JOIN car_sessions c ON c.id=m.car_id
+            WHERE m.user_id=? AND m.left_at IS NULL AND c.status='recruiting' AND c.id<>?
+            ORDER BY c.id DESC LIMIT 1
+            """).params(player,exceptCar).query(Long.class).optional();
+    }
+
+    private void requireNoOtherRecruitingCar(long player,long exceptCar) {
+        otherRecruitingCar(player,exceptCar).ifPresent(car->{throw new RecruitingCarConflict(car);});
+    }
+
+    private boolean canReopen(long car) {
+        var members=db.sql("SELECT user_id FROM car_members WHERE car_id=? AND left_at IS NULL ORDER BY user_id")
+            .param(car).query(Long.class).list();
+        members.forEach(this::lockPlayer);
+        return members.stream().noneMatch(player->otherRecruitingCar(player,car).isPresent());
+    }
+
+    static final class RecruitingCarConflict extends ResponseStatusException {
+        final String carId;
+
+        RecruitingCarConflict(long car) {
+            super(HttpStatus.CONFLICT,"你已在其他招募中的车队");
+            this.carId=Long.toString(car);
+        }
+    }
+
     private long addMember(long id,long player) {
-        return Ids.insert(db.sql("INSERT INTO car_members(car_id,user_id) VALUES (?,?)").params(id,player));
+        long membership=Ids.insert(db.sql("INSERT INTO car_members(car_id,user_id) VALUES (?,?)").params(id,player));
+        markRecruitmentActivity(id);
+        return membership;
+    }
+
+    private void markRecruitmentActivity(long id) {
+        db.sql("UPDATE car_sessions SET recruitment_activity_at=UTC_TIMESTAMP(6) WHERE id=?").param(id).update();
     }
 
     private Current startRound(long id,int number) {

@@ -2,7 +2,12 @@ package cn.jiuguan;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,12 +23,54 @@ class PlayerStatistics {
     }
 
     record Performance(long games, long points, long wins, long topFour) {}
-    record Statistics(long carsJoined, long eventsPlayed, Performance casual, Performance competition) {}
+    record Streak(long current, long best, int unlockedAt, Integer nextGoal) {}
+    record Achievements(Streak wins, Streak eighths) {}
+    record PlayerAchievements(Achievements casual, Achievements competition) {}
+    record Statistics(long carsJoined, long eventsPlayed, Performance casual, Performance competition,
+                      PlayerAchievements achievements) {}
+
+    private static final int[] STREAK_GOALS = {2, 3, 5};
+
+    private static class StreakCounter {
+        private long current;
+        private long best;
+
+        void record(boolean matched) {
+            current = matched ? current + 1 : 0;
+            best = Math.max(best, current);
+        }
+
+        Streak result() {
+            int unlockedAt = 0;
+            for (int goal : STREAK_GOALS) {
+                if (best < goal) return new Streak(current, best, unlockedAt, goal);
+                unlockedAt = goal;
+            }
+            return new Streak(current, best, unlockedAt, null);
+        }
+    }
+
+    private static class AchievementCounter {
+        private final StreakCounter wins = new StreakCounter();
+        private final StreakCounter eighths = new StreakCounter();
+
+        void record(int rank) {
+            wins.record(rank == 1);
+            eighths.record(rank == 8);
+        }
+
+        Achievements result() {
+            return new Achievements(wins.result(), eighths.result());
+        }
+    }
 
     @GetMapping
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
     Statistics view(@RequestHeader(value="Authorization", required=false) String auth) {
         long player=accounts.requirePlayer(auth).id();
+        String playerId = Long.toString(player);
+        var achievements = new PlayerAchievements(achievements(List.of(playerId), false).get(playerId),
+            achievements(List.of(playerId), true).get(playerId));
         return db.sql("""
             SELECT (SELECT COUNT(DISTINCT car_id) FROM car_members WHERE user_id=:player) AS cars_joined,
                    casual.games,casual.points,casual.wins,casual.top_four,
@@ -45,7 +92,43 @@ class PlayerStatistics {
                 WHERE registration.user_id=:player
             ) competition
             """).param("player",player).query((rs,row)->new Statistics(rs.getLong(1),rs.getLong(10),
-                performance(rs,2),performance(rs,6))).single();
+                performance(rs,2),performance(rs,6),achievements)).single();
+    }
+
+    record Badges(int wins, int eighths) {}
+
+    Map<String, Badges> publicBadges(List<String> ids, boolean competition) {
+        Map<String, Badges> badges = new HashMap<>();
+        achievements(ids, competition).forEach((id, achievements) -> {
+            int wins = achievements.wins().unlockedAt();
+            int eighths = achievements.eighths().unlockedAt();
+            if (wins > 0 || eighths > 0) badges.put(id, new Badges(wins, eighths));
+        });
+        return badges;
+    }
+
+    private Map<String, Achievements> achievements(List<String> ids, boolean competition) {
+        if (ids.isEmpty()) return Map.of();
+        Map<String, AchievementCounter> counters = new HashMap<>();
+        ids.forEach(id -> counters.put(id, new AchievementCounter()));
+        String query = competition ? """
+            SELECT registration.user_id, gr.`rank` AS placement
+            FROM event_registrations registration
+            JOIN event_table_seats seat ON seat.registration_id=registration.id
+            JOIN event_game_results gr ON gr.seat_id=seat.id AND gr.state='confirmed'
+            JOIN event_games game ON game.id=gr.game_id AND game.status='confirmed'
+            WHERE registration.user_id IN (:players)
+            ORDER BY registration.user_id, game.confirmed_at, game.id
+            """ : """
+            SELECT user_id, `rank` AS placement FROM confirmed_car_history
+            WHERE user_id IN (:players)
+            ORDER BY user_id, confirmed_at, car_id, round_no
+            """;
+        db.sql(query).param("players", ids.stream().map(Long::valueOf).toList()).query((RowCallbackHandler) rs ->
+            counters.get(rs.getString(1)).record(rs.getInt("placement")));
+        Map<String, Achievements> results = new HashMap<>();
+        counters.forEach((id, counter) -> results.put(id, counter.result()));
+        return results;
     }
 
     private static Performance performance(ResultSet rs,int column) throws SQLException {

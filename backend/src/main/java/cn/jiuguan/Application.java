@@ -18,6 +18,13 @@ public class Application {
 class ApiErrors {
     record Error(String message) {}
 
+    record CarConflict(String message,String carId) {}
+
+    @ExceptionHandler(Cars.RecruitingCarConflict.class)
+    ResponseEntity<CarConflict> recruiting(Cars.RecruitingCarConflict error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new CarConflict(error.getReason(),error.carId));
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Error> status(ResponseStatusException error) {
         return ResponseEntity.status(error.getStatusCode()).body(new Error(error.getReason()));

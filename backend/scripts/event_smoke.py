@@ -42,8 +42,14 @@ path = "/events/" + call("/events", "POST", body, players[0], 201)["event"]["id"
 for token in players[1:9]:
     assert call(path+"/registration", "POST", token=token)["status"] == "confirmed"
 assert call(path+"/registration", "POST", token=players[9])["status"] == "waitlisted"
+roster=call(path)["registrants"]
+assert len(roster)==9 and (roster[-1]["displayName"],roster[-1]["status"])==(prefix+"9#2026","waitlisted")
+assert all(row["status"]=="confirmed" for row in roster[:-1])
 call(path+"/registration", "DELETE", token=players[1], expected=204)
 assert call(path, token=players[9])["myRegistration"] == "confirmed"
+roster=call(path)["registrants"]
+assert len(roster)==8 and (roster[-1]["displayName"],roster[-1]["status"])==(prefix+"9#2026","confirmed")
+assert not any(row["displayName"]==prefix+"1#2026" for row in roster)
 sponsor = {"requestKey": "sponsor-smoke", "amountFen": 10000, "anonymous": True}
 call(path+"/sponsors", "POST", sponsor, players[2], 204)
 call(path+"/sponsors", "POST", sponsor, players[2], 204)
@@ -107,6 +113,11 @@ winner_token=next(token for token in players if call("/me",token=token)["gameId"
 stats=call("/me/stats",token=winner_token)
 assert stats["eventsPlayed"]==1 and stats["competition"]=={"games":3,"points":27,"wins":3,"topFour":3}
 assert stats["casual"]["points"]==0
+assert stats["achievements"]["competition"]["wins"]=={"current":3,"best":3,"unlockedAt":3,"nextGoal":5}
+assert stats["achievements"]["casual"]["wins"]["best"]==0
+winner_id=call("/me",token=winner_token)["id"]
+assert results[0]["playerId"]==winner_id
+assert call(path)["achievementBadges"][winner_id]=={"wins":3,"eighths":0}
 assert len(results)==8 and results[0]["points"]==27 and results[0]["rank"]==1
 payouts=call(reward_path)["payouts"]
 assert len(payouts)==2 and all(p["name"]==results[0]["name"] for p in payouts)
@@ -124,8 +135,23 @@ result_event=path
 
 qualifiers = players + [player(i) for i in range(10, 17)]
 deadline = datetime.now(timezone.utc) + timedelta(seconds=7)
-body.update(title="十六人晋级联调", capacity=16, templateId=2, initialFen=0,
+custom=call("/event-rule-templates","POST",{
+    "title":"自定义两局晋级赛","singleTable":False,"regularGames":2,"advancePerTable":4,
+    "finalKind":"fixed_games","finalGames":4
+},qualifiers[0],201)
+assert custom["custom"] and custom["regularGames"]==2
+duplicate_payload={"title":"另一个名称","singleTable":False,"regularGames":2,"advancePerTable":4,
+                   "finalKind":"fixed_games","finalGames":4}
+assert call("/event-rule-templates","POST",duplicate_payload,qualifiers[0],409)["message"]=="已存在该赛制 - "+custom["title"]
+duplicate_payload.update(regularGames=3,finalKind="check_bo5",checkThreshold=16)
+assert call("/event-rule-templates","POST",duplicate_payload,qualifiers[1],409)["message"]=="已存在该赛制 - 黄金棋坛式 · BO5 听牌"
+assert all(template["id"]!=custom["id"] for template in call("/event-rule-templates"))
+assert all(template["id"]!=custom["id"] for template in call("/event-rule-templates",token=qualifiers[1]))
+assert any(template["id"]==custom["id"] for template in call("/event-rule-templates",token=qualifiers[0]))
+body.update(title="十六人晋级联调", capacity=16, templateId=custom["id"], initialFen=0,
             signupClosesAt=deadline.isoformat(), startsAt=(deadline+timedelta(seconds=1)).isoformat())
+call("/events","POST",body,qualifiers[1],400)
+call("/events","POST",{**body,"capacity":9},qualifiers[0],400)
 path = "/events/" + call("/events", "POST", body, qualifiers[0], 201)["event"]["id"]
 for token in qualifiers[1:]:
     assert call(path+"/registration", "POST", token=token)["status"] == "confirmed"
@@ -176,6 +202,7 @@ call(path+"/cancel","POST",cancel,players[0],204)
 call(path+"/cancel","POST",cancel,players[0],204)
 detail=call(path)
 assert detail["event"]["status"]=="cancelled" and detail["event"]["confirmed"]==1
+assert all(event["id"]!=detail["event"]["id"] for event in call("/events"))
 assert detail["cancellationReason"]==cancel["reason"] and detail["event"]["poolFen"]==40000
 call(path+"/registration","POST",token=players[2],expected=409)
 call(path+"/sponsors/"+pending["id"]+"/confirm","POST",token=players[0],expected=409)
@@ -216,3 +243,76 @@ if os.getenv("MYSQL_TEST_SOCKET"):
     assert any(row["id"]==entry["id"] and row["resolution"]=="已核对本局记录。" for row in personal)
     call(path,"PUT",{"status":"dismissed","resolution":"改变处理结果"},admin,409)
     print("PASS: participant appeal, content reporting, authorization, filtering, case resolution and privacy")
+
+deadline = datetime.now(timezone.utc) + timedelta(seconds=5)
+body.update(title="开赛缺席候补联调",capacity=8,templateId=1,initialFen=0,
+            signupClosesAt=deadline.isoformat(),startsAt=(deadline+timedelta(seconds=1)).isoformat())
+path="/events/"+call("/events","POST",body,players[0],201)["event"]["id"]
+for token in players[1:]:
+    call(path+"/registration","POST",token=token)
+assert call(path,token=players[9])["myRegistration"]=="waitlisted"
+for attempt in range(30):
+    board=call(path+"/scores",token=players[0])
+    if board["desks"] and board["desks"][0]["canReplace"]:
+        break
+    time.sleep(0.5)
+desk=board["desks"][0]
+assert desk["canReplace"]
+seats=desk["seats"]
+replacement_path=path+"/scores/desks/"+desk["id"]+"/seats/"
+call(replacement_path+seats[0]["id"]+"/replace","POST",token=players[1],expected=403)
+replaced=call(replacement_path+seats[0]["id"]+"/replace","POST",token=players[0])
+assert replaced["withdrawnName"]==seats[0]["name"] and replaced["replacementName"]==prefix+"9#2026"
+call(replacement_path+seats[0]["id"]+"/replace","POST",token=players[0],expected=409)
+call(replacement_path+seats[1]["id"]+"/replace","POST",token=players[0],expected=409)
+detail=call(path,token=players[9])
+assert detail["myRegistration"]=="confirmed" and detail["event"]["confirmed"]==8
+assert detail["tables"][0]["seats"][0]["displayName"]==prefix+"9#2026"
+assert any((row["displayName"],row["status"])==(seats[0]["name"],"removed") for row in detail["registrants"])
+candidate_desk=call(path+"/scores",token=players[9])["desks"][0]
+candidate=next(seat for seat in candidate_desk["seats"] if seat["mine"])
+assert candidate["editable"]
+call(path+"/scores/desks/"+desk["id"]+"/games/1/seats/"+candidate["id"],"PUT",{"rank":1},players[9],204)
+assert not call(path+"/scores",token=players[0])["desks"][0]["canReplace"]
+call(replacement_path+seats[1]["id"]+"/replace","POST",token=players[0],expected=409)
+print("PASS: organizer-only replacement, preserved seat, public abstention, no-waitlist rollback, reporting cutoff")
+
+def play_check_final(threshold, games):
+    rule=call("/event-rule-templates","POST",{
+        "title":"听牌决赛联调","singleTable":True,"finalKind":"check_bo5","checkThreshold":threshold
+    },players[0],201)
+    assert rule["finalGames"]==5 and rule["checkThreshold"]==threshold
+    cutoff=datetime.now(timezone.utc)+timedelta(seconds=4)
+    event=call("/events","POST",{**body,"title":"BO5 听牌决赛","capacity":8,"templateId":rule["id"],
+        "signupClosesAt":cutoff.isoformat(),"startsAt":(cutoff+timedelta(seconds=1)).isoformat()},players[0],201)
+    path="/events/"+event["event"]["id"]
+    for token in players[1:9]:
+        call(path+"/registration","POST",token=token)
+    for _ in range(30):
+        board=call(path+"/scores",token=players[0])
+        if board["desks"] and board["desks"][0]["open"]:
+            break
+        time.sleep(0.5)
+    desk=board["desks"][0]
+    seats=desk["seats"]
+    assert board["checkThreshold"]==threshold and board["gameLimit"]==5
+    for number,ranks in enumerate(games,1):
+        game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
+        for seat,rank in zip(seats,ranks):
+            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+        call(game+"/confirm","POST",token=players[0],expected=204)
+        board=call(path+"/scores",token=players[0])
+        if number<len(games):
+            assert not board["results"]
+            assert board["desks"][0]["seats"][0]["onCheck"] == (sum(9 if g[0]==1 else 9-g[0] for g in games[:number])>=threshold)
+    assert board["results"][0]["name"]==seats[0]["name"]
+    assert board["history"][0]["standings"][0]["name"]==seats[0]["name"]
+    assert call(path)["event"]["status"]=="results_public"
+    return board
+
+early=play_check_final(16,[[3,1,2,4,5,6,7,8],[3,2,1,4,5,6,7,8],
+                          [3,2,4,1,5,6,7,8],[1,2,3,4,5,6,7,8]])
+assert early["results"][0]["points"]==27 and early["results"][1]["points"]==30
+fallback=play_check_final(100,[[1,2,3,4,5,6,7,8]]*5)
+assert fallback["results"][0]["points"]==45
+print("PASS: BO5 check status, early champion over points leader, and five-game points fallback")

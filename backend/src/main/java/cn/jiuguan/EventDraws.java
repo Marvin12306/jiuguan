@@ -41,7 +41,7 @@ class EventDraws {
         this.db=db;
     }
 
-    private record Rule(long version,int regular,int advance,boolean single,Integer finalGames,Integer threshold) {}
+    private record Rule(long version,int regular,int advance,boolean single,Integer finalGames,Integer threshold,boolean custom) {}
     record Entry(long registration,String gameId) {}
 
     @Transactional
@@ -53,11 +53,11 @@ class EventDraws {
         if (!due) return;
         Rule rule=db.sql("""
             SELECT v.id,CAST(v.rules->>'$.regularGames' AS UNSIGNED),t.advance_per_table,
-                   t.single_table,t.final_games,t.final_threshold
+                   t.single_table,t.final_games,t.final_threshold,(t.owner_id IS NOT NULL OR t.check_threshold IS NOT NULL)
             FROM events e JOIN event_rule_versions v ON v.id=e.active_rule_version_id
             JOIN event_rule_templates t ON t.id=v.template_id WHERE e.id=?
             """).param(event).query((rs,row)->new Rule(rs.getLong(1),rs.getInt(2),rs.getInt(3),rs.getBoolean(4),
-                rs.getObject(5,Integer.class),rs.getObject(6,Integer.class))).single();
+                rs.getObject(5,Integer.class),rs.getObject(6,Integer.class),rs.getBoolean(7))).single();
         var entries=new ArrayList<>(db.sql("""
             SELECT r.id,u.game_id FROM event_registrations r JOIN app_users u ON u.id=r.user_id
             WHERE r.event_id=? AND r.status='confirmed' AND u.status='active' AND u.game_id IS NOT NULL ORDER BY r.id
@@ -68,10 +68,10 @@ class EventDraws {
     void drawNext(long event,long version,int stageNo,List<Entry> entries) {
         Rule rule=db.sql("""
             SELECT v.id,CAST(v.rules->>'$.regularGames' AS UNSIGNED),
-                   CAST(v.rules->>'$.advancePerTable' AS UNSIGNED),t.single_table,t.final_games,t.final_threshold
+                   CAST(v.rules->>'$.advancePerTable' AS UNSIGNED),t.single_table,t.final_games,t.final_threshold,(t.owner_id IS NOT NULL OR t.check_threshold IS NOT NULL)
             FROM event_rule_versions v JOIN event_rule_templates t ON t.id=v.template_id WHERE v.id=?
             """).param(version).query((rs,row)->new Rule(rs.getLong(1),rs.getInt(2),rs.getInt(3),rs.getBoolean(4),
-                rs.getObject(5,Integer.class),rs.getObject(6,Integer.class))).single();
+                rs.getObject(5,Integer.class),rs.getObject(6,Integer.class),rs.getBoolean(7))).single();
         publish(event,stageNo,rule,new ArrayList<>(entries),"advanced");
     }
 
@@ -79,7 +79,8 @@ class EventDraws {
         int count=entries.size();
         int tables=Math.max(1,(count+7)/8);
         boolean finalStage=rule.single()||tables==1;
-        boolean blocked=finalStage?count!=8:count/tables<=rule.advance();
+        boolean blocked=finalStage?count!=8||(rule.custom()&&!rule.single()&&stageNo==1)
+            :count/tables<=rule.advance()||rule.custom()&&!EventTemplates.canReachFinal(count,rule.advance());
         long stage=Ids.insert(db.sql("""
             INSERT INTO event_stages(event_id,rule_version_id,stage_no,kind,game_limit,points_threshold,status)
             VALUES (?,?,?,?,?,?,?)

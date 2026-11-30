@@ -39,9 +39,14 @@ def player(suffix):
 captain, captain_token = player("captain")
 candidate1 = player("first")
 candidate2 = player("second")
+assert call("/me/game-id","PUT",{"gameId":prefix+"second#1234"},captain_token,409)["message"]=="该战网 ID 已被登记注册"
+assert call("/me",token=captain_token)["gameId"]==prefix+"captain#1234"
 for invalid in ["麦芽", "麦芽#abc", "麦 芽#2026", "#2026", "麦芽＃2026"]:
     call("/auth/register", "POST", {"username": prefix + "invalid", "gameId": invalid, "password": password}, expected=400)
-assert len(call("/event-rule-templates")) == 3
+templates=call("/event-rule-templates")
+bo5=next(rule for rule in templates if rule["code"]=="golden_check_bo5")
+assert not bo5["custom"] and bo5["finalKind"]=="check_bo5" and bo5["finalGames"]==5 and bo5["checkThreshold"]==16
+assert bo5["regularGames"]==3 and bo5["advancePerTable"]==4
 create = {"title": prefix, "startsAt": "2027-01-01T12:00:00Z"}
 call("/cars", "POST", create, expected=401)
 car = call("/cars", "POST", create, captain_token, expected=201)
@@ -95,7 +100,9 @@ with ThreadPoolExecutor(max_workers=2) as pool:
     assert sorted(pool.map(claim_first,[captain,member]))==[204,409]
 assert call(path)["scores"] == []
 call("/me/stats",expected=401)
-assert call("/me/stats",token=captain_token)["casual"]["games"]==0
+empty_stats=call("/me/stats",token=captain_token)
+assert empty_stats["casual"]["games"]==0
+assert empty_stats["achievements"]["casual"]["wins"]=={"current":0,"best":0,"unlockedAt":0,"nextGoal":2}
 call(first + "/players/" + member, "PUT", {"rank": 2}, member_token, expected=204)
 call(first + "/players/" + captain, "PUT", {"rank": 1}, member_token, expected=204)
 call(first + "/players/" + member, "PUT", {"rank": 1}, captain_token, expected=409)
@@ -123,10 +130,29 @@ call(second_path + "/players/" + outsider, "PUT", {"rank": 8}, captain_token, ex
 for rank,(extra,_) in enumerate(extras,2):
     call(second_path+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
 call(second_path + "/confirm", "POST", token=captain_token)
-call(second_path + "/disband", "POST", token=captain_token, expected=204)
+assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]=={
+    "current":2,"best":2,"unlockedAt":2,"nextGoal":3
+}
+third = call(second_path + "/next", "POST", token=captain_token)
+third_path = path + "/rounds/" + third["id"]
+call(third_path+"/players/"+captain,"PUT",{"rank":2},captain_token,204)
+call(third_path+"/players/"+outsider,"PUT",{"rank":8},captain_token,204)
+for rank,(extra,_) in zip([1,3,4,5,6,7],extras):
+    call(third_path+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
+call(third_path+"/confirm","POST",token=captain_token)
+assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]=={
+    "current":0,"best":2,"unlockedAt":2,"nextGoal":3
+}
+assert call("/me/stats",token=outsider_token)["achievements"]["casual"]["eighths"]=={
+    "current":2,"best":2,"unlockedAt":2,"nextGoal":3
+}
+assert call(path)["achievementBadges"]=={
+    captain:{"wins":2,"eighths":0}, outsider:{"wins":0,"eighths":2}
+}
+call(third_path + "/disband", "POST", token=captain_token, expected=204)
 assert call(path)["car"]["status"] == "disbanded"
 assert car_id not in [item["id"] for item in call("/cars/mine/locked",token=captain_token)]
-assert len(call(path + "/history")) == 16
+assert len(call(path + "/history")) == 24
 # Verify that invitation acceptance uses the same seat limit as public join.
 invite_car=call("/cars","POST",{"title":prefix+"邀请","capacity":2},captain_token,expected=201)["car"]["id"]
 invite_path="/cars/"+invite_car
@@ -148,6 +174,8 @@ call(competing+"/accept","POST",token=outsider_token,expected=409)
 call(competing+"/decline","POST",token=outsider_token,expected=204)
 detail=call(invite_path,token=member_token)
 assert detail["car"]["memberCount"]==2 and not detail["scoringEnabled"] and detail["scores"]==[]
+assert call("/cars","POST",{"title":"禁止重复发车"},captain_token,409)["carId"]==invite_car
+call(invite_path+"/recruitment","PUT",{"locked":True},captain_token,204)
 casual=call("/cars","POST",{**create,"title":prefix+"约车"},captain_token,201)
 casual_path="/cars/"+casual["car"]["id"]
 for _, token in extras[:3]:
@@ -159,9 +187,38 @@ call(round_path+"/players/"+captain,"PUT",{"rank":1},captain_token,409)
 call(round_path+"/disband","POST",token=captain_token,expected=204)
 assert call(casual_path+"/history")==[]
 stats=call("/me/stats",token=captain_token)
-assert stats["carsJoined"]==3 and stats["casual"]["games"]==2
+assert stats["carsJoined"]==3 and stats["casual"]["games"]==3
 print("PASS: four-player casual car closes without score; eight-player reporting requires full roster")
 print("PASS: invitation authorization, deduplication, acceptance, capacity and decline")
 call("/auth/logout", "POST", token=member_token, expected=204)
 call("/me", token=member_token, expected=401)
 print("PASS: MySQL migrations, accounts, concurrent capacity, round reporting, replacement, and history")
+
+first_car=call("/cars","POST",{},captain_token,201)["car"]
+first_auto=first_car["title"]
+call("/cars/"+first_car["id"]+"/recruitment","PUT",{"locked":True},captain_token,204)
+assert first_auto.startswith("车")
+number=int(first_auto.removeprefix("车"))
+custom_car=call("/cars","POST",{"title":"自定义邀约"},captain_token,201)["car"]
+assert custom_car["title"]=="自定义邀约"
+call("/cars/"+custom_car["id"]+"/recruitment","PUT",{"locked":True},captain_token,204)
+with ThreadPoolExecutor(max_workers=2) as pool:
+    titles=list(pool.map(lambda token: call("/cars","POST",{"title":"  "},token,201)["car"]["title"],
+                         [captain_token,outsider_token]))
+assert set(titles)=={f"车{number+2}",f"车{number+3}"}
+print("PASS: daily automatic titles, custom names, and concurrent car creation")
+
+_, double_join=player("doublejoin")
+_, second_captain=player("othercaptain")
+other_car=call("/cars","POST",{"title":"并发上车二"},second_captain,201)["car"]["id"]
+active_car=next(car["id"] for car in call("/cars") if car["captainId"]==captain)
+def join_competing(car_id):
+    request=Request(base+"/cars/"+car_id+"/join",method="POST",headers={"Authorization":"Bearer "+double_join})
+    try:
+        with urlopen(request,timeout=10) as response: return response.status
+    except HTTPError as error:
+        with error: return error.status
+with ThreadPoolExecutor(max_workers=2) as pool:
+    assert sorted(pool.map(join_competing,[active_car,other_car]))==[204,409]
+call("/cars/"+first_car["id"]+"/recruitment","PUT",{"locked":False},captain_token,409)
+print("PASS: simultaneous recruiting join prevented; conflicting reopen rejected")

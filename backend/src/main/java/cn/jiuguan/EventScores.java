@@ -24,16 +24,16 @@ class EventScores {
     }
 
     record Report(@NotNull @Min(1) @Max(8) Integer rank) {}
-    record Seat(String id,String name,Integer rank,boolean editable,boolean mine,List<Integer> occupiedRanks) {}
+    record Seat(String id,String name,String playerId,Integer rank,boolean editable,boolean mine,boolean onCheck,List<Integer> occupiedRanks) {}
     private record RankClaim(String seatId,int rank) {}
-    record Desk(String id,int number,int nextGame,boolean complete,boolean open,boolean myTable,List<Seat> seats) {}
-    record Result(String name,int rank,int points) {}
+    record Desk(String id,int number,int nextGame,boolean complete,boolean open,boolean myTable,boolean canReplace,List<Seat> seats) {}
+    record Result(String name,int rank,int points,String playerId) {}
     record GameResult(int game,int rank,int points) {}
     record TableStanding(int place,String name,int points,List<GameResult> games,Boolean advanced) {}
     record TableHistory(int stage,int table,int advanceCount,List<TableStanding> standings) {}
-    record Scoreboard(int stageNo,Integer gameLimit,Integer pointsThreshold,boolean organizer,List<Desk> desks,List<Result> results,List<TableHistory> history) {}
+    record Scoreboard(int stageNo,Integer gameLimit,Integer pointsThreshold,Integer checkThreshold,boolean organizer,List<Desk> desks,List<Result> results,List<TableHistory> history) {}
     private record Event(long organizer,String state,boolean started) {}
-    private record Stage(long id,long version,int number,Integer limit,Integer threshold,String status) {}
+    private record Stage(long id,long version,int number,Integer limit,Integer threshold,Integer checkThreshold,String status) {}
     private record Standing(long registration,String snapshot,int points,List<Integer> ranks,int last,List<GameResult> games) {}
 
     @GetMapping
@@ -57,8 +57,11 @@ class EventScores {
                 SELECT EXISTS(SELECT 1 FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
                     WHERE s.table_id=? AND s.vacated_at IS NULL AND r.user_id=?)
                 """).params(desk,actor).query(Boolean.class).single();
+            Integer threshold=stage.get().checkThreshold();
+            var onCheck=threshold==null?Set.<Long>of():standings(desk).stream()
+                .filter(row->row.points()>=threshold).map(Standing::registration).collect(java.util.stream.Collectors.toSet());
             var seats=db.sql("""
-                SELECT s.id,u.display_name,r.user_id,gr.`rank`
+                SELECT s.id,u.display_name,r.user_id,gr.`rank`,r.id
                 FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id JOIN app_users u ON u.id=r.user_id
                 LEFT JOIN event_games g ON g.table_id=s.table_id AND g.game_no=? AND g.status='open'
                 LEFT JOIN event_game_results gr ON gr.game_id=g.id AND gr.seat_id=s.id
@@ -68,39 +71,92 @@ class EventScores {
                 String seat=rs.getString(1);
                 var occupied=editing&&canEdit?claims.stream().filter(claim->!claim.seatId().equals(seat))
                     .map(RankClaim::rank).distinct().toList():List.<Integer>of();
-                return new Seat(seat,rs.getString(2),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,occupied);
+                return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied);
             }).list();
-            return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,seats);
+            boolean canReplace=organizer&&editing&&stage.get().number()==1&&!hasStartedReporting(desk);
+            return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,canReplace,seats);
         }).toList();
         var results=db.sql("""
-            SELECT u.display_name,f.final_rank,f.points FROM event_final_results f
+            SELECT u.display_name,f.final_rank,f.points,r.user_id FROM event_final_results f
             JOIN event_registrations r ON r.id=f.registration_id JOIN app_users u ON u.id=r.user_id
             WHERE f.event_id=? AND f.result_revision=(SELECT MAX(result_revision) FROM event_final_results WHERE event_id=?)
               AND f.final_rank IS NOT NULL ORDER BY f.final_rank
-            """).params(id,id).query((rs,row)->new Result(rs.getString(1),rs.getInt(2),rs.getInt(3))).list();
-        return new Scoreboard(stage.map(Stage::number).orElse(0),stage.map(Stage::limit).orElse(null),stage.map(Stage::threshold).orElse(null),organizer,desks,results,history(id));
+            """).params(id,id).query((rs,row)->new Result(rs.getString(1),rs.getInt(2),rs.getInt(3),rs.getString(4))).list();
+        return new Scoreboard(stage.map(Stage::number).orElse(0),stage.map(Stage::limit).orElse(null),stage.map(Stage::threshold).orElse(null),stage.map(Stage::checkThreshold).orElse(null),organizer,desks,results,history(id));
     }
 
     private List<TableHistory> history(long eventId) {
-        record Table(long id,int stage,int number,int advanceCount,boolean settled) {}
+        record Table(long id,int stage,int number,int advanceCount,boolean settled,Integer checkThreshold) {}
         var tables=db.sql("""
-            SELECT t.id,s.stage_no,t.table_no,t.advance_count,s.status
+            SELECT t.id,s.stage_no,t.table_no,t.advance_count,s.status,
+                   CASE WHEN s.kind='final' THEN JSON_VALUE(v.rules,'$.checkThreshold' RETURNING UNSIGNED) END
             FROM event_tables t JOIN event_draws d ON d.id=t.draw_id
-            JOIN event_stages s ON s.id=d.stage_id
+            JOIN event_stages s ON s.id=d.stage_id JOIN event_rule_versions v ON v.id=s.rule_version_id
             WHERE s.event_id=? AND d.status='published' AND EXISTS (
                 SELECT 1 FROM event_games g WHERE g.table_id=t.id AND g.status='confirmed')
             ORDER BY s.stage_no DESC,t.table_no
             """).param(eventId).query((rs,row)->new Table(rs.getLong(1),rs.getInt(2),rs.getInt(3),
-                rs.getInt(4),"completed".equals(rs.getString(5)))).list();
+                rs.getInt(4),"completed".equals(rs.getString(5)),rs.getObject(6,Integer.class))).list();
         return tables.stream().map(table->{
             var rows=new ArrayList<TableStanding>();
-            for(var standing:standings(table.id())) {
+            for(var standing:finalOrder(standings(table.id()),table.settled()?table.checkThreshold():null)) {
                 int place=rows.size()+1;
                 Boolean advanced=table.settled()&&table.advanceCount()>0?place<=table.advanceCount():null;
                 rows.add(new TableStanding(place,standing.snapshot(),standing.points(),standing.games(),advanced));
             }
             return new TableHistory(table.stage(),table.number(),table.advanceCount(),rows);
         }).toList();
+    }
+
+    record Replacement(String withdrawnName,String replacementName,int seatNumber) {}
+    private record VacantSeat(long draw,int number,long registration,String name) {}
+
+    @PostMapping("/desks/{desk}/seats/{seat}/replace")
+    @Transactional
+    Replacement replaceAbsent(@PathVariable long id,@PathVariable long desk,@PathVariable long seat,
+                              @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireGameId(auth).id();
+        var event=event(id,true);
+        if(actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"仅主办方可判定弃权和补位");
+        Stage current=checkCurrent(id,desk,1,event);
+        if(current.number()!=1||hasStartedReporting(desk))
+            throw problem(HttpStatus.CONFLICT,"只允许在首轮本桌开始报分前补位");
+        var absent=db.sql("""
+            SELECT s.draw_id,s.seat_no,s.registration_id,u.display_name
+            FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
+            JOIN app_users u ON u.id=r.user_id
+            WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL AND r.status='confirmed'
+            """).params(seat,desk).query((rs,row)->new VacantSeat(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getString(4)))
+            .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"该桌位已变更，请刷新后重试"));
+        record Candidate(long id,String gameId,String name) {}
+        var candidate=db.sql("""
+            SELECT r.id,u.game_id,u.display_name FROM event_registrations r JOIN app_users u ON u.id=r.user_id
+            WHERE r.event_id=? AND r.status='waitlisted' AND u.status='active' AND u.game_id IS NOT NULL
+            ORDER BY r.applied_at,r.id LIMIT 1 FOR UPDATE
+            """).param(id).query((rs,row)->new Candidate(rs.getLong(1),rs.getString(2),rs.getString(3)))
+            .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"暂无有效候补，未执行弃权补位"));
+        db.sql("UPDATE event_table_seats SET vacated_at=UTC_TIMESTAMP(6) WHERE id=?").param(seat).update();
+        db.sql("UPDATE event_registrations SET status='removed' WHERE id=?").param(absent.registration()).update();
+        db.sql("UPDATE event_registrations SET status='confirmed',confirmed_at=UTC_TIMESTAMP(6) WHERE id=?")
+            .param(candidate.id()).update();
+        db.sql("""
+            INSERT INTO event_draw_entries(draw_id,event_id,registration_id,game_id_snapshot,source)
+            VALUES (?,?,?,?,'replacement')
+            """).params(absent.draw(),id,candidate.id(),candidate.gameId()).update();
+        db.sql("""
+            INSERT INTO event_table_seats(draw_id,table_id,seat_no,registration_id) VALUES (?,?,?,?)
+            """).params(absent.draw(),desk,absent.number(),candidate.id()).update();
+        db.sql("""
+            INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
+            VALUES (?,?,'event.absent_replaced','event',?,'选手未就位',
+              JSON_OBJECT('registrationId',?,'seatNumber',?),JSON_OBJECT('registrationId',?,'seatNumber',?))
+            """).params(actor,id,Long.toString(id),absent.registration(),absent.number(),candidate.id(),absent.number()).update();
+        return new Replacement(absent.name(),candidate.name(),absent.number());
+    }
+
+    private boolean hasStartedReporting(long desk) {
+        return db.sql("SELECT EXISTS(SELECT 1 FROM event_games WHERE table_id=? AND status IN ('open','confirmed'))")
+            .param(desk).query(Boolean.class).single();
     }
 
     @PutMapping("/desks/{desk}/games/{number}/seats/{seat}")
@@ -169,7 +225,7 @@ class EventScores {
     private void settle(long event,long actor,Stage stage,List<long[]> tables) {
         var advancing=new ArrayList<EventDraws.Entry>();
         for (long[] table:tables) {
-            List<Standing> scores=standings(table[0]);
+            List<Standing> scores=finalOrder(standings(table[0]),stage.checkThreshold());
             for(int i=0;i<scores.size();i++) {
                 Standing s=scores.get(i);
                 boolean advanced=i<table[2];
@@ -177,7 +233,7 @@ class EventScores {
                 db.sql("""
                     INSERT INTO event_stage_standings(event_id,stage_id,registration_id,score_revision,table_place,
                     stage_points,ordered_ranks,last_game_rank,tie_break_note,advanced) VALUES (?,?,?,1,?,?,?,?,?,?)
-                    """).params(event,stage.id(),s.registration(),i+1,s.points(),s.ranks().toString(),s.last(),"总分 → 各局最佳名次 → 最后一局",advanced).update();
+                    """).params(event,stage.id(),s.registration(),i+1,s.points(),s.ranks().toString(),s.last(),stage.checkThreshold()==null?"总分 → 各局最佳名次 → 最后一局":"听牌后第一 → 总分 → 各局最佳名次 → 最后一局",advanced).update();
                 if(table[2]==0) {
                     db.sql("""
                         INSERT INTO event_final_results(event_id,registration_id,result_revision,final_rank,points,outcome,confirmed_by)
@@ -221,8 +277,25 @@ class EventScores {
     }
 
     private boolean readyForGame(Stage stage,long desk,int number) {
-        return !stage.status().equals("completed") && (stage.limit()!=null ? number<=stage.limit()
-            : standings(desk).stream().noneMatch(s->s.points()>=stage.threshold()));
+        if(stage.status().equals("completed")) return false;
+        if(stage.limit()==null) return standings(desk).stream().noneMatch(s->s.points()>=stage.threshold());
+        return number<=stage.limit() && (stage.checkThreshold()==null
+            || checkWinner(standings(desk),stage.checkThreshold()).isEmpty());
+    }
+
+    private static Optional<Standing> checkWinner(List<Standing> scores,int threshold) {
+        return scores.stream().filter(score->score.last()==1
+            && score.points()-score.games().getLast().points()>=threshold).findFirst();
+    }
+
+    private static List<Standing> finalOrder(List<Standing> scores,Integer threshold) {
+        if(threshold==null) return scores;
+        var winner=checkWinner(scores,threshold);
+        if(winner.isEmpty()) return scores;
+        var ordered=new ArrayList<>(scores);
+        ordered.remove(winner.get());
+        ordered.addFirst(winner.get());
+        return ordered;
     }
 
     private Event event(long id,boolean lock) {
@@ -232,10 +305,12 @@ class EventScores {
     }
     private Optional<Stage> stage(long id) {
         return db.sql("""
-            SELECT id,rule_version_id,stage_no,game_limit,points_threshold,status
-            FROM event_stages WHERE event_id=? ORDER BY stage_no DESC LIMIT 1
+            SELECT s.id,s.rule_version_id,s.stage_no,s.game_limit,s.points_threshold,
+                CASE WHEN s.kind='final' THEN JSON_VALUE(v.rules,'$.checkThreshold' RETURNING UNSIGNED) END,s.status
+            FROM event_stages s JOIN event_rule_versions v ON v.id=s.rule_version_id
+            WHERE s.event_id=? ORDER BY s.stage_no DESC LIMIT 1
             """).param(id).query((rs,row)->new Stage(rs.getLong(1),rs.getLong(2),rs.getInt(3),
-                rs.getObject(4,Integer.class),rs.getObject(5,Integer.class),rs.getString(6))).optional();
+                rs.getObject(4,Integer.class),rs.getObject(5,Integer.class),rs.getObject(6,Integer.class),rs.getString(7))).optional();
     }
     private List<long[]> tables(long stage) {
         return db.sql("""

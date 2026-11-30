@@ -53,7 +53,7 @@ PORT=8082 JIUGUAN_SURFACE=admin \
 | POST | `/cars/{id}/rounds/{roundId}/next` | 队长开始下一局 |
 | POST | `/cars/{id}/rounds/{roundId}/disband` | 队长解散并保留名次历史。锁车时不满 8 人的车队无需报分，可直接解散 |
 | GET | `/cars/{id}/history` | 查看已确认战绩 |
-| GET | `/event-rule-templates` | 读取三套单排赛事模板 |
+| GET | `/event-rule-templates` | 读取内置单排赛制模板及当前账号的自定义模板 |
 
 ### 赛事接口
 

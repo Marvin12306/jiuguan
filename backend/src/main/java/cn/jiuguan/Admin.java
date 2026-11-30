@@ -94,6 +94,25 @@ class Admin {
             """).params(actor,Long.toString(id),change.reason().strip(),player.status(),change.status()).update();
     }
 
+    record ResetPassword(@NotBlank @Size(min=10,max=72) String newPassword,
+                         @NotBlank @Size(max=500) String reason) {}
+
+    @PutMapping("/players/{id}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void resetPassword(@PathVariable long id,@RequestBody @Valid ResetPassword input,
+                       @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireAdministrator(auth).id();
+        var target=player(id,true);
+        if(target.administrator() || "closed".equals(target.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可重置未关闭的普通玩家账号");
+        accounts.replacePassword(id,input.newPassword());
+        db.sql("""
+            INSERT INTO audit_events(actor_id,action,object_type,object_key,reason)
+            VALUES (?,'admin.password_reset','player',?,?)
+            """).params(actor,Long.toString(id),input.reason().strip()).update();
+    }
+
     @PostMapping("/cars/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
@@ -137,7 +156,7 @@ class Admin {
             LEFT JOIN car_sessions c ON c.id=a.car_id
             LEFT JOIN events e ON e.id=a.event_id
             WHERE a.action IN ('player.status_updated','car.moderation_cancelled','event.cancelled',
-                'event.organizer_changed','moderation.case_updated')
+                'event.organizer_changed','moderation.case_updated','admin.password_reset')
               AND (?='' OR a.object_type=?)
             ORDER BY a.id DESC LIMIT ? OFFSET ?
             """).params(kind,kind,limit+1,(page-1L)*limit).query((rs,row)->new AuditEntry(rs.getString(1),
