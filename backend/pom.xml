@@ -15,7 +15,7 @@
   <build>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
-      <resource><directory>../frontend</directory><targetPath>static</targetPath><includes><include>*.html</include><include>*.css</include><include>*.js</include><include>arena-v4.webp</include></includes></resource>
+      <resource><directory>../frontend</directory><targetPath>static</targetPath><includes><include>*.html</include><include>*.css</include><include>*.js</include><include>arena-v4.webp</include><include>tavern-arena.jpg</include></includes></resource>
       <resource><directory>../prototype</directory><targetPath>static</targetPath><includes><include>style.css</include><include>tavern-hero.webp</include></includes></resource>
     </resources>
     <plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>

@@ -373,3 +373,155 @@ body:not(.admin-view) .live-shell .hall-hero {
 .profile-stat-card dt { color: var(--muted); font-size: .85rem; }
 .profile-stat-card dd { margin: 3px 0 0; color: #ffdfb0; font-size: clamp(1.1rem, 2.4vw, 1.5rem); font-weight: 750; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .profile-stat-note { margin: 0; }
+
+/* Event registration roster */
+.registration-summary { display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;cursor:pointer;list-style:none; }
+.registration-summary::-webkit-details-marker { display:none; }
+.registration-summary:focus-visible { outline:2px solid #f4bf82;outline-offset:4px;border-radius:5px; }
+.registration-title { flex:1;min-width:5em;font-size:1.1rem;font-weight:700; }
+.registration-count,.registration-wait { color:var(--muted);font-size:.82rem;white-space:nowrap; }
+.registration-count strong { color:#ffe2b7;font-variant-numeric:tabular-nums; }
+.registration-wait { padding:3px 8px;border:1px solid #725668;border-radius:999px; }
+.registration-chevron { width:8px;height:8px;border:solid #eac08d;border-width:0 2px 2px 0;transform:rotate(45deg);margin-inline:2px 4px; }
+.event-registration-roster[open] .registration-chevron { transform:rotate(225deg); }
+.event-registration-groups { display:grid;gap:16px;margin-top:14px;padding-top:12px;border-top:1px solid var(--edge); }
+.registration-group-head { display:flex;align-items:center;gap:12px;margin-bottom:8px; }
+.registration-group-head .tavern-progress { flex:1;max-width:150px;margin:0 0 0 auto; }
+.registration-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:6px;list-style:none;margin:0;padding:0; }
+.registration-grid li { display:flex;align-items:center;gap:7px;min-width:0;padding:6px 8px;border-radius:8px;background:#19142088; }
+.registration-number { flex:none;min-width:2.1em;padding:2px;border-radius:5px;text-align:center;background:#493745;color:#ffe0b5;font-size:.77rem;font-variant-numeric:tabular-nums; }
+.registration-name { min-width:0;overflow-wrap:anywhere;font-size:.88rem; }
+[data-registration-status="waitlisted"] .registration-number { background:#3c334c;color:#e7d2ef; }
+
+[data-form="event-template"] label[hidden] { display: none; }
+
+.event-template-preview { padding: 14px; border: 1px solid var(--edge); border-radius: 10px; background: #18131f85; }
+.event-template-preview h2 { font-size: 1rem; }
+.event-template-facts { display: grid; gap: 7px; margin: 8px 0 12px; }
+.event-template-facts > div { display: grid; grid-template-columns: minmax(4.5em, 6em) 1fr; gap: 8px; }
+.event-template-facts dt { color: var(--muted); }
+.event-template-facts dd { margin: 0; }
+.event-template-path { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 10px 0; }
+.event-template-path li { display: grid; gap: 4px; padding: 8px 10px; background: #433240; border-radius: 7px; }
+.event-template-path span { color: #f0d8c4; font-size: .85rem; }
+.check-format-preview li { border-left: 3px solid #ae8153; }
+
+/* Player mobile web follows the mini-program’s navigation and tavern palette. */
+.mobile-nav, .mobile-hall-action, .mobile-card-foot, .mobile-event-actions,
+.mobile-stage-label, .mobile-event-progress, .mobile-profile-banner,
+.mobile-profile-id, .mobile-stat-switch, .mobile-profile-actions { display:none; }
+
+@media (max-width:760px) {
+  body.player-view { --bg:#21172c; --edge:#624b67; --muted:#dac7da; --text:#fff4e9; --gold:#f0bd78; background:var(--bg); }
+  html:has(body.player-view) { scroll-padding-bottom:calc(78px + env(safe-area-inset-bottom)); }
+  .player-shell {
+    --mobile-banner:linear-gradient(0deg,#1b1027f5,#1b102735 58%,transparent 88%),url("/tavern-arena.jpg") 62% 50%/cover no-repeat;
+    padding:calc(14px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right))
+      calc(78px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  }
+  .player-shell .tavern-backdrop, .player-shell .live-header { display:none; }
+  .mobile-nav {
+    position:fixed; z-index:7; inset:auto 0 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;
+    background:#261a31; border-top:1px solid #624b67;
+    padding:5px max(12px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  }
+  .mobile-nav a {
+    display:grid; place-content:center; justify-items:center; gap:1px; min-height:48px;
+    border-radius:9px; color:var(--muted); font-size:12px; line-height:1.3;
+  }
+  .mobile-nav a span { font-size:19px; line-height:1; }
+  .mobile-nav a[aria-current] { color:#ffdcab; background:#49334e; font-weight:750; }
+  #notice { bottom:calc(72px + env(safe-area-inset-bottom)); }
+
+  body.player-view .player-shell .hall-hero, .player-shell .event-stage,
+  .player-shell .auth-art, .mobile-profile-banner, .player-shell .page-head div:first-child:has(>h1) {
+    background:var(--mobile-banner); border:1px solid #a77553; border-radius:13px; box-shadow:none;
+    min-height:clamp(165px,43vw,255px); padding:14px;
+    display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start;
+  }
+  .player-shell .hero-art, .player-shell .event-stage::after,
+  .hall-hero .actions, .event-stage .actions { display:none; }
+  .player-shell .hall-hero > div:first-child, .event-stage-copy { max-width:100%; }
+  .player-shell .event-stage { margin-bottom:14px; }
+  .player-shell .hall-hero h1, .player-shell .event-stage h1, .mobile-profile-banner h1,
+  .player-shell .page-head h1, .auth-art-copy h2 {
+    color:#fff5e3; font-family:inherit; font-size:clamp(24px,6vw,34px);
+    letter-spacing:normal; line-height:1.2; margin:3px 0 0;
+  }
+  .player-shell .hall-hero p, .player-shell .event-stage p, .player-shell .page-head p, .auth-art-copy p {
+    margin:5px 0 0; max-width:100%; color:#f4dbba; font-size:13px;
+  }
+  .player-shell .eyebrow, .mobile-profile-banner span { padding:0; border:0; background:none; color:#ffe6b4; font-size:12px; }
+  .mobile-stage-label { display:block; }
+  .player-shell .page-head { display:grid; grid-template-columns:minmax(0,1fr); }
+  .player-shell .page-head div:first-child:has(>h1) { min-height:132px; }
+  .player-shell .page-head .actions > * { flex:1 1 auto; }
+  .mobile-hall-action, .mobile-event-actions { display:block; }
+  .mobile-event-actions h2 { font-size:18px; margin:0 0 8px; }
+  .mobile-event-actions .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .player-shell .section-head h2::before { display:none; }
+  .player-shell .section-head h2 { font-size:18px; }
+  .player-shell .section-head { margin:16px 0 8px; }
+
+  .player-shell .cards.live-card-list { grid-template-columns:minmax(0,1fr); gap:10px; margin-top:9px; }
+  body.player-view .player-shell :is(.panel,.car-card,.event-card), .player-shell .auth-panel {
+    background:#302339; border:1px solid #624b67; border-radius:12px; box-shadow:none; padding:13px;
+  }
+  body.player-view .player-shell :is(.recruiting-card,.event-card) { border-inline-start:3px solid #af805e; }
+  .player-shell .card :is(h3,p), .mobile-profile-id strong { overflow-wrap:anywhere; }
+  .player-shell .event-card .card-emblem { display:none; }
+  .player-shell .event-card .event-card-top { min-height:0; justify-content:flex-end; }
+  .player-shell .mobile-event-progress { display:block; margin:0; }
+  .mobile-card-foot { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .mobile-card-foot span, .player-shell .mobile-profile-id strong { color:#ffdfaa; }
+
+  .desktop-profile-head { display:none; }
+  .mobile-profile-banner { margin-bottom:11px; }
+  .player-shell .mobile-profile-id { display:flex; gap:9px; align-items:center; margin-bottom:10px; }
+  .mobile-profile-id div { flex:1; min-width:0; }
+  .mobile-profile-id small { display:block; }
+  .profile-mark {
+    flex:none; width:40px; height:40px; border-radius:10px; display:grid; place-items:center;
+    background:#493647; color:#ffdfaa; font-weight:700;
+  }
+  .profile-layout { display:flex; flex-direction:column; gap:10px; }
+  .profile-edit { display:none; order:-1; }
+  .profile-edit.is-editing { display:block; }
+  .profile-stat-grid { grid-template-columns:minmax(0,1fr); gap:7px; }
+  .profile-stat-card dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .mobile-stat-switch { display:block; min-width:0; }
+  .mobile-stat-switch legend { font-size:18px; font-weight:700; margin-bottom:7px; }
+  .mobile-stat-switch div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .mobile-stat-switch label {
+    display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px;
+    background:#483651; color:var(--text); border-radius:8px; cursor:pointer;
+  }
+  .mobile-stat-switch label:has(:checked) { background:#f0bd78; color:#281b24; font-weight:700; }
+  .mobile-stat-switch input { width:auto; padding:0; margin:0; accent-color:#694054; }
+  .profile-stat-grid:has([value="casual"]:checked) .profile-stat-card:last-child,
+  .profile-stat-grid:has([value="events"]:checked) .profile-stat-card:nth-child(2) { display:none; }
+  .mobile-profile-actions { display:grid; grid-template-columns:minmax(0,1fr); }
+
+  .player-shell .auth-layout {
+    display:grid; align-self:flex-start; grid-template: auto auto / minmax(0,1fr); gap:10px; max-width:none;
+    border:0; background:none; box-shadow:none; overflow:visible;
+  }
+  .player-shell .auth-panel .auth-heading { margin-block:12px; }
+  .player-shell :is(button,.btn) { min-height:44px; }
+  .player-shell :is(button,.btn).primary { background:#f0bd78; border-color:#f0bd78; color:#281b24; }
+  .player-shell :is(input,select,textarea):not([type=radio],[type=checkbox]) { min-width:0; max-width:100%; font-size:16px; }
+  .player-shell :is(.form-grid,.score-layout,.live-card-list,.event-detail-grid) { grid-template-columns:minmax(0,1fr); }
+}
+
+@media (max-width:760px) {
+  .player-shell .recruiting-card, .player-shell .event-card {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px 10px;
+  }
+  .player-shell .recruiting-card .car-card-status, .player-shell .event-card .event-card-top,
+  .player-shell .event-card .event-card-top + div { display:contents; }
+  .player-shell :is(.recruiting-card,.event-card) h3 { grid-area:1 / 1; }
+  .player-shell :is(.recruiting-card,.event-card) .tag { grid-area:1 / 2; }
+  .player-shell :is(.recruiting-card,.event-card) :is(p,progress,.car-capacity,.mobile-card-foot,.card-dates,.cardfoot),
+  .player-shell .recruiting-card .car-card-status small { grid-column:1 / -1; }
+  .player-shell .recruiting-card .car-card-status small { grid-row:2; }
+}
