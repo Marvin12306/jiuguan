@@ -63,7 +63,7 @@ function shell(content) {
   const active = page === "events" ? "events" : ["me","login","register"].includes(page) ? "me" : "cars";
   const mobileLinks = [["cars","♟","组队"],["events","♜","赛事"],["me","◉","我的"]];
   root.innerHTML = `<div class="live-shell player-shell"><div class="tavern-backdrop" aria-hidden="true"></div><header class="live-header">
-    <a class="brand" href="#cars"><span class="brand-mark" aria-hidden="true"><span>✦</span></span><span>来酒馆喝一杯吧<small>国服酒馆战棋</small></span></a>
+    <a class="brand" href="#cars"><span class="brand-mark tavern-mark" aria-hidden="true"><span class="tavern-mark-cup"></span><span class="tavern-mark-foam"></span></span><span>来酒馆喝一杯吧<small>国服酒馆战棋</small></span></a>
     <nav aria-label="主导航">${nav("cars","组队大厅","quiet")}${nav("events","赛事大厅","quiet")}${nav(me?"me":"login",me?escape(me.displayName):"登录","quiet")}</nav>
     </header><main>${content}</main>
     <nav class="mobile-nav" aria-label="主导航">${mobileLinks.map(([path,icon,label])=>
