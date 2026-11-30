@@ -585,19 +585,46 @@ body.player-view .player-shell .tavern-mark {
   box-shadow:6px 1px #ffe8b7;
 }
 
-.achievement-modes, .achievement-modes ul { display:grid; gap:10px; }
-.achievement-modes { grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); margin-top:12px; }
-.achievement-modes ul { list-style:none; padding:0; margin:7px 0 0; }
-.achievement-tile { display:grid; gap:4px; padding:10px; background:#231a2a; border-radius:8px; }
-.achievement-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-
+/* Brass crowns and moonstone seals use the same marks in profiles and rosters. */
+.achievement-modes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; margin-top:14px; }
+.achievement-modes ul { list-style:none; padding:0; margin:8px 0 0; }
+.achievement-modes > section > ul { display:grid; gap:9px; }
+:is(.achievement-badge,.achievement-tile).wins { --crest:#ffda91; --crest-edge:#9d7045; --crest-bg:#4a3026; }
+:is(.achievement-badge,.achievement-tile).eighths { --crest:#e7c1ff; --crest-edge:#8766a2; --crest-bg:#3b2952; }
 .achievement-badge {
-  display:inline-block; vertical-align:middle; white-space:nowrap;
-  margin-inline:5px 0; padding:2px 6px; border:1px solid; border-radius:999px;
-  font-size:.72rem; font-weight:700; line-height:1.35;
+  display:inline-flex; align-items:center; gap:4px; vertical-align:middle; white-space:nowrap;
+  margin-inline:5px 0; padding:2px 6px 2px 4px; border:1px solid var(--crest-edge);
+  border-radius:5px 9px 9px 5px; color:var(--crest); background:linear-gradient(115deg,var(--crest-bg),#251a2a);
+  font-size:.72rem; font-weight:750; line-height:1.35;
 }
-.achievement-badge.wins { color:#ffe0a5; border-color:#8c663f; background:#4a3328; }
-.achievement-badge.eighths { color:#e8cbff; border-color:#785790; background:#402e50; }
+.achievement-badge[data-level="3"] { box-shadow:inset 0 0 0 1px #fff1c122; }
+.achievement-badge[data-level="5"] { border-color:var(--crest); box-shadow:0 0 8px var(--crest-edge); }
+.achievement-pips { color:var(--crest); font-size:.42rem; letter-spacing:1px; }
+.achievement-emblem {
+  position:relative; display:inline-grid; place-items:center; flex:none;
+  width:15px; height:15px; border:1px solid var(--crest-edge); border-radius:4px;
+  color:var(--crest); background:var(--crest-bg);
+}
+.achievement-emblem::before { content:""; display:block; width:70%; height:64%; }
+.wins .achievement-emblem::before {
+  background:currentColor;
+  clip-path:polygon(0 18%,24% 42%,50% 0,76% 42%,100% 18%,87% 91%,13% 91%);
+}
+.eighths .achievement-emblem::before { border-radius:50%; box-shadow:inset 3px -1px currentColor; }
+.achievement-tile {
+  display:grid; gap:10px; padding:11px; border:1px solid var(--crest-edge); border-radius:10px;
+  background:radial-gradient(ellipse at 4% 0%,var(--crest-bg),transparent 67%),#231a2a;
+}
+.achievement-head { display:flex; align-items:center; gap:9px; }
+.achievement-head .achievement-emblem { width:36px; height:36px; border-radius:9px; box-shadow:inset 0 0 0 2px #241a2e; }
+.eighths .achievement-head .achievement-emblem::before { box-shadow:inset 7px -2px currentColor; }
+.achievement-head small { display:block; }
+.achievement-streak { display:flex; justify-content:space-between; flex-wrap:wrap; gap:5px; }
+.achievement-streak b { color:var(--crest); }
+.achievement-modes .achievement-track { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin:0; }
+.achievement-track li { display:grid; gap:1px; padding:4px 2px; text-align:center; border:1px solid var(--edge); border-radius:6px; }
+.achievement-track li[data-unlocked="true"] { border-color:var(--crest-edge); background:var(--crest-bg); color:var(--crest); }
+.achievement-track small { font-size:.7rem; }
 
 /* The whole player row carries the achievement theme, with text badges for identification. */
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge) {
@@ -628,6 +655,20 @@ body.player-view .player-shell .tavern-mark {
     linear-gradient(95deg,#493523,#372839 55%,#44315b);
   box-shadow:inset 3px 0 #c79751,inset -3px 0 #a789d6,inset 0 0 0 1px #b895c044;
 }
-.achievement-badge.wins::before { content:"♛" / ""; margin-inline-end:4px; }
-.achievement-badge.eighths::before { content:"☾" / ""; margin-inline-end:4px; }
 .player-shell .live-roster .row:has(.achievement-badge) small { color:#e3cfdf; }
+
+:is(.achievement-badge,.achievement-tile).driver { --crest:#fff0ac; --crest-edge:#be9355; --crest-bg:#50401e; }
+.driver .achievement-emblem::before {
+  aspect-ratio:1; height:auto; border:1px solid currentColor; border-radius:50%;
+  background:radial-gradient(circle,currentColor 0 20%,transparent 25%),repeating-conic-gradient(currentColor 0deg 14deg,transparent 14deg 60deg);
+}
+.profile-driver { margin-top:12px; }
+.player-shell :is(.live-roster .row,.score-entry):has(.achievement-badge.driver):not(:has(.achievement-badge.eighths)) {
+  --achievement-accent:#e2bd67;
+  --achievement-ink:#50401e;
+  --achievement-highlight:#d9b95248;
+}
+.player-shell :is(.live-roster .row,.score-entry):has(.achievement-badge.driver):has(.achievement-badge.eighths) {
+  background:linear-gradient(95deg,#50401e,#372839 55%,#44315b);
+  box-shadow:inset 3px 0 #e2bd67,inset -3px 0 #a789d6;
+}

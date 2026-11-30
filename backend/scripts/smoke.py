@@ -102,6 +102,7 @@ assert call(path)["scores"] == []
 call("/me/stats",expected=401)
 empty_stats=call("/me/stats",token=captain_token)
 assert empty_stats["casual"]["games"]==0
+assert empty_stats["carsHosted"]==0 and "goldenDriver" not in empty_stats["achievements"]
 assert empty_stats["achievements"]["casual"]["wins"]=={"current":0,"best":0,"unlockedAt":0,"nextGoal":2}
 call(first + "/players/" + member, "PUT", {"rank": 2}, member_token, expected=204)
 call(first + "/players/" + captain, "PUT", {"rank": 1}, member_token, expected=204)
@@ -115,6 +116,7 @@ assert call(first + "/confirm", "POST", token=captain_token)["status"] == "confi
 assert [row["points"] for row in call(path + "/history")] == [8,7,6,5,4,3,2,1]
 stats=call("/me/stats",token=captain_token)
 assert stats["carsJoined"]==1 and stats["casual"]=={"games":1,"points":8,"wins":1,"topFour":1}
+assert stats["carsHosted"]==1 and call("/me/stats",token=member_token)["carsHosted"]==0
 assert stats["competition"]["games"]==0
 second = call(first + "/next", "POST", token=captain_token)
 assert second["number"] == 2
@@ -188,6 +190,7 @@ call(round_path+"/disband","POST",token=captain_token,expected=204)
 assert call(casual_path+"/history")==[]
 stats=call("/me/stats",token=captain_token)
 assert stats["carsJoined"]==3 and stats["casual"]["games"]==3
+assert stats["carsHosted"]==1
 print("PASS: four-player casual car closes without score; eight-player reporting requires full roster")
 print("PASS: invitation authorization, deduplication, acceptance, capacity and decline")
 call("/auth/logout", "POST", token=member_token, expected=204)

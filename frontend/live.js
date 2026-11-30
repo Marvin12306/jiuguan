@@ -135,9 +135,9 @@ function invitationPanel(records,canSend) {
     <div class="actions"><button class="primary">发送邀请</button></div></form>`:"<p>开放招募后可以发出新邀请。</p>"}${inviteRows(records,false)}</section>`;
 }
 
-function performanceMetrics(result) {
+function performanceMetrics(result, gamesLabel="已确认局数") {
   return [["累计积分",result.points],["场均分",result.games?(result.points/result.games).toFixed(2):"—"],
-    ["已确认局数",result.games],["第一名",result.wins],["前四次数",result.topFour]];
+    [gamesLabel,result.games],["第一名",result.wins],["前四次数",result.topFour]];
 }
 
 function profileStatCard(title,metrics) {
@@ -146,10 +146,14 @@ function profileStatCard(title,metrics) {
   </section>`;
 }
 
+const achievementLevels = [2,3,5];
+const driverEmblem = '<span class="achievement-emblem" aria-hidden="true"></span>';
+
 function achievementTags(badges) {
   return [[badges?.wins,"连冠","wins"],[badges?.eighths,"连八","eighths"]]
-    .filter(([level])=>[2,3,5].includes(level))
-    .map(([level,label,type])=>`<span class="achievement-badge ${type}">${level}${label}</span>`).join("");
+    .filter(([level])=>achievementLevels.includes(level))
+    .map(([level,label,type])=>`<span class="achievement-badge ${type}" data-level="${level}"><span class="achievement-emblem" aria-hidden="true"></span>${level}${label}<span class="achievement-pips" aria-hidden="true">${"◆".repeat(achievementLevels.indexOf(level)+1)}</span></span>`).join("")
+    +(badges?.goldenDriver?`<span class="achievement-badge driver">${driverEmblem}黄金车夫</span>`:"");
 }
 
 function profileAchievements(achievements) {
@@ -159,12 +163,18 @@ function profileAchievements(achievements) {
     <h2>我的成就</h2>
     <p>按成绩确认时间计算连续名次。日常与赛事独立统计，连续 2、3、5 局解锁对应成就。</p>
     <div class="achievement-modes">${modes.map(([label,group])=>`<section><h3>${label}</h3>
-      <ul>${[["连冠","连续第 1 名",group.wins],["连八","连续第 8 名",group.eighths]].map(([name,description,streak])=>`
-        <li class="achievement-tile"><div class="achievement-head"><strong>${name}</strong>
-          ${badge(streak.unlockedAt ? `${streak.unlockedAt} 连已解锁` : "未解锁",streak.unlockedAt ? "good" : "dim")}</div>
-          <small>${description} · 当前 ${streak.current} 局 · 最长 ${streak.best} 局</small>
-          ${streak.nextGoal ? `<small>下一档 ${streak.nextGoal} 连</small>` : '<small>已解锁全部档位</small>'}
+      <ul>${[["连冠","连续第 1 名",group.wins,"wins"],["连八","连续第 8 名",group.eighths,"eighths"]].map(([name,description,streak,type])=>`
+        <li class="achievement-tile ${type}">
+          <div class="achievement-head"><span class="achievement-emblem" aria-hidden="true"></span>
+            <div><strong>${name}</strong><small>${description}</small></div>
+          </div>
+          <div class="achievement-streak"><small>当前 <b>${streak.current}</b> 局</small><small>历史最长 <b>${streak.best}</b> 局</small></div>
+          <ul class="achievement-track" aria-label="${name}解锁档位">${achievementLevels.map(level=>`
+            <li data-unlocked="${level<=streak.unlockedAt}"><strong>${level} 连</strong><small>${level<=streak.unlockedAt?"已解锁":level===streak.nextGoal?"下一档":"未解锁"}</small></li>`).join("")}</ul>
         </li>`).join("")}</ul></section>`).join("")}</div>
+    ${achievements.goldenDriver?`<div class="achievement-tile driver profile-driver"><div class="achievement-head">
+      ${driverEmblem}<div><strong>黄金车夫</strong><small>隐藏成就已解锁 · 累计带队完成 10 次有效发车</small></div>
+    </div></div>`:""}
   </section>`;
 }
 
@@ -182,10 +192,10 @@ async function profile() {
           <div><label><input type="radio" name="profile-stats" value="casual" checked>日常车队</label>
           <label><input type="radio" name="profile-stats" value="events">赛事战绩</label></div>
         </fieldset>
-        ${profileStatCard("日常车队",[["组队次数",stats.carsJoined],...performanceMetrics(stats.casual)])}
+        ${profileStatCard("日常车队",[["发车次数",stats.carsHosted ?? "—"],...performanceMetrics(stats.casual,"对局次数")])}
         ${profileStatCard("赛事战绩",[["参赛场次",stats.eventsPlayed],...performanceMetrics(stats.competition)])}
       </div>
-      <p class="muted profile-stat-note">积分、场均分和名次仅统计已确认的单局。组队次数按加入过的车队去重，包含不足八人的邀约。参赛场次按有已确认成绩的赛事去重。</p>
+      <p class="muted profile-stat-note">对局次数只计已确认的日常单局。队长的车队至少确认一局完整八人名次后，计一次有效发车。参赛场次按有已确认成绩的赛事去重。</p>
       ${profileAchievements(stats.achievements)}
       <section class="panel live-form profile-edit" id="profile-edit"><h2>战网 ID</h2><p>战网 ID 同时用作社群昵称。</p>
         <form data-form="game-id" class="stack"><label>国服游戏 ID<input name="gameId" value="${escape(me.gameId)}" maxlength="100" placeholder="麦芽#2026" aria-describedby="game-id-error" required></label>
