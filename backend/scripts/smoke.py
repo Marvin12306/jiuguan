@@ -78,6 +78,8 @@ outsider, outsider_token = results[1][1]
 assert not call(path,token=captain_token)["scoringEnabled"]
 call(first+"/players/"+captain,"PUT",{"rank":1},captain_token,409)
 call(path+"/recruitment","PUT",{"locked":True},captain_token,204)
+assert "登记自己的本局名次" in call(path+"/members/"+member,"DELETE",token=member_token,expected=409)["message"]
+assert call(path)["car"]["memberCount"]==8
 assert call(path,token=captain_token)["scoringEnabled"]
 car_id=car["car"]["id"]
 assert car_id in [item["id"] for item in call("/cars/mine/locked",token=captain_token)]
@@ -118,12 +120,12 @@ stats=call("/me/stats",token=captain_token)
 assert stats["carsJoined"]==1 and stats["casual"]=={"games":1,"points":8,"wins":1,"topFour":1}
 assert stats["carsHosted"]==1 and call("/me/stats",token=member_token)["carsHosted"]==0
 call("/me/leaderboard-privacy",expected=401)
-assert call("/me/leaderboard-privacy",token=captain_token)=={"anonymous":True}
-assert call("/leaderboards")[0]=={"rank":1,"name":"匿名玩家","anonymous":True,"points":8,"games":1}
-call("/me/leaderboard-privacy","PUT",{"anonymous":False},captain_token)
-assert call("/leaderboards")[0]["name"]==prefix+"captain#1234"
+assert call("/me/leaderboard-privacy",token=captain_token)=={"anonymous":False}
+assert call("/leaderboards")[0]=={"rank":1,"name":prefix+"captain#1234","anonymous":False,"points":8,"games":1}
 call("/me/leaderboard-privacy","PUT",{"anonymous":True},captain_token)
 assert call("/leaderboards")[0]["name"]=="匿名玩家"
+call("/me/leaderboard-privacy","PUT",{"anonymous":False},captain_token)
+assert call("/leaderboards")[0]["name"]==prefix+"captain#1234"
 call("/leaderboards?mode=invalid",expected=400)
 assert stats["competition"]["games"]==0
 second = call(first + "/next", "POST", token=captain_token)
@@ -146,7 +148,13 @@ assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]==
 third = call(second_path + "/next", "POST", token=captain_token)
 third_path = path + "/rounds/" + third["id"]
 call(third_path+"/players/"+captain,"PUT",{"rank":2},captain_token,204)
-call(third_path+"/players/"+outsider,"PUT",{"rank":8},captain_token,204)
+call(third_path+"/players/"+outsider,"PUT",{"rank":8},outsider_token,204)
+call(path+"/members/"+outsider,"DELETE",token=outsider_token,expected=204)
+pending=call(path,token=captain_token)
+assert pending["car"]["status"]=="locked" and pending["car"]["memberCount"]==8
+assert next(score for score in pending["scores"] if score["playerId"]==outsider)["leaving"]
+call(path+"/recruitment","PUT",{"locked":False},captain_token,409)
+call(third_path+"/confirm","POST",token=captain_token,expected=409)
 for rank,(extra,_) in zip([1,3,4,5,6,7],extras):
     call(third_path+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
 call(third_path+"/confirm","POST",token=captain_token)
@@ -157,8 +165,11 @@ assert call("/me/stats",token=outsider_token)["achievements"]["casual"]["eighths
     "current":2,"best":2,"unlockedAt":2,"nextGoal":3
 }
 assert call(path)["achievementBadges"]=={
-    captain:{"wins":2,"eighths":0}, outsider:{"wins":0,"eighths":2}
+    captain:{"wins":2,"eighths":0}
 }
+reopened=call(path)
+assert reopened["car"]["status"]=="recruiting" and reopened["car"]["memberCount"]==7
+assert any(score["playerId"]==outsider and score["rank"]==8 for score in reopened["scores"])
 call(third_path + "/disband", "POST", token=captain_token, expected=204)
 assert call(path)["car"]["status"] == "disbanded"
 assert car_id not in [item["id"] for item in call("/cars/mine/locked",token=captain_token)]

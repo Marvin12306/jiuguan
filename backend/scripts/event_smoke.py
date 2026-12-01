@@ -118,7 +118,7 @@ assert stats["achievements"]["competition"]["wins"]=={"current":3,"best":3,"unlo
 assert stats["achievements"]["casual"]["wins"]["best"]==0
 winner_id=call("/me",token=winner_token)["id"]
 assert call("/leaderboards?mode=competition")[0]=={
-    "rank":1,"name":"匿名玩家","anonymous":True,"points":27,"games":3
+    "rank":1,"name":winner["name"],"anonymous":False,"points":27,"games":3
 }
 assert results[0]["playerId"]==winner_id
 assert call(path)["achievementBadges"][winner_id]=={"wins":3,"eighths":0}

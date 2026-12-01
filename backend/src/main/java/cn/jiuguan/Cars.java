@@ -36,7 +36,7 @@ class Cars {
                Instant startsAt, int capacity, String status, int memberCount) {}
     record Round(String id, int number, String status) {}
     record Member(String id, String displayName) {}
-    record Score(String playerId, String displayName, Integer rank, Integer points) {}
+    record Score(String playerId, String displayName, Integer rank, Integer points, boolean leaving) {}
     record Detail(Car car, List<Member> members, Round currentRound, List<Score> scores, boolean scoringEnabled,
                   Map<String, PlayerStatistics.Badges> achievementBadges, boolean automaticallyDisbanded) {}
     record Report(@NotNull @Min(1) @Max(8) Integer rank) {}
@@ -89,10 +89,10 @@ class Cars {
         boolean scoringEnabled = car.status().equals("locked") && members.size()==8;
         List<Score> scores = current.status().equals("confirmed") || (scoringEnabled && canReadDraft)
             ? db.sql("""
-                SELECT CAST(u.id AS CHAR),u.display_name,p.`rank`,p.points FROM car_round_players p
+                SELECT CAST(u.id AS CHAR),u.display_name,p.`rank`,p.points,p.leave_requested_at IS NOT NULL FROM car_round_players p
                 JOIN app_users u ON u.id=p.user_id WHERE p.round_id=? AND p.excluded_at IS NULL ORDER BY p.membership_id
                 """).param(current.id()).query((rs, row) -> new Score(rs.getString(1), rs.getString(2),
-                    rs.getObject(3,Integer.class), current.status().equals("confirmed") ? rs.getObject(4,Integer.class) : null)).list()
+                    rs.getObject(3,Integer.class), current.status().equals("confirmed") ? rs.getObject(4,Integer.class) : null,rs.getBoolean(5))).list()
             : List.of();
         boolean automaticallyDisbanded = car.status().equals("disbanded") && db.sql("""
             SELECT EXISTS(SELECT 1 FROM audit_events WHERE car_id=? AND action='car.idle_disbanded')
@@ -254,6 +254,8 @@ class Cars {
         var actor = accounts.requireGameId(authorization);
         var car=lock(id);
         requireCaptain(car,actor.id());
+        if (!input.locked() && pendingDepartures(current(id)))
+            throw conflict("有成员将在本局后下车，请先确认本局成绩");
         if (!input.locked() && car.status().equals("locked") && !canReopen(id))
             throw conflict("车队中有成员已在其他招募车队，请先协调退出后再开放招募");
         String status = input.locked() ? "locked" : "recruiting";
@@ -276,13 +278,29 @@ class Cars {
         requireActive(car);
         if (playerId==car.captainId()) throw conflict("队长请确认本局后解散车队");
         boolean voluntary = actor.id()==playerId;
+        var current = current(id);
+        if (current.status().equals("open") && scoringEnabled(id,car) && activeMember(id,playerId)) {
+            if (!voluntary && pendingDepartures(current))
+                throw conflict("有成员将在本局后下车，请先确认本局成绩");
+            if (voluntary) {
+                boolean reported=db.sql("""
+                    SELECT EXISTS(SELECT 1 FROM car_round_players WHERE round_id=? AND user_id=?
+                        AND excluded_at IS NULL AND `rank` IS NOT NULL)
+                    """).params(current.id(),playerId).query(Boolean.class).single();
+                if (!reported) throw conflict("请先登记自己的本局名次再下车");
+                db.sql("""
+                    UPDATE car_round_players SET leave_requested_at=COALESCE(leave_requested_at,UTC_TIMESTAMP(6))
+                    WHERE round_id=? AND user_id=?
+                    """).params(current.id(),playerId).update();
+                return;
+            }
+        }
         int changed = db.sql("""
             UPDATE car_members SET left_at=UTC_TIMESTAMP(6),removal_kind=?,removed_by=?
             WHERE car_id=? AND user_id=? AND left_at IS NULL
             """).params(voluntary?"voluntary":"removed",actor.id(),id,playerId).update();
         if (changed==0) return;
         markRecruitmentActivity(id);
-        var current = current(id);
         if (current.status().equals("open")) {
             db.sql("UPDATE car_round_players SET excluded_at=UTC_TIMESTAMP(6) WHERE round_id=? AND user_id=?")
                 .params(current.id(),playerId).update();
@@ -340,6 +358,18 @@ class Cars {
         if (!ready) throw conflict("请先登记全员名次，并处理重复名次");
         db.sql("UPDATE car_rounds SET status='confirmed',confirmed_by=?,confirmed_at=UTC_TIMESTAMP(6) WHERE id=?")
             .params(actor.id(),roundId).update();
+        int departed=db.sql("""
+            UPDATE car_members m JOIN car_round_players p ON p.membership_id=m.id
+            SET m.left_at=UTC_TIMESTAMP(6),m.removal_kind='voluntary',m.removed_by=m.user_id
+            WHERE p.round_id=? AND p.leave_requested_at IS NOT NULL AND m.left_at IS NULL
+            """).param(roundId).update();
+        if (departed>0) {
+            markRecruitmentActivity(id);
+            if (canReopen(id)) {
+                db.sql("UPDATE car_sessions SET status='recruiting' WHERE id=?").param(id).update();
+                audit(id,actor.id(),"car.reopened");
+            }
+        }
         audit(id,actor.id(),"car.round_confirmed",Long.toString(roundId));
         return view(new Current(roundId,current.number(),"confirmed"));
     }
@@ -444,6 +474,12 @@ class Cars {
 
     private static void requireActive(Locked car) {
         if (car.status().equals("disbanded") || car.status().equals("cancelled")) throw conflict("车队已结束");
+    }
+
+    private boolean pendingDepartures(Current round) {
+        return round.status().equals("open") && db.sql("""
+            SELECT EXISTS(SELECT 1 FROM car_round_players WHERE round_id=? AND leave_requested_at IS NOT NULL)
+            """).param(round.id()).query(Boolean.class).single();
     }
 
     private boolean scoringEnabled(long id,Locked car) {

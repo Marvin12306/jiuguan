@@ -36,6 +36,8 @@ class Accounts {
     record Login(@NotBlank @Size(max=100) String username,
                  @NotNull @Size(min = 10, max = 72) String password) {}
     record GameId(String gameId) {}
+    record WebLoginStatus(boolean enabled) {}
+    record WebPassword(@NotNull @Size(min=10,max=72) String password) {}
     record Player(long id, String displayName, String gameId, boolean platformAdmin) {}
     record Profile(String id, String displayName, String gameId, boolean platformAdmin) {}
     record Session(String token, long expiresInSeconds) {}
@@ -47,7 +49,12 @@ class Accounts {
     Profile register(@RequestBody @Valid Register input) {
         validatePassword(input.password());
         String gameId = validateGameId(input.gameId());
-        long id = Ids.insert(db.sql("INSERT INTO app_users(display_name,game_id) VALUES (?,?)").params(gameId,gameId));
+        long id;
+        try {
+            id = Ids.insert(db.sql("INSERT INTO app_users(display_name,game_id) VALUES (?,?)").params(gameId,gameId));
+        } catch (DuplicateKeyException conflict) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"该战网 ID 已注册。若使用微信注册，请在小程序内开通网页登录");
+        }
         db.sql("INSERT INTO auth_identities(user_id,provider,provider_scope,provider_subject) VALUES (?,'web','local',?)")
             .params(id, input.username().toLowerCase(Locale.ROOT)).update();
         db.sql("INSERT INTO web_credentials(user_id,password_hash) VALUES (?,?)")
@@ -60,11 +67,12 @@ class Accounts {
     Session login(@RequestBody @Valid Login input) {
         validatePassword(input.password());
         String identifier=input.username().strip();
-        String lookup=identifier.contains("#")?"u.active_game_id":"i.provider_subject";
+        boolean byGameId=identifier.contains("#");
+        String lookup=byGameId?"u.active_game_id=?":"EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id=u.id "
+            +"AND i.provider='web' AND i.provider_scope='local' AND i.provider_subject=?)";
         var credential = db.sql("""
-            SELECT u.id,c.password_hash,u.status,u.is_platform_admin FROM auth_identities i
-            JOIN web_credentials c ON c.user_id=i.user_id JOIN app_users u ON u.id=i.user_id
-            WHERE i.provider='web' AND i.provider_scope='local' AND %s=? FOR UPDATE
+            SELECT u.id,c.password_hash,u.status,u.is_platform_admin FROM app_users u
+            JOIN web_credentials c ON c.user_id=u.id WHERE %s FOR UPDATE
             """.formatted(lookup)).param(identifier.toLowerCase(Locale.ROOT))
             .query((rs, row) -> new Credential(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4))).optional();
         if (!passwords.matches(input.password(), credential.map(Credential::hash).orElse(dummyHash))
@@ -169,6 +177,35 @@ class Accounts {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"该战网 ID 已被登记注册");
         }
         return new Profile(Long.toString(player.id()), gameId, gameId, player.platformAdmin());
+    }
+
+    @GetMapping("/me/web-login")
+    WebLoginStatus webLoginStatus(@RequestHeader(value="Authorization",required=false) String auth) {
+        return new WebLoginStatus(hasWebPassword(requirePlayer(auth).id()));
+    }
+
+    @PostMapping("/me/web-login")
+    @Transactional
+    WebLoginStatus enableWebLogin(@RequestHeader(value="Authorization",required=false) String auth,
+                                  @Valid @RequestBody WebPassword input) {
+        var player=requireGameId(auth);
+        boolean eligible=db.sql("""
+            SELECT u.status='active' AND u.game_id IS NOT NULL AND EXISTS (
+                SELECT 1 FROM auth_identities i WHERE i.user_id=u.id AND i.provider='wechat_mini'
+            ) FROM app_users u WHERE u.id=? FOR UPDATE
+            """).param(player.id()).query(Boolean.class).single();
+        if (!eligible) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"请使用已绑定微信的账号开通网页登录");
+        if (hasWebPassword(player.id()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"此账号已设有网页密码");
+        validatePassword(input.password());
+        db.sql("INSERT INTO web_credentials(user_id,password_hash) VALUES (?,?)")
+            .params(player.id(),passwords.encode(input.password())).update();
+        return new WebLoginStatus(true);
+    }
+
+    private boolean hasWebPassword(long player) {
+        return db.sql("SELECT EXISTS(SELECT 1 FROM web_credentials WHERE user_id=?)")
+            .param(player).query(Boolean.class).single();
     }
 
     record PasswordChange(@NotNull @Size(min=10,max=72) String currentPassword,
