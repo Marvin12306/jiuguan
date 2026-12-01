@@ -68,7 +68,10 @@ class EventDraws {
             """).param(event).query((rs,row)->new Entry(rs.getLong(1),rs.getString(2),rs.getObject(3,Long.class))).list());
         var settings=db.sql("SELECT team_mode,team_size FROM events WHERE id=?").param(event)
             .query((rs,row)->new EventTeams.Settings(rs.getString(1),rs.getObject(2,Integer.class))).single();
-        publish(event,1,rule,entries,"cutoff",settings,teams.validateDraw(event,settings,entries));
+        boolean instantNotFull=db.sql("SELECT instant_event AND capacity>? FROM events WHERE id=?")
+            .params(entries.size(),event).query(Boolean.class).single();
+        String issue=instantNotFull?"即时赛事报名结束时未满员，未开赛":teams.validateDraw(event,settings,entries);
+        publish(event,1,rule,entries,"cutoff",settings,issue);
     }
 
     void drawNext(long event,long version,int stageNo,List<Entry> entries) {

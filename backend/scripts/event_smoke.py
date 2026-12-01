@@ -117,6 +117,9 @@ assert stats["casual"]["points"]==0
 assert stats["achievements"]["competition"]["wins"]=={"current":3,"best":3,"unlockedAt":3,"nextGoal":5}
 assert stats["achievements"]["casual"]["wins"]["best"]==0
 winner_id=call("/me",token=winner_token)["id"]
+assert call("/leaderboards?mode=competition")[0]=={
+    "rank":1,"name":"匿名玩家","anonymous":True,"points":27,"games":3
+}
 assert results[0]["playerId"]==winner_id
 assert call(path)["achievementBadges"][winner_id]=={"wins":3,"eighths":0}
 assert len(results)==8 and results[0]["points"]==27 and results[0]["rank"]==1
@@ -398,3 +401,26 @@ assert result["teamStandings"][:4] and all(team["advanced"] for team in result["
 next_seats=[seat["displayName"] for table in result["rounds"][1]["tables"] for seat in table["seats"]]
 assert set(next_seats)=={name for name,team in team_by_member.items() if team in qualified}
 print("PASS: same-team seating and whole-team advancement by aggregate score")
+
+deadline=datetime.now(timezone.utc)+timedelta(minutes=5)
+instant_data={"title":"满员即开","capacity":8,"templateId":1,"instructions":"测试满员开赛",
+              "signupClosesAt":deadline.isoformat()}
+instant=call("/events","POST",instant_data,players[0],201)["event"]
+assert instant["instantEvent"] and instant["signupOpensAt"] is None
+instant_path="/events/"+instant["id"]
+for token in players[:7]:
+    call(instant_path+"/registration","POST",token=token)
+assert call(instant_path)["event"]["status"]=="registration_open"
+call(instant_path+"/registration","POST",token=players[7])
+call(instant_path+"/registration","POST",token=players[8],expected=409)
+for _ in range(40):
+    board=call(instant_path+"/scores",token=players[0])
+    if board["desks"] and board["desks"][0]["open"]: break
+    time.sleep(.25)
+assert board["desks"] and board["desks"][0]["open"]
+assert call(instant_path)["event"]["confirmed"]==8
+future_open=(datetime.now(timezone.utc)+timedelta(minutes=1)).isoformat()
+scheduled=call("/events","POST",{**instant_data,"signupOpensAt":future_open},players[0],201)["event"]
+assert scheduled["instantEvent"] and scheduled["signupOpensAt"]
+assert call("/events/"+scheduled["id"]+"/registration","POST",token=players[0],expected=409)["message"]=="报名尚未开始"
+print("PASS: blank kickoff starts at capacity, immediate or scheduled signup respected")

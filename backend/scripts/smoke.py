@@ -117,6 +117,14 @@ assert [row["points"] for row in call(path + "/history")] == [8,7,6,5,4,3,2,1]
 stats=call("/me/stats",token=captain_token)
 assert stats["carsJoined"]==1 and stats["casual"]=={"games":1,"points":8,"wins":1,"topFour":1}
 assert stats["carsHosted"]==1 and call("/me/stats",token=member_token)["carsHosted"]==0
+call("/me/leaderboard-privacy",expected=401)
+assert call("/me/leaderboard-privacy",token=captain_token)=={"anonymous":True}
+assert call("/leaderboards")[0]=={"rank":1,"name":"匿名玩家","anonymous":True,"points":8,"games":1}
+call("/me/leaderboard-privacy","PUT",{"anonymous":False},captain_token)
+assert call("/leaderboards")[0]["name"]==prefix+"captain#1234"
+call("/me/leaderboard-privacy","PUT",{"anonymous":True},captain_token)
+assert call("/leaderboards")[0]["name"]=="匿名玩家"
+call("/leaderboards?mode=invalid",expected=400)
 assert stats["competition"]["games"]==0
 second = call(first + "/next", "POST", token=captain_token)
 assert second["number"] == 2
