@@ -672,3 +672,10 @@ body.player-view .player-shell .tavern-mark {
   background:linear-gradient(95deg,#50401e,#372839 55%,#44315b);
   box-shadow:inset 3px 0 #e2bd67,inset -3px 0 #a789d6;
 }
+
+.live-form [data-team-size][hidden] { display:none; }
+.live-form [data-team-placement][hidden] { display:none; }
+.event-team-tag { display:inline-block; max-width:100%; margin-inline:5px 0; padding:2px 7px; border:1px solid currentColor; border-radius:5px; font-size:.72rem; line-height:1.35; color:#a6ebd3; background:#203b36; overflow-wrap:anywhere; }
+.event-team-tag[data-tone="1"] { color:#ffd190; background:#4c341e; }
+.event-team-tag[data-tone="2"] { color:#ecbaff; background:#482e51; }
+.event-team-tag[data-tone="3"] { color:#b5d4ff; background:#293853; }

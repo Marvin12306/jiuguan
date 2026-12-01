@@ -1,4 +1,5 @@
 """Run against an isolated, writable test database after starting Spring Boot."""
+from collections import Counter
 import json
 import os
 import time
@@ -316,3 +317,84 @@ assert early["results"][0]["points"]==27 and early["results"][1]["points"]==30
 fallback=play_check_final(100,[[1,2,3,4,5,6,7,8]]*5)
 assert fallback["results"][0]["points"]==45
 print("PASS: BO5 check status, early champion over points leader, and five-game points fallback")
+
+def team_event(title, template, deadline, **options):
+    data = {"title":title,"capacity":8,"templateId":template,"instructions":"团队测试",
+            "signupClosesAt":deadline.isoformat(),
+            "startsAt":(deadline+timedelta(seconds=1)).isoformat(),**options}
+    return "/events/"+call("/events","POST",data,players[0],201)["event"]["id"]
+
+team_template={"title":"双人随机模板","singleTable":True,"finalKind":"fixed_games","finalGames":3,
+               "teamMode":"random","teamSize":2}
+call("/event-rule-templates","POST",{**team_template,"teamSize":3},players[0],400)
+random_rule=call("/event-rule-templates","POST",team_template,players[0],201)
+free_rule=call("/event-rule-templates","POST",{**team_template,"title":"双人自由模板","teamMode":"free"},players[0],201)
+four_rule=call("/event-rule-templates","POST",{**team_template,"title":"四人随机模板","teamSize":4},players[0],201)
+duplicate=call("/event-rule-templates","POST",{**team_template,"title":"另一个随机模板"},players[0],409)
+assert duplicate["message"]=="已存在该赛制 - 双人随机模板"
+assert random_rule["teamMode"]=="random" and random_rule["teamSize"]==2
+assert four_rule["teamSize"]==4 and free_rule["teamMode"]=="free"
+together_rule=call("/event-rule-templates","POST",{**team_template,"title":"同桌双人晋级模板","teamSize":2,"teammatesTogether":True,
+                "singleTable":False,"regularGames":1,"advancePerTable":4},players[0],201)
+now=datetime.now(timezone.utc)
+deadline=now+timedelta(seconds=9)
+starts_signup=now+timedelta(seconds=3)
+bad={"title":"错误分队","capacity":18,"templateId":together_rule["id"],"instructions":"团队测试",
+     "signupClosesAt":deadline.isoformat(),"startsAt":(deadline+timedelta(seconds=1)).isoformat()}
+call("/events","POST",bad,players[0],400)
+call("/events","POST",{**bad,"capacity":8,"templateId":random_rule["id"],"signupOpensAt":deadline.isoformat()},players[0],400)
+random_path=team_event("随机战队赛",random_rule["id"],deadline,signupOpensAt=starts_signup.isoformat())
+free_path=team_event("自由战队赛",free_rule["id"],deadline)
+partial_path=team_event("未满战队赛",free_rule["id"],deadline)
+assert call(random_path)["event"]["teamMode"]=="random" and call(random_path)["event"]["teamSize"]==2
+assert call(free_path)["event"]["teamMode"]=="free" and call(free_path)["event"]["teamSize"]==2
+assert call(random_path+"/registration","POST",token=players[0],expected=409)["message"]=="报名尚未开始"
+call(free_path+"/registration","POST",token=players[0],expected=409)
+for index in range(0,8,2):
+    name="自由战队"+str(index//2+1)
+    call(free_path+"/registration","POST",{"teamName":name},players[index])
+    team=next(team for team in call(free_path)["teams"] if team["name"]==name)
+    call(free_path+"/registration","POST",{"teamId":team["id"]},players[index+1])
+    call(free_path+"/registration","POST",{"teamId":team["id"]},players[9],409)
+call(partial_path+"/registration","POST",{"teamName":"缺一位"},players[0])
+time.sleep(max(0,(starts_signup-datetime.now(timezone.utc)).total_seconds())+.1)
+for token in players[:9]:
+    call(random_path+"/registration","POST",token=token)
+assert call(random_path)["teams"]==[]
+for _ in range(60):
+    if call(random_path)["event"]["status"]=="drawn" and call(partial_path)["event"]["status"]=="draw_blocked":
+        break
+    time.sleep(.25)
+for team_path in (random_path,free_path):
+    detail=call(team_path)
+    assert detail["event"]["status"]=="drawn"
+    assert sorted(len(team["members"]) for team in detail["teams"])==[2,2,2,2]
+    assert len({member for team in detail["teams"] for member in team["members"]})==8
+assert "未满员" in call(partial_path)["drawIssue"]
+print("PASS: team template inheritance and deduplication, scheduled signup, free signup, random assignment and incomplete-team blocking")
+
+more_players=players+[player(i) for i in range(100,106)]
+deadline=datetime.now(timezone.utc)+timedelta(seconds=6)
+together_path=team_event("同桌晋级测试",together_rule["id"],deadline,capacity=16)
+for token in more_players:
+    call(together_path+"/registration","POST",token=token)
+for _ in range(60):
+    first_round=call(together_path)
+    board=call(together_path+"/scores",token=players[0])
+    if board["desks"] and board["desks"][0]["open"]: break
+    time.sleep(.25)
+team_by_member={member:team["name"] for team in first_round["teams"] for member in team["members"]}
+for desk in first_round["tables"]:
+    assert sorted(Counter(team_by_member[s["displayName"]] for s in desk["seats"]).values())==[2]*4
+for desk in board["desks"]:
+    game=together_path+"/scores/desks/"+desk["id"]+"/games/1"
+    for rank,seat in zip([1,8,2,7,3,6,4,5],desk["seats"]):
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+    call(game+"/confirm","POST",token=players[0],expected=204)
+result=call(together_path)
+qualified={team["name"] for team in result["teamStandings"] if team["advanced"]}
+assert len(qualified)==4
+assert result["teamStandings"][:4] and all(team["advanced"] for team in result["teamStandings"][:4])
+next_seats=[seat["displayName"] for table in result["rounds"][1]["tables"] for seat in table["seats"]]
+assert set(next_seats)=={name for name,team in team_by_member.items() if team in qualified}
+print("PASS: same-team seating and whole-team advancement by aggregate score")

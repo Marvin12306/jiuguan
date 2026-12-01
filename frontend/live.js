@@ -249,6 +249,12 @@ async function hall() {
 }
 
 const eventStatus = {registration_open:"报名中",draw_blocked:"待处理",drawn:"已分桌",running:"进行中",results_public:"成绩已公示",completed:"已结束",cancelled:"已取消"};
+const eventRegistrationPending = event => event.status==="registration_open" &&
+  event.signupOpensAt && Date.now()<Date.parse(event.signupOpensAt);
+const eventRegistrationOpen = event => event.status==="registration_open" &&
+  !eventRegistrationPending(event) && Date.now()<Date.parse(event.signupClosesAt);
+const eventStatusText = event => eventRegistrationPending(event) ? "待报名" : eventStatus[event.status]||event.status;
+const eventTeamMode = {individual:"个人赛",random:"随机分队",free:"自由组队"};
 const yuan = fen => "¥" + (Number(fen)/100).toLocaleString("zh-CN",{maximumFractionDigits:2});
 function fen(value) {
   if (!value) return 0;
@@ -262,7 +268,7 @@ async function eventHall() {
       <div class="actions">${nav("events/new","创建赛事","primary")}${nav("events/templates","赛制模板","quiet")}</div></div></section>`+
     `<section class="mobile-event-actions"><h2>社区赛事</h2><div class="actions">${nav("events/templates","赛制模板","quiet")}${nav("events/new","创建赛事","primary")}</div></section>`+
     `<div class="cards live-card-list">${events.length?events.map(event=>`<a class="card event-card" href="#events/${event.id}">
-    <div class="event-card-top"><span class="card-emblem" aria-hidden="true">♜</span>${badge(eventStatus[event.status]||event.status,event.status==="registration_open"?"good":"dim")}</div>
+    <div class="event-card-top"><span class="card-emblem" aria-hidden="true">♜</span>${badge(eventStatusText(event),event.status==="registration_open"&&!eventRegistrationPending(event)?"good":"dim")}</div>
     <div><h3>${escape(event.title)}</h3><p>${escape(event.template)}</p></div><div class="card-dates"><span><small>开赛</small><strong>${date(event.startsAt)}</strong></span><span><small>报名截止</small><strong>${date(event.signupClosesAt)}</strong></span></div>
     <div class="cardfoot"><span class="amount">${yuan(event.poolFen)}</span><small>${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting}</small></div>
     <progress class="mobile-event-progress tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="报名人数"></progress></a>`).join(""):'<p class="muted">暂无社群赛事。</p>'}</div>`;
@@ -274,30 +280,56 @@ function finalRuleDescription(rule) {
   return `打满 ${rule.finalGames} 局后按累计积分排名`;
 }
 
-function eventTemplatePreview(rule,capacity) {
-  if(!rule) return "";
+function templateTeamSummary(rule) {
+  return rule.teamSize?`团队赛 · ${eventTeamMode[rule.teamMode]} · 每队 ${rule.teamSize} 人${rule.teammatesTogether==null?"":rule.teammatesTogether?" · 队友同桌":" · 队友可分桌"}`:"个人赛";
+}
+
+function templateStages(rule,capacity) {
   const stages=[];
   let count=capacity;
   if(Number.isInteger(count)&&count>=8&&count<=256&&!rule.singleTable) {
     while(count>8) {
       const tables=Math.ceil(count/8);
-      if(Math.floor(count/tables)<=rule.advancePerTable) break;
+      if(Math.floor(count/tables)<=rule.advancePerTable || (rule.teammatesTogether!=null && (count%8!==0 || tables*rule.advancePerTable%rule.teamSize!==0))) break;
       stages.push({count,tables,next:tables*rule.advancePerTable});
       count=tables*rule.advancePerTable;
     }
   }
-  const ready=count===8&&(rule.singleTable||(!rule.custom&&!rule.checkThreshold)||stages.length>0);
-  if(ready) stages.push({count:8,tables:1});
+  if(count!==8||(!(rule.singleTable||(!rule.custom&&!rule.checkThreshold))&&!stages.length)) return [];
+  return [...stages,{count:8,tables:1}];
+}
+
+function validTeamCapacity(rule,capacity) {
+  return !rule.teamSize||(capacity%rule.teamSize===0&&capacity/rule.teamSize>=2);
+}
+
+function templateDefaultCapacity(rule, preferred=16) {
+  if (!rule) return preferred;
+  if (rule.singleTable) return 8;
+  if(validTeamCapacity(rule,preferred)&&templateStages(rule,preferred).length) return preferred;
+  for(let size=9;size<=256;size++) {
+    if(validTeamCapacity(rule,size)&&templateStages(rule,size).length) return size;
+  }
+  return preferred;
+}
+
+function eventTemplatePreview(rule,capacity) {
+  if(!rule) return "";
+  const stages=templateStages(rule,capacity);
+  const teamReady=validTeamCapacity(rule,capacity);
+  const ready=teamReady&&stages.length;
+
   const hint=rule.singleTable?"单桌赛固定 8 人。":`适合的参赛人数示例：${rule.advancePerTable===1?64:rule.advancePerTable===2?32:"16、32"} 人。`;
   return `<div class="score-title"><h2>赛制预览</h2>${badge(rule.custom?"我的模板":"内置模板",rule.custom?"good":"dim")}</div>
     <dl class="event-template-facts">
       <div><dt>赛事类型</dt><dd>${rule.singleTable?"8 人单桌赛":"多轮晋级赛"}</dd></div>
-      ${!rule.singleTable?`<div><dt>常规轮</dt><dd>每桌 ${rule.regularGames} 局 · 前 ${rule.advancePerTable} 名晋级</dd></div>`:""}
+      <div><dt>参赛模式</dt><dd>${templateTeamSummary(rule)}</dd></div>
+      ${!rule.singleTable?`<div><dt>常规轮</dt><dd>每桌 ${rule.regularGames} 局 · ${rule.teammatesTogether!=null?"按团队总分晋级":`前 ${rule.advancePerTable} 名晋级`}</dd></div>`:""}
       <div><dt>${rule.singleTable?"结算规则":"决赛规则"}</dt><dd>${finalRuleDescription(rule)}</dd></div>
     </dl>
-    ${ready?`<ol class="event-template-path" aria-label="满员时的赛程">${stages.map((stage,index)=>`<li>
+    ${!teamReady?`<p class="note">参赛人数须能按每队 ${rule.teamSize} 人整分，且至少有两队。可尝试 ${templateDefaultCapacity(rule)} 人。</p>`:ready?`<ol class="event-template-path" aria-label="满员时的赛程">${stages.map((stage,index)=>`<li>
       <strong>${stage.next?`第 ${index+1} 轮`:rule.singleTable?"单桌赛":"决赛"}</strong>
-      <span>${stage.count} 人 · ${stage.tables} 桌${stage.next?` · ${stage.next} 人晋级`:""}</span>
+      <span>${stage.count} 人 · ${stage.tables} 桌${stage.next?(rule.teammatesTogether!=null?` · ${stage.next/rule.teamSize} 队晋级`:` · ${stage.next} 人晋级`):""}</span>
       </li>`).join("")}</ol>`:`<p class="note">当前人数无法按此模板产生 8 人决赛。${hint}</p>`}
     ${checkFormatPreview(rule)}
     <p class="muted">以上按满员预估。积分依次为 9、7、6、5、4、3、2、1 分。同分逐项比较各局最佳名次，再比较最后一局名次。</p>`;
@@ -305,13 +337,14 @@ function eventTemplatePreview(rule,capacity) {
 
 async function createEvent() {
   const rules=await api("/event-rule-templates");
-  const capacity=rules[0]?.singleTable?8:16;
+  const capacity=templateDefaultCapacity(rules[0]);
   return pageHead("创建赛事","国服单排 · 报名截止后自动抽签",nav("events/templates/new","新建自定义模板","quiet")+nav("events","返回赛事大厅"))+
     `<section class="panel live-form"><form data-form="create-event" class="form-grid">
     <label class="full">赛事名称<input name="title" maxlength="160" required></label>
     <label>赛制模板<select name="templateId">${rules.map(rule=>`<option value="${rule.id}" data-rule="${escape(JSON.stringify(rule))}">${escape(rule.title)}</option>`).join("")}</select></label>
     <label>参赛人数<input name="capacity" type="number" min="8" max="256" value="${capacity}" ${rules[0]?.singleTable?"readonly":""} required></label>
     <section class="full event-template-preview" data-template-preview aria-live="polite">${eventTemplatePreview(rules[0],capacity)}</section>
+    <label class="full">报名开始（北京时间，可选）<input name="signupOpensAt" type="datetime-local"><small>留空表示发布后立即开放报名。</small></label>
     <label>报名截止（北京时间）<input name="signupClosesAt" type="datetime-local" required></label>
     <label>开赛时间（北京时间）<input name="startsAt" type="datetime-local" required></label>
     <label class="full">比赛说明<textarea name="instructions" maxlength="8000" required></textarea></label>
@@ -334,7 +367,8 @@ function eventHistory(history) {
     </details>`).join("")}</section>`;
 }
 
-function eventScores(board, badges) {
+function eventScores(board, detail) {
+  const badges=detail.achievementBadges;
   const history=eventHistory(board.history);
   if (board.results.length) {
     return `<section class="panel"><h2>最终排名</h2>${board.results.map(row=>`<div class="score-entry"><div class="score-player"><span class="rank-medal">${row.rank}</span><strong>${escape(row.name)}${achievementTags(badges?.[row.playerId])}</strong></div><strong class="score-points">${row.points} 分</strong></div>`).join("")}</section>`+history;
@@ -359,7 +393,7 @@ function eventScores(board, badges) {
         ${desk.complete?"":`<div class="event-report-body">
           ${!desk.open?"<p>开赛后可登记本局名次。</p>":desk.myTable||board.organizer?`<div class="score-progress"><div class="car-capacity"><span>第 ${current} 局登记进度</span><strong>${registered} / ${seats.length}</strong></div><progress class="tavern-progress" value="${registered}" max="${seats.length}" aria-label="本局登记进度"></progress></div>`:""}
           <div class="score-entries">${seats.map(seat=>`<div class="score-entry ${seat.mine?"event-own-seat":""}">
-            <div class="event-seat-name"><strong>${escape(seat.name)}</strong>${seat.mine?badge("我","good"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</div>
+            <div class="event-seat-name"><strong>${escape(seat.name)}</strong>${teammateTag(detail,seat.name)}${seat.mine?badge("我","good"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</div>
             ${desk.canReplace?action("event-replace:"+desk.id+":"+seat.id,"弃权并补位","danger"):""}
             ${seat.editable?scoreInput({playerId:seat.id,displayName:seat.name,rank:seat.rank},seat.occupiedRanks,{desk:desk.id,game:current}):seat.rank?`<small>第 ${seat.rank} 名</small>`:desk.open&&(desk.myTable||board.organizer)?"<small>待登记</small>":""}
           </div>`).join("")}</div>
@@ -401,6 +435,11 @@ function cancellationPanel(event, detail, organizer) {
     <div class="actions"><button class="danger">确认取消赛事</button></div></form></details>`;
 }
 
+function teammateTag(detail,name) {
+  const index=(detail.teams||[]).findIndex(team=>team.members.includes(name));
+  return index<0?"":`<span class="event-team-tag" data-tone="${index%4}">${escape(detail.teams[index].name)}</span>`;
+}
+
 function eventDraws(detail) {
   const rounds=detail.rounds;
   return `<section class="panel event-draws"><h2>各轮分桌</h2>
@@ -408,8 +447,8 @@ function eventDraws(detail) {
     ${rounds.length?[...rounds].reverse().map((round,index)=>`<details class="event-draw-round" data-draw-round="${round.number}" ${index===0?"open":""}>
       <summary><strong>第 ${round.number} 轮</strong> <small>${round.tables.length} 桌 · ${round.complete?"已结算":"已分桌"}</small></summary>
       <div class="event-draw-grid">${round.tables.map(table=>`<section class="event-draw-table">
-        <header><h3>第 ${table.number} 桌</h3>${badge(table.advanceCount?`前 ${table.advanceCount} 晋级`:"决赛")}</header>
-        <ol>${table.seats.map(seat=>`<li><span class="seat-number">${seat.number}</span><strong>${escape(seat.displayName)}${achievementTags(detail.achievementBadges?.[seat.playerId])}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol>
+        <header><h3>第 ${table.number} 桌</h3>${badge(table.advanceCount?(detail.event.teammatesTogether!=null?"按团队总分晋级":`前 ${table.advanceCount} 晋级`):"决赛")}</header>
+        <ol>${table.seats.map(seat=>`<li><span class="seat-number">${seat.number}</span><strong>${escape(seat.displayName)}${teammateTag(detail,seat.displayName)}${achievementTags(detail.achievementBadges?.[seat.playerId])}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol>
       </section>`).join("")}</div>
     </details>`).join(""):detail.drawIssue?"":"<p>报名截止后自动公布抽签结果。</p>"}
   </section>`;
@@ -433,22 +472,48 @@ function eventRegistrationRoster(detail) {
           ${status==="confirmed"?`<progress class="tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="正式报名进度"></progress>`:""}
         </div>
         ${names.length?`<ol class="registration-grid" role="list">${names.map((person,index)=>`<li>
-          <span class="registration-number" aria-hidden="true">${index+1}</span><span class="registration-name">${escape(person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</span>
+          <span class="registration-number" aria-hidden="true">${index+1}</span><span class="registration-name">${escape(person.displayName)}${teammateTag(detail,person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</span>
         </li>`).join("")}</ol>`:"<p class='muted'>暂无正式报名。</p>"}
       </section>`;
     }).join("")}</div>
   </details>`;
 }
 
+function eventTeamPanel(detail) {
+  const {event,teams}=detail;
+  if (!event.teamSize) return "";
+  return `<section class="panel"><h2>战队名单</h2>
+    <p>${eventTeamMode[event.teamMode]} · 每队 ${event.teamSize} 人。${event.teammatesTogether==null?"按原赛制晋级。":`${event.teammatesTogether?"同队必须同桌":"队友可分桌"}。常规轮全场按战队总分整队晋级，同分按战队编号顺序。`}</p>
+    ${(detail.teamStandings||[]).map(row=>`<div class="row"><strong>第 ${row.round} 轮 · ${escape(row.name)}</strong><small>${row.points} 分 · ${row.advanced?"已晋级":"未晋级"}</small></div>`).join("")}
+    ${teams.length?`<div class="event-draw-grid">${teams.map(team=>`<section class="event-draw-table">
+      <header><h3>${escape(team.name)}</h3><small>${team.members.length} / ${event.teamSize} 人</small></header>
+      <ol>${team.members.map(name=>`<li>${escape(name)}</li>`).join("")}</ol>
+    </section>`).join("")}</div>`:`<p>${event.teamMode==="random"?"报名截止后统一随机分队。":"暂无战队。"}</p>`}
+  </section>`;
+}
+
+function freeTeamSignup(detail) {
+  const options=detail.teams.filter(team=>team.members.length<detail.event.teamSize);
+  const canCreate=detail.teams.length<detail.event.capacity/detail.event.teamSize;
+  return `<section class="panel stack"><h2>报名组队</h2><p>创建或加入一支战队后即完成报名。报名截止时战队须满员。</p>
+    ${options.length?`<form class="form-grid" data-form="event-team-join">
+      <label>加入战队<select name="teamId">${options.map(team=>`<option value="${team.id}">${escape(team.name)}（${team.members.length}/${detail.event.teamSize}）</option>`).join("")}</select></label>
+      <div class="actions"><button class="primary">加入并报名</button></div></form>`:""}
+    ${canCreate?`<form class="form-grid" data-form="event-team-join">
+      <label>战队名称<input name="teamName" maxlength="40" required></label>
+      <div class="actions"><button class="primary">创建并报名</button></div></form>`:""}
+  </section>`;
+}
+
 function eventScoreSections(detail,board) {
-  return eventScores(board, detail.achievementBadges)+eventRegistrationRoster(detail)+eventDraws(detail);
+  return eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
 }
 
 async function eventDetail(id) {
   const path="/events/"+id;
   const [detail,sponsors,board,rewards]=await Promise.all([api(path),api(path+"/sponsors"),api(path+"/scores"),api(path+"/rewards")]);
   const event=detail.event;
-  const open=event.status==="registration_open"&&Date.now()<Date.parse(event.signupClosesAt);
+  const open=eventRegistrationOpen(event);
   const joined=["confirmed","waitlisted"].includes(detail.myRegistration);
   const cancelled=event.status==="cancelled";
   const sponsorStatus={confirmed:"已确认",pending:"待确认",rejected:"已关闭",refunded:"已退款"};
@@ -456,13 +521,14 @@ async function eventDetail(id) {
     .reduce((sum,item)=>sum+item.amountFen,0);
   const cancellation=cancellationPanel(event,detail,rewards.organizer);
   const canAppeal=me&&["running","results_public","completed"].includes(event.status)&&detail.myRegistration==="confirmed";
-  return pageHead(event.title,`${event.template} · ${eventStatus[event.status]||event.status} · ${date(event.startsAt)} 开赛`,
-    (open?action(joined?"event-withdraw":"event-join",joined?"取消报名":event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
+  return pageHead(event.title,`${event.template} · ${eventStatusText(event)} · ${date(event.startsAt)} 开赛`,
+    (open&&(joined||event.teamMode!=="free")?action(joined?"event-withdraw":"event-join",joined?"取消报名":event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
     (open?action("copy-invite-link","复制参赛邀请链接","quiet"):"")+
     action("retry","刷新","quiet")+nav("events","返回大厅","quiet"))+
-    `<div class="grid event-detail-grid" data-event="${id}">
+    `<div class="grid event-detail-grid" data-event="${id}" data-signup-open="${open}">
       <div class="stack event-main-column">
         ${cancelled?cancellation:""}
+        ${open&&!joined&&event.teamMode==="free"?freeTeamSignup(detail):""}
         <div class="stack" data-score-sync>${eventScoreSections(detail,board)}</div>
         ${canAppeal?submitCase("event",id):""}
       </div>
@@ -470,6 +536,7 @@ async function eventDetail(id) {
         <section class="panel event-summary"><h2>赛事说明</h2><p class="event-instructions">${escape(event.instructions)}</p>
           <dl class="event-facts">
             <div><dt>主办方</dt><dd>${escape(event.organizer)}</dd></div>
+            <div><dt>报名开始</dt><dd>${event.signupOpensAt?date(event.signupOpensAt):"发布即开放"}</dd></div>
             <div><dt>报名截止</dt><dd>${date(event.signupClosesAt)}</dd></div>
             <div><dt>正式报名</dt><dd>${event.confirmed} / ${event.capacity} 人</dd></div>
             <div><dt>候补</dt><dd>${event.waiting} 人</dd></div>
@@ -497,21 +564,14 @@ function checkFormatPreview(rule) {
 }
 
 function templateExample(item, finalRule) {
-  const size=item.singleTable?8:item.advancePerTable===1?64:32;
-  let count=size;
-  const rounds=[];
-  while(count>8) {
-    const tables=count/8;
-    rounds.push({title:`第 ${rounds.length+1} 轮`,tables,
-      rule:`每桌 ${item.regularGames} 局 · 前 ${item.advancePerTable} 晋级`});
-    count=tables*item.advancePerTable;
-  }
-  rounds.push({title:item.singleTable?"单桌赛":"决赛",tables:1,rule:finalRule});
+  const size=templateDefaultCapacity(item,item.advancePerTable===1?64:32);
+  const rounds=templateStages(item,size).map((stage,index)=>({title:stage.next?`第 ${index+1} 轮`:item.singleTable?"单桌赛":"决赛",
+    ...stage,rule:stage.next?(item.teammatesTogether!=null?`每桌 ${item.regularGames} 局 · 总分前 ${stage.next/item.teamSize} 队晋级`:`每桌 ${item.regularGames} 局 · 前 ${item.advancePerTable} 晋级`):finalRule}));
   return `<figure class="template-example">
     <figcaption>${item.singleTable?"8 人单桌示例":`${size} 人晋级示例`}</figcaption>
     <ol class="template-flow">${rounds.map(round=>`<li>
-      <h4>${round.title} <small>${round.tables*8} 人</small></h4>
-      <div class="template-tables">${Array.from({length:round.tables},(_,index)=>`<span>第 ${index+1} 桌 · 8 人</span>`).join("")}</div>
+      <h4>${round.title} <small>${round.count} 人</small></h4>
+      <div class="template-tables">${Array.from({length:round.tables},(_,index)=>`<span>第 ${index+1} 桌 · ${Math.floor(round.count/round.tables)+(index<round.count%round.tables?1:0)} 人</span>`).join("")}</div>
       <p>${round.rule}</p>
     </li>`).join("")}</ol>
   </figure>`;
@@ -523,6 +583,9 @@ function customTemplateForm() {
       <label class="full">模板名称<input name="title" maxlength="160" required></label>
       <label>赛制类型<select name="format"><option value="multi">多轮晋级赛</option><option value="single">8 人单桌赛</option></select></label>
       <label>结算方式<select name="finalKind"><option value="fixed_games">固定局数</option><option value="points_threshold">达到积分门槛</option><option value="check_bo5">BO5 听牌制</option></select></label>
+      <label>参赛模式<select name="teamMode"><option value="individual">个人赛</option><option value="random">团队赛 · 随机分队</option><option value="free">团队赛 · 自由组队</option></select></label>
+      <label data-team-size hidden>每队人数<select name="teamSize" disabled><option value="2">2 人</option><option value="4">4 人</option></select></label>
+      <label data-team-placement hidden>同队选手分桌<select name="teammatesTogether" disabled><option value="false">队友可分桌</option><option value="true">同队必须同桌</option></select></label>
       <label data-template-multi>常规轮每桌局数<input name="regularGames" type="number" min="1" max="20" value="2" required></label>
       <label data-template-multi>每桌晋级人数<select name="advancePerTable"><option value="4">前 4 名</option><option value="2">前 2 名</option><option value="1">第 1 名</option></select></label>
       <label data-template-fixed>决赛或单桌赛局数<input name="finalGames" type="number" min="1" max="20" value="3" required></label>
@@ -538,14 +601,14 @@ async function templates() {
   return pageHead("赛事赛制模板","选择模板，查看分桌、晋级和决赛结算方式。",nav("events/templates/new","新建自定义模板","primary")+nav("events","返回赛事大厅","quiet")) +
     `<div class="stack template-list">${values.map(item=>{
       const finalRule=finalRuleDescription(item);
-      const qualifier=item.singleTable?"8 人一桌，直接排名":`常规轮每桌 ${item.regularGames} 局 · 前 ${item.advancePerTable} 晋级`;
-      return `<article class="panel"><div class="score-title"><h2>${escape(item.title)}</h2>${item.custom?badge("我的模板","good"):""}</div><p>${qualifier}</p>
+      const qualifier=item.singleTable?"8 人一桌，直接排名":item.teammatesTogether!=null?`常规轮每桌 ${item.regularGames} 局 · 按团队总分晋级`:`常规轮每桌 ${item.regularGames} 局 · 前 ${item.advancePerTable} 晋级`;
+      return `<article class="panel"><div class="score-title"><h2>${escape(item.title)}</h2>${item.custom?badge("我的模板","good"):""}</div><p>${qualifier} · ${templateTeamSummary(item)}</p>
         <details class="template-details"><summary>查看赛制与晋级示例</summary>
           ${templateExample(item,finalRule)}
           ${checkFormatPreview(item)}
           <h3>赛制介绍</h3>
           <ul>
-            <li>${item.singleTable?"报名截止后，8 位选手进入同一桌。":`报名截止后系统随机分桌，常规轮每桌打 ${item.regularGames} 局，积分排名前 ${item.advancePerTable} 的选手进入下一轮，晋级选手重新随机分桌，直至剩下 8 人决赛。`}</li>
+            <li>${item.singleTable?"报名截止后，8 位选手进入同一桌。":item.teammatesTogether!=null?"各桌结束后，汇总全场战队总分，按配额整队晋级。":`报名截止后系统随机分桌，常规轮每桌打 ${item.regularGames} 局，积分排名前 ${item.advancePerTable} 的选手进入下一轮，晋级选手重新随机分桌，直至剩下 8 人决赛。`}</li>
             <li>${item.singleTable?"结算":"决赛"}规则：${finalRule}。</li>
             <li>第 1 至第 8 名依次得 9、7、6、5、4、3、2、1 分。同分时逐项比较各局由好到差的名次，再比较最后一局名次。</li>
           </ul>
@@ -715,14 +778,21 @@ root.addEventListener("submit", event => {
       if (!requireGameId()) return;
       const singleTable=data.format==="single";
       await api("/event-rule-templates","POST",{title:data.title,singleTable,finalKind:data.finalKind,
+        teamMode:data.teamMode,teamSize:data.teamMode==="individual"?null:Number(data.teamSize),teammatesTogether:data.teammatesTogether==="true",
         ...(singleTable?{}:{regularGames:Number(data.regularGames),advancePerTable:Number(data.advancePerTable)}),
         ...(data.finalKind==="fixed_games"?{finalGames:Number(data.finalGames)}:data.finalKind==="check_bo5"?{checkThreshold:Number(data.checkThreshold)}:{finalThreshold:Number(data.finalThreshold)})});
       showNotice("模板已保存");
       location.hash="events/templates";
+    } else if (type === "event-team-join") {
+      if (!requireGameId()) return;
+      const event = root.querySelector("[data-event]").dataset.event;
+      await api("/events/"+event+"/registration","POST",data);
+      await render();
     } else if (type === "create-event") {
       if (!requireGameId()) return;
       const result = await api("/events","POST",{title:data.title,instructions:data.instructions,capacity:Number(data.capacity),
         templateId:Number(data.templateId),initialFen:fen(data.initial),
+        signupOpensAt:data.signupOpensAt?new Date(data.signupOpensAt+":00+08:00").toISOString():null,
         startsAt:new Date(data.startsAt+":00+08:00").toISOString(),
         signupClosesAt:new Date(data.signupClosesAt+":00+08:00").toISOString()});
       location.hash = "events/" + result.event.id;
@@ -881,6 +951,11 @@ async function syncScores(force=false) {
     if(event) {
       const path="/events/"+event;
       const [detail,board]=await Promise.all([api(path),api(path+"/scores")]);
+      if(current===root.querySelector("[data-score-sync]") &&
+          root.querySelector("[data-event]").dataset.signupOpen!==String(eventRegistrationOpen(detail.event))) {
+        await render();
+        return;
+      }
       fragment.innerHTML=eventScoreSections(detail,board);
     } else {
       fragment.innerHTML=await carDetail(car.dataset.car,true);
@@ -970,6 +1045,7 @@ function updateEventTemplatePreview(form) {
     capacity.value=capacity.dataset.multiValue||"16";
   }
   capacity.readOnly=rule.singleTable;
+  capacity.setCustomValidity(validTeamCapacity(rule,capacity.valueAsNumber)?"":"参赛人数须按每队人数整分且至少有两队");
   form.querySelector("[data-template-preview]").innerHTML=eventTemplatePreview(rule,capacity.valueAsNumber);
 }
 
@@ -985,6 +1061,8 @@ root.addEventListener("change",event=>{
   }
   if(form?.dataset.form!=="event-template") return;
   const groups={
+    "[data-team-placement]":form.elements.teamMode.value!=="individual",
+    "[data-team-size]":form.elements.teamMode.value!=="individual",
     "[data-template-multi]":form.elements.format.value==="multi",
     "[data-template-fixed]":form.elements.finalKind.value==="fixed_games",
     "[data-template-threshold]":form.elements.finalKind.value==="points_threshold",

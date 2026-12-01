@@ -35,14 +35,18 @@ class DrawSchedule {
 @Service
 class EventDraws {
     private final JdbcClient db;
+    private final EventTeams teams;
     private final SecureRandom random=new SecureRandom();
 
-    EventDraws(JdbcClient db) {
+    EventDraws(JdbcClient db, EventTeams teams) {
         this.db=db;
+        this.teams=teams;
     }
 
     private record Rule(long version,int regular,int advance,boolean single,Integer finalGames,Integer threshold,boolean custom) {}
-    record Entry(long registration,String gameId) {}
+    record Entry(long registration,String gameId,Long teamId) {
+        Entry(long registration,String gameId) { this(registration,gameId,null); }
+    }
 
     @Transactional
     void closeAndDraw(long event) {
@@ -59,10 +63,12 @@ class EventDraws {
             """).param(event).query((rs,row)->new Rule(rs.getLong(1),rs.getInt(2),rs.getInt(3),rs.getBoolean(4),
                 rs.getObject(5,Integer.class),rs.getObject(6,Integer.class),rs.getBoolean(7))).single();
         var entries=new ArrayList<>(db.sql("""
-            SELECT r.id,u.game_id FROM event_registrations r JOIN app_users u ON u.id=r.user_id
+            SELECT r.id,u.game_id,r.team_id FROM event_registrations r JOIN app_users u ON u.id=r.user_id
             WHERE r.event_id=? AND r.status='confirmed' AND u.status='active' AND u.game_id IS NOT NULL ORDER BY r.id
-            """).param(event).query((rs,row)->new Entry(rs.getLong(1),rs.getString(2))).list());
-        publish(event,1,rule,entries,"cutoff");
+            """).param(event).query((rs,row)->new Entry(rs.getLong(1),rs.getString(2),rs.getObject(3,Long.class))).list());
+        var settings=db.sql("SELECT team_mode,team_size FROM events WHERE id=?").param(event)
+            .query((rs,row)->new EventTeams.Settings(rs.getString(1),rs.getObject(2,Integer.class))).single();
+        publish(event,1,rule,entries,"cutoff",settings,teams.validateDraw(event,settings,entries));
     }
 
     void drawNext(long event,long version,int stageNo,List<Entry> entries) {
@@ -72,15 +78,23 @@ class EventDraws {
             FROM event_rule_versions v JOIN event_rule_templates t ON t.id=v.template_id WHERE v.id=?
             """).param(version).query((rs,row)->new Rule(rs.getLong(1),rs.getInt(2),rs.getInt(3),rs.getBoolean(4),
                 rs.getObject(5,Integer.class),rs.getObject(6,Integer.class),rs.getBoolean(7))).single();
-        publish(event,stageNo,rule,new ArrayList<>(entries),"advanced");
+        publish(event,stageNo,rule,new ArrayList<>(entries),"advanced",null,null);
     }
 
-    private void publish(long event,int stageNo,Rule rule,ArrayList<Entry> entries,String source) {
+    private void publish(long event,int stageNo,Rule rule,ArrayList<Entry> entries,String source,
+                         EventTeams.Settings settings,String teamIssue) {
+        Boolean together=db.sql("SELECT teammates_together FROM events WHERE id=?")
+            .param(event).query((rs,row)->rs.getObject(1,Boolean.class)).list().getFirst();
         int count=entries.size();
         int tables=Math.max(1,(count+7)/8);
         boolean finalStage=rule.single()||tables==1;
-        boolean blocked=finalStage?count!=8||(rule.custom()&&!rule.single()&&stageNo==1)
-            :count/tables<=rule.advance()||rule.custom()&&!EventTemplates.canReachFinal(count,rule.advance());
+        if(together!=null && !finalStage && count>0) {
+            int size=db.sql("SELECT team_size FROM events WHERE id=?").param(event).query(Integer.class).single();
+            if(!EventTemplates.canReachTeamFinal(count,rule.advance(),size))
+                teamIssue="有效选手人数无法按团队配额分桌并晋级至八人决赛";
+        }
+        boolean blocked=teamIssue!=null || (finalStage?count!=8||(rule.custom()&&!rule.single()&&stageNo==1)
+            :count/tables<=rule.advance()||rule.custom()&&!EventTemplates.canReachFinal(count,rule.advance()));
         long stage=Ids.insert(db.sql("""
             INSERT INTO event_stages(event_id,rule_version_id,stage_no,kind,game_limit,points_threshold,status)
             VALUES (?,?,?,?,?,?,?)
@@ -88,7 +102,7 @@ class EventDraws {
             .param(5,finalStage?rule.finalGames():Integer.valueOf(rule.regular()),java.sql.Types.SMALLINT)
             .param(6,finalStage?rule.threshold():null,java.sql.Types.SMALLINT).param(7,blocked?"pending":"drawn"));
         long seed=random.nextLong();
-        String reason=blocked?"有效报名人数不足以按已公示赛制完成分桌":null;
+        String reason=teamIssue!=null?teamIssue:blocked?"有效报名人数不足以按已公示赛制完成分桌":null;
         long draw=Ids.insert(db.sql("""
             INSERT INTO event_draws(event_id,stage_id,rule_version_id,revision,status,request_key,algorithm_version,
                                    random_seed,reason,published_at)
@@ -102,7 +116,20 @@ class EventDraws {
                 """).params(draw,event,entry.registration(),entry.gameId(),source).update();
         }
         if (!blocked) {
+            if (settings!=null && settings.mode().equals("random"))
+                teams.assignRandom(event,settings.size(),entries,new Random(seed).nextLong());
             Collections.shuffle(entries,new Random(seed));
+            if(Boolean.TRUE.equals(together)) {
+                var rosters=new LinkedHashMap<Long,List<Entry>>();
+                var teamIds=db.sql("SELECT id,team_id FROM event_registrations WHERE event_id=? AND team_id IS NOT NULL")
+                    .param(event).query((rs,row)->Map.entry(rs.getLong(1),rs.getLong(2))).list();
+                var byRegistration=new HashMap<Long,Long>();
+                teamIds.forEach(pair->byRegistration.put(pair.getKey(),pair.getValue()));
+                for(Entry entry:entries)
+                    rosters.computeIfAbsent(byRegistration.get(entry.registration()),key->new ArrayList<>()).add(entry);
+                entries.clear();
+                rosters.values().forEach(entries::addAll);
+            }
             int offset=0;
             for(int i=0;i<tables;i++) {
                 int size=count/tables+(i<count%tables?1:0);

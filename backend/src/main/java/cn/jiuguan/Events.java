@@ -21,36 +21,44 @@ class Events {
 
     private final PlayerStatistics statistics;
 
-    Events(JdbcClient db, Accounts accounts, EventTemplates templates, PlayerStatistics statistics) {
+    private final EventTeams teams;
+
+    Events(JdbcClient db, Accounts accounts, EventTemplates templates, PlayerStatistics statistics, EventTeams teams) {
         this.db = db;
         this.accounts = accounts;
         this.templates = templates;
         this.statistics = statistics;
+        this.teams = teams;
     }
 
     record Create(@NotBlank @Size(max=160) String title, @NotNull @Min(8) @Max(256) Integer capacity,
                   @NotNull Instant signupClosesAt, @NotNull Instant startsAt, @NotNull @Min(1) Integer templateId,
-                  @NotBlank @Size(max=8000) String instructions, @Min(0) Long initialFen) {}
+                  @NotBlank @Size(max=8000) String instructions, @Min(0) Long initialFen,
+                  Instant signupOpensAt) {}
+    record Join(@Pattern(regexp="[1-9][0-9]{0,17}") String teamId, @Size(max=40) String teamName) {}
     record Event(String id,String organizerId,String organizer,String title,int capacity,int confirmed,int waiting,
-                 Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen) {}
+                 Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen,
+                 Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether) {}
     record Seat(int number,String displayName,Boolean advanced,String playerId) {}
     record Table(int number,int advanceCount,List<Seat> seats) {}
     record DrawRound(int number,boolean complete,List<Table> tables) {}
     record Registrant(String displayName,String status,String playerId) {}
+    record TeamStanding(int round,String name,long points,boolean advanced) {}
     record Detail(Event event,String myRegistration,String drawIssue,String cancellationReason,List<Table> tables,
                   List<DrawRound> rounds,List<Registrant> registrants,
-                  Map<String, PlayerStatistics.Badges> achievementBadges) {}
+                  Map<String, PlayerStatistics.Badges> achievementBadges,List<EventTeams.Team> teams,List<TeamStanding> teamStandings) {}
     record Registration(String status) {}
     record SponsorRequest(@NotNull @Min(1) @Max(100000000) Long amountFen,Boolean anonymous,
                           @Size(max=500) String note,@NotBlank @Size(max=100) String requestKey) {}
     record Sponsor(String id,String name,long amountFen,String status,String kind,boolean canConfirm,boolean canRefund) {}
     record Cancel(@NotBlank @Size(max=500) String reason) {}
     record Refund(@Size(max=500) String note) {}
-    private record Locked(long organizer,int capacity,String status,boolean registrationOpen,boolean prizeClosed) {}
+    private record Locked(long organizer,int capacity,String status,boolean registrationOpen,boolean prizeClosed,
+                          boolean registrationPending,String teamMode,Integer teamSize) {}
 
     private static final String SUMMARY = """
         SELECT e.id,e.organizer_id,u.display_name,e.title,e.capacity,e.signup_closes_at,e.starts_at,e.status,
-               t.title template,v.instructions,b.pool_fen,
+               t.title template,v.instructions,b.pool_fen,e.signup_opens_at,e.team_mode,e.team_size,e.teammates_together,
                (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='confirmed') confirmed,
                (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='waitlisted') waiting
         FROM events e JOIN app_users u ON u.id=e.organizer_id JOIN event_rule_versions v ON v.id=e.active_rule_version_id
@@ -82,7 +90,14 @@ class Events {
             ORDER BY (r.status='confirmed') DESC,r.applied_at,r.id
             """).param(id).query((rs,row)->new Registrant(rs.getString(1),rs.getString(2),rs.getString(3))).list();
         return new Detail(event,mine,issue,cancellation,tables,rounds,registrants,
-            statistics.publicBadges(registrants.stream().map(Registrant::playerId).toList(), true));
+            statistics.publicBadges(registrants.stream().map(Registrant::playerId).toList(), true),
+            event.teamSize()==null?List.of():teams.list(id),event.teammatesTogether()==null?List.of():db.sql("""
+                SELECT s.stage_no,t.name,SUM(q.stage_points) AS team_points,MAX(q.advanced) AS qualified
+                FROM event_stage_standings q JOIN event_stages s ON s.id=q.stage_id
+                JOIN event_registrations r ON r.id=q.registration_id JOIN event_teams t ON t.id=r.team_id
+                WHERE s.event_id=? AND s.kind='qualifier' AND q.score_revision=1
+                GROUP BY s.stage_no,t.id,t.name ORDER BY s.stage_no DESC,team_points DESC,t.id
+                """).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list());
     }
 
     private List<DrawRound> drawRounds(long event) {
@@ -124,20 +139,29 @@ class Events {
         long actor=accounts.requireGameId(auth).id();
         if (!input.signupClosesAt().isAfter(Instant.now()) || !input.startsAt().isAfter(input.signupClosesAt()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"报名截止须晚于当前时间，开赛须晚于截止");
+        if (input.signupOpensAt()!=null && !input.signupOpensAt().isBefore(input.signupClosesAt()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"报名开始须早于报名截止");
         var template=templates.allowed(input.templateId(),actor);
+        Integer size=template.teamSize();
+        if (size!=null&&(input.capacity()%size!=0||input.capacity()/size<2))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"按模板配置，参赛人数须能整分且至少有两队");
         if (template.singleTable() && input.capacity()!=8)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单桌赛须设置 8 个参赛名额");
         if ((template.custom()||template.checkThreshold()!=null)&&!template.singleTable()&&(input.capacity()==8
             || !EventTemplates.canReachFinal(input.capacity(),template.advancePerTable())))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"该人数和晋级规则无法产生 8 人决赛");
-        long id=Ids.insert(db.sql("INSERT INTO events(organizer_id,title,capacity,signup_closes_at,starts_at) VALUES (?,?,?,?,?)")
-            .params(actor,input.title().strip(),input.capacity(),utc(input.signupClosesAt()),utc(input.startsAt())));
+        if(template.teammatesTogether()!=null&&!template.singleTable()
+                && !EventTemplates.canReachTeamFinal(input.capacity(),template.advancePerTable(),size))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"该人数与晋级配额无法让整队晋级至八人决赛");
+        long id=Ids.insert(db.sql("INSERT INTO events(organizer_id,title,capacity,signup_closes_at,starts_at,signup_opens_at,team_mode,team_size,teammates_together) VALUES (?,?,?,?,?,?,?,?,?)")
+            .params(actor,input.title().strip(),input.capacity(),utc(input.signupClosesAt()),utc(input.startsAt()))
+            .param(6,utc(input.signupOpensAt()),java.sql.Types.TIMESTAMP).param(7,template.teamMode()).param(8,size,java.sql.Types.SMALLINT).param(9,template.teammatesTogether(),java.sql.Types.BOOLEAN));
         long version=Ids.insert(db.sql("""
             INSERT INTO event_rule_versions(event_id,template_id,version,published_by,instructions,rules)
             SELECT ?,id,1,?,?,JSON_OBJECT('regularGames',regular_games,'advancePerTable',advance_per_table,
                    'finalKind',IF(check_threshold IS NULL,final_kind,'check_bo5'),'finalGames',final_games,
                    'finalThreshold',final_threshold,'checkThreshold',check_threshold,'singleTable',single_table,
-                   'points',JSON_ARRAY(9,7,6,5,4,3,2,1),'tieBreak',JSON_ARRAY('best_ranks','last_rank'))
+                   'teamMode',team_mode,'teamSize',team_size,'teammatesTogether',teammates_together,'points',JSON_ARRAY(9,7,6,5,4,3,2,1),'tieBreak',JSON_ARRAY('best_ranks','last_rank'))
             FROM event_rule_templates WHERE id=?
             """).params(id,actor,input.instructions().strip(),input.templateId()));
         db.sql("UPDATE events SET active_rule_version_id=?,status='registration_open' WHERE id=?").params(version,id).update();
@@ -153,21 +177,26 @@ class Events {
 
     @PostMapping("/{id}/registration")
     @Transactional
-    Registration join(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
+    Registration join(@PathVariable long id,@Valid @RequestBody(required=false) Join input,
+                      @RequestHeader(value="Authorization",required=false) String auth) {
         long actor=accounts.requireGameId(auth).id();
         var event=lock(id);
-        if (!event.registrationOpen()) throw conflict("报名已截止");
+        if (!event.registrationOpen()) throw conflict(event.registrationPending()?"报名尚未开始":"报名已截止");
         String existing=registration(id,actor);
         if ("confirmed".equals(existing)||"waitlisted".equals(existing)) return new Registration(existing);
         if ("removed".equals(existing)) throw conflict("报名已被移除");
         int confirmed=db.sql("SELECT COUNT(*) FROM event_registrations WHERE event_id=? AND status='confirmed'")
             .param(id).query(Integer.class).single();
+        Long team=null;
+        if (event.teamMode().equals("free")) team=teams.choose(id,event.capacity(),event.teamSize(),input);
+        else if (input!=null&&(input.teamId()!=null||input.teamName()!=null)) throw conflict("该场赛事不能手动选队");
         String status=confirmed<event.capacity()?"confirmed":"waitlisted";
         db.sql("""
-            INSERT INTO event_registrations(event_id,user_id,status,confirmed_at)
-            VALUES (?,?,?,IF(?='confirmed',UTC_TIMESTAMP(6),NULL))
-            ON DUPLICATE KEY UPDATE status=?,applied_at=UTC_TIMESTAMP(6),confirmed_at=IF(?='confirmed',UTC_TIMESTAMP(6),NULL)
-            """).params(id,actor,status,status,status,status).update();
+            INSERT INTO event_registrations(event_id,user_id,status,confirmed_at,team_id)
+            VALUES (?,?,?,IF(?='confirmed',UTC_TIMESTAMP(6),NULL),?)
+            ON DUPLICATE KEY UPDATE status=?,applied_at=UTC_TIMESTAMP(6),confirmed_at=IF(?='confirmed',UTC_TIMESTAMP(6),NULL),team_id=?
+            """).params(id,actor,status,status).param(5,team,java.sql.Types.BIGINT)
+            .param(6,status).param(7,status).param(8,team,java.sql.Types.BIGINT).update();
         audit(id,actor,"event.registration_"+status,actor);
         return new Registration(status);
     }
@@ -177,16 +206,18 @@ class Events {
     @Transactional
     void withdraw(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
         long actor=accounts.requirePlayer(auth).id();
-        if (!lock(id).registrationOpen()) throw conflict("报名已截止");
+        var event=lock(id);
+        if (!event.registrationOpen()) throw conflict(event.registrationPending()?"报名尚未开始":"报名已截止");
         String previous=registration(id,actor);
         if (!"confirmed".equals(previous)&&!"waitlisted".equals(previous)) return;
-        db.sql("UPDATE event_registrations SET status='withdrawn' WHERE event_id=? AND user_id=?").params(id,actor).update();
+        db.sql("UPDATE event_registrations SET status='withdrawn',team_id=NULL WHERE event_id=? AND user_id=?").params(id,actor).update();
         if ("confirmed".equals(previous)) {
             db.sql("""
                 UPDATE event_registrations SET status='confirmed',confirmed_at=UTC_TIMESTAMP(6)
                 WHERE event_id=? AND status='waitlisted' ORDER BY applied_at,id LIMIT 1
                 """).param(id).update();
         }
+        if (event.teamMode().equals("free")) teams.removeEmpty(id);
         audit(id,actor,"event.registration_withdrawn",actor);
     }
 
@@ -313,10 +344,13 @@ class Events {
 
     private Locked readEvent(long id,boolean lock) {
         return db.sql("""
-            SELECT organizer_id,capacity,status,status='registration_open' AND signup_closes_at>UTC_TIMESTAMP(6),
-                   prize_locked_at IS NOT NULL OR starts_at<=UTC_TIMESTAMP(6)
+            SELECT organizer_id,capacity,status,status='registration_open' AND signup_closes_at>UTC_TIMESTAMP(6)
+                       AND (signup_opens_at IS NULL OR signup_opens_at<=UTC_TIMESTAMP(6)),
+                   prize_locked_at IS NOT NULL OR starts_at<=UTC_TIMESTAMP(6),
+                   status='registration_open' AND COALESCE(signup_opens_at>UTC_TIMESTAMP(6),FALSE),team_mode,team_size
             FROM events WHERE id=?
-            """+(lock?" FOR UPDATE":"")).param(id).query((rs,row)->new Locked(rs.getLong(1),rs.getInt(2),rs.getString(3),rs.getBoolean(4),rs.getBoolean(5)))
+            """+(lock?" FOR UPDATE":"")).param(id).query((rs,row)->new Locked(rs.getLong(1),rs.getInt(2),rs.getString(3),rs.getBoolean(4),rs.getBoolean(5),
+                rs.getBoolean(6),rs.getString(7),rs.getObject(8,Integer.class)))
             .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
     }
     private String registration(long event,long actor) {
@@ -328,14 +362,16 @@ class Events {
             .params(actor,event,action,Long.toString(target)).update();
     }
     private static LocalDateTime utc(Instant value) {
-        return LocalDateTime.ofInstant(value,ZoneOffset.UTC);
+        return value==null?null:LocalDateTime.ofInstant(value,ZoneOffset.UTC);
     }
     private static Event map(java.sql.ResultSet rs,int row) throws java.sql.SQLException {
+        var signupOpensAt=rs.getObject("signup_opens_at",LocalDateTime.class);
         return new Event(rs.getString("id"),rs.getString("organizer_id"),rs.getString("display_name"),rs.getString("title"),
             rs.getInt("capacity"),rs.getInt("confirmed"),rs.getInt("waiting"),
             rs.getObject("signup_closes_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
             rs.getObject("starts_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
-            rs.getString("status"),rs.getString("template"),rs.getString("instructions"),rs.getBigDecimal("pool_fen").longValueExact());
+            rs.getString("status"),rs.getString("template"),rs.getString("instructions"),rs.getBigDecimal("pool_fen").longValueExact(),
+            signupOpensAt==null?null:signupOpensAt.toInstant(ZoneOffset.UTC),rs.getString("team_mode"),rs.getObject("team_size",Integer.class),rs.getObject("teammates_together",Boolean.class));
     }
     private static ResponseStatusException conflict(String reason) {
         return new ResponseStatusException(HttpStatus.CONFLICT,reason);

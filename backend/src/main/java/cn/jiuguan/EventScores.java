@@ -86,22 +86,25 @@ class EventScores {
     }
 
     private List<TableHistory> history(long eventId) {
-        record Table(long id,int stage,int number,int advanceCount,boolean settled,Integer checkThreshold) {}
+        record Table(long id,int stage,int number,int advanceCount,boolean settled,Integer checkThreshold,long stageId) {}
         var tables=db.sql("""
             SELECT t.id,s.stage_no,t.table_no,t.advance_count,s.status,
-                   CASE WHEN s.kind='final' THEN JSON_VALUE(v.rules,'$.checkThreshold' RETURNING UNSIGNED) END
+                   CASE WHEN s.kind='final' THEN JSON_VALUE(v.rules,'$.checkThreshold' RETURNING UNSIGNED) END,s.id
             FROM event_tables t JOIN event_draws d ON d.id=t.draw_id
             JOIN event_stages s ON s.id=d.stage_id JOIN event_rule_versions v ON v.id=s.rule_version_id
             WHERE s.event_id=? AND d.status='published' AND EXISTS (
                 SELECT 1 FROM event_games g WHERE g.table_id=t.id AND g.status='confirmed')
             ORDER BY s.stage_no DESC,t.table_no
             """).param(eventId).query((rs,row)->new Table(rs.getLong(1),rs.getInt(2),rs.getInt(3),
-                rs.getInt(4),"completed".equals(rs.getString(5)),rs.getObject(6,Integer.class))).list();
+                rs.getInt(4),"completed".equals(rs.getString(5)),rs.getObject(6,Integer.class),rs.getLong(7))).list();
         return tables.stream().map(table->{
             var rows=new ArrayList<TableStanding>();
+            Set<Long> qualified=table.settled()&&table.advanceCount()>0?Set.copyOf(db.sql("""
+                SELECT registration_id FROM event_stage_standings WHERE stage_id=? AND score_revision=1 AND advanced
+                """).param(table.stageId()).query(Long.class).list()):Set.of();
             for(var standing:finalOrder(standings(table.id()),table.settled()?table.checkThreshold():null)) {
                 int place=rows.size()+1;
-                Boolean advanced=table.settled()&&table.advanceCount()>0?place<=table.advanceCount():null;
+                Boolean advanced=table.settled()&&table.advanceCount()>0?qualified.contains(standing.registration()):null;
                 rows.add(new TableStanding(place,standing.snapshot(),standing.points(),standing.games(),advanced));
             }
             return new TableHistory(table.stage(),table.number(),table.advanceCount(),rows);
@@ -137,8 +140,11 @@ class EventScores {
             .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"暂无有效候补，未执行弃权补位"));
         db.sql("UPDATE event_table_seats SET vacated_at=UTC_TIMESTAMP(6) WHERE id=?").param(seat).update();
         db.sql("UPDATE event_registrations SET status='removed' WHERE id=?").param(absent.registration()).update();
-        db.sql("UPDATE event_registrations SET status='confirmed',confirmed_at=UTC_TIMESTAMP(6) WHERE id=?")
-            .param(candidate.id()).update();
+        db.sql("""
+            UPDATE event_registrations candidate JOIN event_registrations absent ON absent.id=?
+            SET candidate.status='confirmed',candidate.confirmed_at=UTC_TIMESTAMP(6),candidate.team_id=absent.team_id
+            WHERE candidate.id=?
+            """).params(absent.registration(),candidate.id()).update();
         db.sql("""
             INSERT INTO event_draw_entries(draw_id,event_id,registration_id,game_id_snapshot,source)
             VALUES (?,?,?,?,'replacement')
@@ -224,16 +230,19 @@ class EventScores {
 
     private void settle(long event,long actor,Stage stage,List<long[]> tables) {
         var advancing=new ArrayList<EventDraws.Entry>();
+        boolean teamRound=tables.getFirst()[2]>0 && db.sql("SELECT teammates_together IS NOT NULL FROM events WHERE id=?")
+            .param(event).query(Boolean.class).single();
+        Set<Long> teamQualifiers=teamRound?teamQualifiers(event,stage,tables):Set.of();
         for (long[] table:tables) {
             List<Standing> scores=finalOrder(standings(table[0]),stage.checkThreshold());
             for(int i=0;i<scores.size();i++) {
                 Standing s=scores.get(i);
-                boolean advanced=i<table[2];
+                boolean advanced=teamRound?teamQualifiers.contains(s.registration()):i<table[2];
                 if(advanced) advancing.add(new EventDraws.Entry(s.registration(),s.snapshot()));
                 db.sql("""
                     INSERT INTO event_stage_standings(event_id,stage_id,registration_id,score_revision,table_place,
                     stage_points,ordered_ranks,last_game_rank,tie_break_note,advanced) VALUES (?,?,?,1,?,?,?,?,?,?)
-                    """).params(event,stage.id(),s.registration(),i+1,s.points(),s.ranks().toString(),s.last(),stage.checkThreshold()==null?"总分 → 各局最佳名次 → 最后一局":"听牌后第一 → 总分 → 各局最佳名次 → 最后一局",advanced).update();
+                    """).params(event,stage.id(),s.registration(),i+1,s.points(),s.ranks().toString(),s.last(),teamRound?"团队总分 → 战队编号":stage.checkThreshold()==null?"总分 → 各局最佳名次 → 最后一局":"听牌后第一 → 总分 → 各局最佳名次 → 最后一局",advanced).update();
                 if(table[2]==0) {
                     db.sql("""
                         INSERT INTO event_final_results(event_id,registration_id,result_revision,final_rank,points,outcome,confirmed_by)
@@ -248,6 +257,25 @@ class EventScores {
             db.sql("UPDATE events SET status='results_public' WHERE id=?").param(event).update();
         }
         else draws.drawNext(event,stage.version(),stage.number()+1,advancing);
+    }
+
+    private Set<Long> teamQualifiers(long event,Stage stage,List<long[]> tables) {
+        int members=db.sql("SELECT team_size FROM events WHERE id=?").param(event).query(Integer.class).single();
+        long quota=tables.stream().mapToLong(table->table[2]).sum()/members;
+        return Set.copyOf(db.sql("""
+            WITH ranked_teams AS (
+                SELECT r.team_id,SUM(gr.points) AS total
+                FROM event_games g JOIN event_tables t ON t.id=g.table_id
+                JOIN event_draws d ON d.id=t.draw_id
+                JOIN event_game_results gr ON gr.game_id=g.id AND gr.state='confirmed'
+                JOIN event_table_seats s ON s.id=gr.seat_id
+                JOIN event_registrations r ON r.id=s.registration_id
+                WHERE d.stage_id=? AND d.status='published' AND g.status='confirmed' AND r.team_id IS NOT NULL
+                GROUP BY r.team_id ORDER BY total DESC,r.team_id LIMIT ?
+            )
+            SELECT r.id FROM event_registrations r JOIN ranked_teams q ON q.team_id=r.team_id
+            WHERE r.event_id=? AND r.status='confirmed'
+            """).params(stage.id(),quota,event).query(Long.class).list());
     }
 
     private List<Standing> standings(long desk) {
