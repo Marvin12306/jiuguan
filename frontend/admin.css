@@ -29,3 +29,39 @@
 .admin-audit-list .btn { margin-inline-start: 4px; }
 .admin-audit-list small { display: block; color: var(--muted); margin-top: 4px; }
 .admin-search label:has(select) { flex: 0 1 160px; }
+
+.admin-shell {
+  color-scheme:dark;
+  background:radial-gradient(ellipse at 86% 0,#40324c 0,transparent 43%),linear-gradient(155deg,#1d1928,#14121c 75%);
+}
+.admin-shell .live-header { border-bottom-color:#4c4058; }
+.admin-context { margin:0 0 18px; }
+.admin-context span { color:#c3acc8; font-size:.8rem; }
+.admin-context h1 { margin:4px 0 0; color:#f8eafd; font-size:clamp(24px,4vw,34px); }
+.admin-shell .panel { border-color:#4e425d; border-radius:13px; background:linear-gradient(145deg,#2a2336,#211c2d); }
+.admin-nav a { min-height:42px; }
+.admin-nav a[aria-current="page"] { box-shadow:inset 3px 0 #d8aa78; background:#493550; }
+.admin-stat { min-height:110px; border-color:#54465c; background:linear-gradient(145deg,#3a2d42,#272035); }
+.admin-stat small { color:#e9c6a3; }
+.admin-shell :is(button,.btn) { min-height:40px; }
+.admin-shell .quiet { border-color:#6e5679; background:#35293f; }
+.admin-shell .primary { background:#eac08a; color:#241a29; border-color:#eac08a; }
+.admin-shell :is(input,select,textarea) { min-height:40px; background:#201a2b; border-color:#65516e; }
+.admin-audit-filters { padding:12px; border-radius:10px; background:#1d1828; }
+.admin-audit-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 12px; padding:12px 0; }
+.admin-audit-title { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.admin-audit-target { text-align:right; min-width:0; }
+.admin-audit-target .btn { white-space:normal; text-align:left; }
+.admin-audit-list li > small,.admin-audit-reason { grid-column:1/-1; }
+.admin-shell .admin-audit-reason { margin:3px 0; padding:7px 9px; border-left:2px solid #a27c65; background:#201a2b; }
+.admin-table th { color:#e0c8e6; }
+.admin-table tbody tr:hover { background:#ffffff08; }
+@media (min-width:701px) { .admin-nav { position:sticky; top:12px; } }
+@media (max-width:700px) {
+  .admin-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .admin-nav a { text-align:center; padding:9px 2px; }
+  .admin-audit-list li { grid-template-columns:minmax(0,1fr); }
+  .admin-audit-target { text-align:left; }
+  .admin-audit-target .btn { margin-inline-start:0; }
+  .admin-search label:has(select) { flex:1 1 110px; }
+}

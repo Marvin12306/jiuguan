@@ -216,13 +216,28 @@ class Accounts {
     @Transactional
     void changePassword(@RequestBody @Valid PasswordChange input,
                         @RequestHeader(value="Authorization",required=false) String auth) {
-        var actor=requireAdministrator(auth);
+        changeOwnPassword(auth,input,true);
+    }
+
+    @PutMapping("/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void changePlayerPassword(@RequestBody @Valid PasswordChange input,
+                              @RequestHeader(value="Authorization",required=false) String auth) {
+        changeOwnPassword(auth,input,false);
+    }
+
+    private void changeOwnPassword(String auth,PasswordChange input,boolean administrator) {
+        var actor=administrator?requireAdministrator(auth):requirePlayer(auth);
+        if (!administrator&&actor.platformAdmin())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"请在管理后台修改管理员密码");
         validatePassword(input.currentPassword());
         validatePassword(input.newPassword());
         var hash=db.sql("SELECT password_hash FROM web_credentials WHERE user_id=? FOR UPDATE")
             .param(actor.id()).query(String.class).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"当前账号未设置网页密码"));
-        requireAdministrator(auth);
+        if (administrator) requireAdministrator(auth);
+        else requirePlayer(auth);
         if (!passwords.matches(input.currentPassword(),hash))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"当前密码不正确");
         if (passwords.matches(input.newPassword(),hash))
@@ -230,8 +245,8 @@ class Accounts {
         replacePassword(actor.id(),input.newPassword());
         db.sql("""
             INSERT INTO audit_events(actor_id,action,object_type,object_key)
-            VALUES (?,'admin.password_changed','player',?)
-            """).params(actor.id(),Long.toString(actor.id())).update();
+            VALUES (?,?,'player',?)
+            """).params(actor.id(),administrator?"admin.password_changed":"player.password_changed",Long.toString(actor.id())).update();
     }
 
     void replacePassword(long id,String password) {

@@ -75,7 +75,7 @@ function loginForm() {
 const adminSections={overview:"运营概览",players:"玩家管理",cars:"车队管理",events:"赛事管理",cases:"举报与异议",audit:"操作记录"};
 
 function adminShell(section, content) {
-  return pageHead("平台运营后台")+
+  return '<div class="admin-context"><span>运营管理</span><h1>'+adminSections[section]+'</h1></div>'+
     `<div class="admin-layout"><nav class="panel admin-nav" aria-label="后台导航">
       ${Object.entries(adminSections).map(([key,label])=>`<a href="#admin${key==="overview"?"":"/"+key}" ${key===section?'aria-current="page"':""}>${label}</a>`).join("")}
     </nav><div class="stack admin-content">${content}</div></div>`;
@@ -87,6 +87,8 @@ const auditActions={
   "player.status_updated":"变更账号状态",
   "admin.password_reset":"重置玩家密码",
   "car.moderation_cancelled":"关闭车队",
+  "car.idle_disbanded":"系统自动解散",
+  "admin.password_changed":"修改管理员密码",
   "event.cancelled":"取消赛事",
   "event.organizer_changed":"更换主办方",
   "moderation.case_updated":"处理反馈"
@@ -101,9 +103,11 @@ function auditList(entries) {
     const statuses={player:playersStatus,car:statusLabel,event:eventStatus,moderation_case:caseStatus}[entry.targetType]||{};
     const transition=entry.beforeStatus&&entry.afterStatus?
       ` · ${escape(statuses[entry.beforeStatus]||entry.beforeStatus)} → ${escape(statuses[entry.afterStatus]||entry.afterStatus)}`:"";
-    return `<li><div><strong>${auditActions[entry.action]}</strong> ${target}</div>
+    return `<li><div class="admin-audit-title"><strong>${escape(auditActions[entry.action]||entry.action)}</strong>
+      <span class="tag">${escape(auditKinds[entry.targetType]||entry.targetType)}</span></div>
+      <div class="admin-audit-target">${target}</div>
       <small>${date(entry.occurredAt)} · ${escape(entry.actor||"系统维护")}${transition}</small>
-      ${entry.reason?`<p class="event-instructions">${escape(entry.reason)}</p>`:""}</li>`;
+      ${entry.reason?`<p class="admin-audit-reason">${escape(entry.reason)}</p>`:""}</li>`;
   }).join("")}</ol>`;
 }
 
@@ -114,15 +118,23 @@ function adminPagination(page,hasNext,pageLink) {
 async function auditPage(params) {
   const kind=params.get("kind")||"";
   const page=Number(params.get("page")||1);
-  const data=await api("/admin/audit?"+new URLSearchParams({kind,page}));
+  const operation=params.get("action")||"";
+  const q=params.get("q")||"";
+  const filters={kind,action:operation,q};
+  const data=await api("/admin/audit?"+new URLSearchParams({...filters,page}));
   return adminShell("audit",`<section class="panel"><h2>操作记录</h2>
-    <form class="admin-search" data-form="audit-search">
+    <form class="admin-search admin-audit-filters" data-form="audit-search">
+      <label>关键词<input name="q" value="${escape(q)}" maxlength="160" placeholder="对象、操作者、编号或原因"></label>
       <label>记录类型<select name="kind"><option value="">全部类型</option>
         ${Object.entries(auditKinds).map(([value,label])=>`<option value="${value}" ${kind===value?"selected":""}>${label}</option>`).join("")}
+      </select></label>
+      <label>操作<select name="action"><option value="">全部操作</option>
+        ${Object.entries(auditActions).map(([value,label])=>`<option value="${value}" ${operation===value?"selected":""}>${label}</option>`).join("")}
       </select></label><button class="primary">筛选</button>
+      ${kind||operation||q?nav("admin/audit","清除","quiet"):""}
     </form>
     ${auditList(data.entries)}
-    ${adminPagination(page,data.hasNext,number=>"admin/audit?"+new URLSearchParams({kind,page:number}))}
+    ${adminPagination(page,data.hasNext,number=>"admin/audit?"+new URLSearchParams({...filters,page:number}))}
   </section>`);
 }
 
@@ -137,7 +149,7 @@ async function adminPage(route) {
     const [overview,audit]=await Promise.all([api("/admin/overview"),api("/admin/audit?limit=5")]);
     const metrics=[["players","注册玩家",overview.players],["cars","招募或锁定中的车队",overview.activeCars],
       ["events","待分桌或进行中的赛事",overview.activeEvents],["cases","待处理反馈",overview.openCases]];
-    return adminShell(section,`<section aria-labelledby="admin-overview"><h2 id="admin-overview">运营概览</h2>
+    return adminShell(section,`<section aria-labelledby="admin-overview"><h2 id="admin-overview">运营数据</h2>
       <div class="admin-metric-grid">${metrics.map(([key,label,count])=>`<a class="card admin-stat" href="#admin/${key}"><span>${label}</span><strong>${count}</strong><small>${adminSections[key]} →</small></a>`).join("")}</div></section>
       <section class="panel"><div class="score-title"><h2>最近操作</h2>${nav("admin/audit","查看全部","quiet")}</div>${auditList(audit.entries)}</section>`);
   }
@@ -300,7 +312,7 @@ root.addEventListener("submit",async event=>{
     } else if(form.dataset.form==="admin-search") {
       location.hash="admin/"+form.dataset.section+"?"+new URLSearchParams({q:data.q.trim(),status:data.status});
     } else if(form.dataset.form==="audit-search") {
-      location.hash="admin/audit?"+new URLSearchParams({kind:data.kind});
+      location.hash="admin/audit?"+new URLSearchParams({kind:data.kind,action:data.action,q:data.q.trim()});
     } else if(form.dataset.form==="player-password") {
       if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
       const reason=data.reason.trim();

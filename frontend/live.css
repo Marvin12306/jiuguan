@@ -894,3 +894,6 @@ body.player-view .player-shell .tavern-mark {
   background:radial-gradient(circle,#ffe2a2 0 18%,transparent 23%),repeating-conic-gradient(#dba55e 0deg 13deg,transparent 13deg 60deg);
 }
 .achievement-track li[data-unlocked="false"] .achievement-emblem { filter:grayscale(1); opacity:.66; }
+
+.profile-password summary { font-weight:700; cursor:pointer; }
+.profile-password form { margin-top:12px; max-width:480px; }

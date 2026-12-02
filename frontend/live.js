@@ -92,6 +92,7 @@ function identityForm(register = false) {
         <p class="auth-error" id="auth-error" role="alert" hidden></p>
         <button type="submit" class="primary auth-submit" data-idle="${register?"注册并登录":"登录酒馆"}">${register?"注册并登录":"登录酒馆"}</button>
       </form>
+      <p class="muted auth-wechat-hint">用微信注册的玩家，请在小程序「我的 → 网页登录」设置密码，再用战网 ID 登录。</p>
       <a href="#cars" class="auth-back">← 返回组队大厅</a>
     </div></section>`;
 }
@@ -227,6 +228,17 @@ async function profile() {
         <p id="game-id-error" class="auth-error" role="alert" hidden></p>
         <div class="actions"><button type="submit" class="primary" data-idle="保存" data-busy="正在保存…">保存</button><span class="desktop-copy-id">${copyGameIdButton(me.gameId)}</span></div></form>
       </section>
+      ${me.platformAdmin?"":`<details class="panel profile-password">
+        <summary>修改网页登录密码</summary>
+        <form data-form="player-password" class="stack">
+          <label>当前密码<input name="currentPassword" type="password" autocomplete="current-password" minlength="10" maxlength="72" required></label>
+          <label>新密码<input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+          <label>确认新密码<input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+          <p class="muted">修改成功后，其他设备上的登录也会失效。</p>
+          <p class="auth-error" role="alert" hidden></p>
+          <div class="actions"><button type="submit" class="primary" data-idle="保存新密码" data-busy="正在保存…">保存新密码</button></div>
+        </form>
+      </details>`}
       <div class="mobile-profile-actions actions">${links}${action("logout","退出登录","quiet")}</div>
     </div>`;
 }
@@ -668,25 +680,30 @@ async function carDetail(id, scoreOnly=false) {
   const active = car.status === "recruiting" || car.status === "locked";
   const canShare = car.status === "recruiting" && car.memberCount < car.capacity;
   const confirmed = currentRound.status === "confirmed";
+  const deferLeave = member && !captain && scoringEnabled && currentRound.status === "open";
+  const myScore = scores.find(score=>score.playerId===me?.id);
+  const hasDepartures = currentRound.status==="open" && scores.some(score=>score.leaving);
+  const leavePending = deferLeave && Boolean(myScore?.leaving);
+  const leaveBlocked = deferLeave && !myScore?.rank;
   const duplicates = new Set(scores.map(score=>score.rank).filter(rank=>rank && scores.filter(s=>s.rank===rank).length > 1));
   const registered = scores.filter(score=>score.rank).length;
   const canConfirm = scores.length > 0 && registered === scores.length && !duplicates.size;
   const actions = [
     canShare && !member ? action("join","加入约局","primary") : "",
     canShare ? action("copy-invite-link","复制上车邀请链接","quiet") : "",
-    active && member && !captain ? action("leave","退出约局") : "",
+    active && member && !captain && !leaveBlocked && !leavePending ? action("leave",deferLeave?"本局结束后下车":"退出约局") : "",
     active && captain && !scoringEnabled ? action("disband","解散车队","danger") : "",
-    active && captain ? action(car.status==="locked"?"reopen":"lock",car.status==="locked"?"开放招募":"锁车") : "",
+    active && captain && !hasDepartures ? action(car.status==="locked"?"reopen":"lock",car.status==="locked"?"开放招募":"锁车") : "",
   ].join("");
   return pageHead(car.title,`${carTime(car.startsAt)} · ${statusLabel[car.status]} · ${car.memberCount}/${car.capacity} 人`,actions+action("retry","刷新成绩","quiet")+nav("cars","返回大厅","quiet")) +
-    `<div class="score-layout" data-car="${id}" data-round="${currentRound.id}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
-      <div class="stack" data-score-sync>${scoringEnabled&&active?`<section class="panel current-score"><div class="score-title"><h2>第 ${currentRound.number} 局</h2>${badge(confirmed?"已确认":"登记中",confirmed?"good":"dim")}</div>
+    `<div class="score-layout" data-car="${id}" data-round="${currentRound.id}" data-car-status="${car.status}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" data-leave-pending="${leavePending}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
+      <div class="stack" data-score-sync>${leavePending?'<p class="note">已申请本局结束后下车。队长确认前，本局成绩仍可核对。</p>':leaveBlocked?'<p class="note">登记自己的本局名次后，可选择本局结束后下车。</p>':""}${scoringEnabled&&active?`<section class="panel current-score"><div class="score-title"><h2>第 ${currentRound.number} 局</h2>${badge(confirmed?"已确认":"登记中",confirmed?"good":"dim")}</div>
       <p>${confirmed?"本局成绩已结算。":member?"选择名次后自动保存，同车成员可同步查看。":"开放局的成绩由车队成员共同登记。"}</p>
       ${!confirmed&&scores.length?`<div class="score-progress"><div class="car-capacity"><span>名次登记进度</span><strong>${registered} / ${scores.length}</strong></div><progress class="tavern-progress" value="${registered}" max="${scores.length}" aria-label="名次登记进度"></progress></div>`:""}
-      <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?scoreInput(score,scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank)):""}</div>`).join("")}</div>
+      <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"本局后下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?scoreInput(score,scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank)):""}</div>`).join("")}</div>
       ${active&&captain?`<div class="actions score-actions">${confirmed?action("next","开始下一局","primary")+action("disband","解散车队","danger"):`<button data-action="confirm" class="primary" ${canConfirm?"":"disabled"}>确认本局成绩</button>`}</div>`:""}</section>`:`<section class="panel"><h2>${car.status==="locked"?"日常约车":"成绩登记"}</h2><p>${!active?(automaticallyDisbanded?"招募未满且连续 30 分钟无成员变动，车队已自动解散。":"车队已结束。"):car.status==="locked"?"锁车时未满 8 人，无需登记成绩。":"满 8 人并锁车后才开放成绩登记。"}</p></section>`}
       ${scoringEnabled||history.length?`<section class="panel"><h2>历史积分</h2>${history.length?history.map(score=>`<div class="row"><strong>${escape(score.displayName)}</strong><small>第 ${score.roundNo} 局 · 第 ${score.rank} 名 · +${score.points} 分</small></div>`).join(""):"<p>暂无已确认战绩。</p>"}</section>`:""}</div>
-      <div class="stack"><aside class="panel live-roster"><h2>本车阵容</h2>${members.map(person=>`<div class="row"><div><strong>${escape(person.displayName)}<span data-member-achievements="${person.id}">${achievementTags(achievementBadges?.[person.id])}</span></strong><br><small>${person.id===car.captainId?"队长":"成员"}</small></div><div class="actions">${copyGameIdButton(person.displayName)}${active&&captain&&person.id!==me.id?action("remove:"+person.id,"移出","danger"):""}</div></div>`).join("")}</aside>${captain?invitationPanel(invitations,car.status==="recruiting"):""}${me?submitCase("car",id):""}</div>
+      <div class="stack"><aside class="panel live-roster"><h2>本车阵容</h2>${members.map(person=>`<div class="row"><div><strong>${escape(person.displayName)}<span data-member-achievements="${person.id}">${achievementTags(achievementBadges?.[person.id])}</span></strong><br><small>${person.id===car.captainId?"队长":"成员"}</small></div><div class="actions">${copyGameIdButton(person.displayName)}${active&&captain&&!hasDepartures&&person.id!==me.id?action("remove:"+person.id,"移出","danger"):""}</div></div>`).join("")}</aside>${captain?invitationPanel(invitations,car.status==="recruiting"):""}${me?submitCase("car",id):""}</div>
     </div>`;
 }
 
@@ -776,6 +793,12 @@ root.addEventListener("submit", event => {
       if (me.gameId) resumeRoute();
       else location.hash = "me";
       await render();
+    } else if (type === "player-password") {
+      if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
+      await api("/me/password","PUT",{currentPassword:data.currentPassword,newPassword:data.newPassword});
+      storeSession("");
+      location.hash="login";
+      showNotice("密码已更新，请用新密码登录");
     } else if (type === "leaderboard-privacy") {
       await api("/me/leaderboard-privacy","PUT",{anonymous:data.anonymous==="on"});
       showNotice("排行榜隐私设置已保存");
@@ -1015,7 +1038,8 @@ async function syncScores(force=false) {
     if(version!==scoreSyncVersion || current!==root.querySelector("[data-score-sync]") || (!force&&loading)) return;
     const replacement=event?fragment.content:fragment.content.querySelector("[data-score-sync]");
     if (!replacement) return;
-    if(car && !car.hasAttribute("data-auto-disbanded") && fragment.content.querySelector("[data-auto-disbanded]")) {
+    if(car && ((!car.hasAttribute("data-auto-disbanded") && fragment.content.querySelector("[data-auto-disbanded]")) ||
+      ["carStatus","hasDepartures","leaveBlocked","leavePending"].some(key=>car.dataset[key]!==fragment.content.querySelector("[data-car]").dataset[key]))) {
       await render();
       return;
     }

@@ -244,3 +244,15 @@ with ThreadPoolExecutor(max_workers=2) as pool:
     assert sorted(pool.map(join_competing,[active_car,other_car]))==[204,409]
 call("/cars/"+first_car["id"]+"/recruitment","PUT",{"locked":False},captain_token,409)
 print("PASS: simultaneous recruiting join prevented; conflicting reopen rejected")
+
+new_password="new-local-smoke-password"
+password_update={"currentPassword":password,"newPassword":new_password}
+call("/me/password","PUT",password_update,expected=401)
+call("/me/password","PUT",{**password_update,"currentPassword":"wrong-local-password"},captain_token,400)
+call("/me/password","PUT",{**password_update,"newPassword":password},captain_token,400)
+call("/me/password","PUT",password_update,captain_token,204)
+call("/me",token=captain_token,expected=401)
+call("/auth/login","POST",{"username":prefix+"captain","password":password},expected=401)
+updated_token=call("/auth/login","POST",{"username":prefix+"captain#1234","password":new_password})["token"]
+assert call("/me",token=updated_token)["id"]==captain
+print("PASS: player password change verifies current password and invalidates old sessions")

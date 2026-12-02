@@ -139,27 +139,36 @@ class Admin {
                       String reason,String beforeStatus,String afterStatus,Instant occurredAt) {}
     record AuditPage(List<AuditEntry> entries, boolean hasNext) {}
 
+    private static final List<String> AUDIT_ACTIONS=List.of("player.status_updated","car.moderation_cancelled",
+        "car.idle_disbanded","event.cancelled","event.organizer_changed","moderation.case_updated","admin.password_reset",
+        "admin.password_changed");
+
     @GetMapping("/audit")
-    AuditPage audit(@RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="1") int page,
+    AuditPage audit(@RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="") String action,
+                    @RequestParam(defaultValue="") String q,@RequestParam(defaultValue="1") int page,
                     @RequestParam(defaultValue="20") int limit,
                     @RequestHeader(value="Authorization", required=false) String auth) {
         accounts.requireAdministrator(auth);
-        if (page<1 || limit<1 || limit>PAGE_SIZE || !List.of("","player","car","event","moderation_case").contains(kind))
+        if (page<1 || limit<1 || limit>PAGE_SIZE || !List.of("","player","car","event","moderation_case").contains(kind)
+            || (!action.isEmpty()&&!AUDIT_ACTIONS.contains(action)) || q.length()>160)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"筛选条件无效");
         var entries=db.sql("""
             SELECT a.action,a.object_type,a.object_key,
-                COALESCE(player.display_name,c.title,e.title,CONCAT('反馈 #',a.object_key)),u.display_name,a.reason,
+                COALESCE(player.display_name,c.title,e.title,CONCAT('编号 #',a.object_key)),u.display_name,a.reason,
                 JSON_UNQUOTE(JSON_EXTRACT(a.before_data,'$.status')),
                 JSON_UNQUOTE(JSON_EXTRACT(a.after_data,'$.status')),a.occurred_at
             FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id
             LEFT JOIN app_users player ON a.object_type='player' AND a.object_key=CAST(player.id AS CHAR)
             LEFT JOIN car_sessions c ON c.id=a.car_id
             LEFT JOIN events e ON e.id=a.event_id
-            WHERE a.action IN ('player.status_updated','car.moderation_cancelled','event.cancelled',
-                'event.organizer_changed','moderation.case_updated','admin.password_reset')
-              AND (?='' OR a.object_type=?)
-            ORDER BY a.id DESC LIMIT ? OFFSET ?
-            """).params(kind,kind,limit+1,(page-1L)*limit).query((rs,row)->new AuditEntry(rs.getString(1),
+            WHERE a.action IN (:actions)
+              AND (:kind='' OR a.object_type=:kind)
+              AND (:action='' OR a.action=:action)
+              AND (:search='' OR LOCATE(LOWER(:search),LOWER(CONCAT_WS(' ',a.object_key,
+                   player.display_name,c.title,e.title,u.display_name,a.reason)))>0)
+            ORDER BY a.id DESC LIMIT :limit OFFSET :offset
+            """).param("actions",AUDIT_ACTIONS).param("kind",kind).param("action",action).param("search",q.strip())
+            .param("limit",limit+1).param("offset",(page-1L)*limit).query((rs,row)->new AuditEntry(rs.getString(1),
                 rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
                 rs.getString(8),rs.getObject(9,LocalDateTime.class).toInstant(ZoneOffset.UTC))).list();
         return new AuditPage(entries.stream().limit(limit).toList(),entries.size()>limit);
