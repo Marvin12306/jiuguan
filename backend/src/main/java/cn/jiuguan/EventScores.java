@@ -191,11 +191,7 @@ class EventScores {
         long actor=accounts.requireGameId(auth).id();
         Event event=event(id,true);
         Stage stage=checkCurrent(id,desk,number,event);
-        long player=db.sql("""
-            SELECT r.user_id FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
-            WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL
-            """).params(seat,desk).query(Long.class).optional().orElseThrow(()->problem(HttpStatus.NOT_FOUND,"桌位不存在"));
-        if(actor!=player&&actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"只能登记自己的成绩");
+        requireSeatEditor(desk,seat,actor,event);
         long game=db.sql("SELECT id FROM event_games WHERE table_id=? AND game_no=? AND status='open'")
             .params(desk,number).query(Long.class).optional().orElseGet(()->Ids.insert(
                 db.sql("INSERT INTO event_games(table_id,game_no) VALUES (?,?)").params(desk,number)));
@@ -217,6 +213,36 @@ class EventScores {
             """).params(game,desk,seat,input.rank(),actor).update();
         db.sql("UPDATE events SET status='running' WHERE id=? AND status='drawn'").param(id).update();
         db.sql("UPDATE event_stages SET status='running' WHERE id=? AND status='drawn'").param(stage.id()).update();
+    }
+
+    @DeleteMapping("/desks/{desk}/games/{number}/seats/{seat}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void clearRank(@PathVariable long id,@PathVariable long desk,@PathVariable int number,@PathVariable long seat,
+                   @RequestParam int rank,@RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireGameId(auth).id();
+        Event event=event(id,true);
+        checkCurrent(id,desk,number,event);
+        requireSeatEditor(desk,seat,actor,event);
+        long game=db.sql("SELECT id FROM event_games WHERE table_id=? AND game_no=? AND status='open'")
+            .params(desk,number).query(Long.class).optional()
+            .orElseThrow(()->problem(HttpStatus.CONFLICT,"名次已变化，请刷新后重试"));
+        int cleared=db.sql("""
+            DELETE FROM event_game_results WHERE game_id=? AND seat_id=? AND state='submitted' AND `rank`=?
+            """).params(game,seat,rank).update();
+        if (cleared==0) throw problem(HttpStatus.CONFLICT,"名次已变化，请刷新后重试");
+        db.sql("""
+            INSERT INTO audit_events(event_id,actor_id,action,object_type,object_key,before_data,after_data)
+            VALUES (?,?,'event.rank_cleared','event_game',?,JSON_OBJECT('rank',?),JSON_OBJECT('rank',NULL))
+            """).params(id,actor,game+":"+seat,rank).update();
+    }
+
+    private void requireSeatEditor(long desk,long seat,long actor,Event event) {
+        long player=db.sql("""
+            SELECT r.user_id FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
+            WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL
+            """).params(seat,desk).query(Long.class).optional().orElseThrow(()->problem(HttpStatus.NOT_FOUND,"桌位不存在"));
+        if(actor!=player&&actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"只能登记自己的成绩");
     }
 
     @PostMapping("/desks/{desk}/games/{number}/confirm")

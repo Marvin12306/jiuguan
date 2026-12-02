@@ -415,7 +415,7 @@ function eventScores(board, detail) {
   if (!board.desks.length) return history;
   const desks=[...board.desks].sort((a,b)=>Number(b.myTable)-Number(a.myTable));
   return `<section class="panel event-report"><h2>第 ${board.stageNo} 轮 · 比赛报分</h2>
-    <p>${board.checkThreshold?`累计 ${board.checkThreshold} 分听牌，之后获单局第一夺冠，最多 5 局`:board.gameLimit?`本轮每桌 ${board.gameLimit} 局`:`本桌有人累计达到 ${board.pointsThreshold} 分后结算`}。每局名次自动保存，主办方确认后才能进入下一局。</p>
+    <p>${board.checkThreshold?`累计 ${board.checkThreshold} 分听牌，之后获单局第一夺冠，最多 5 局`:board.gameLimit?`本轮每桌 ${board.gameLimit} 局`:`本桌有人累计达到 ${board.pointsThreshold} 分后结算`}。名次自动保存，再次点击已选名次可取消。主办方确认后才能进入下一局。</p>
     ${desks.map((desk,index)=>{
       const canEdit=desk.seats.some(seat=>seat.editable);
       const registered=desk.seats.filter(seat=>seat.rank).length;
@@ -665,7 +665,7 @@ function scoreInput(score,occupied,event) {
       ${Array.from({length:8},(_,index)=>{
         const rank=index+1;
         const taken=occupied.includes(rank)&&score.rank!==rank;
-        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":!event&&score.rank===rank?"，再次点击取消":""}" aria-pressed="${score.rank===rank}" ${taken?"disabled":""}>${rank}</button>`;
+        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":score.rank===rank?"，再次点击取消":""}" aria-pressed="${score.rank===rank}" ${taken?"disabled":""}>${rank}</button>`;
       }).join("")}
     </div>
   </details>`;
@@ -879,7 +879,7 @@ root.addEventListener("click", event => {
   if (choice) {
     const picker = choice.closest(".rank-picker");
     const selected=choice.getAttribute("aria-pressed")==="true";
-    if (loading || (selected && picker.dataset.desk)) return;
+    if (loading) return;
     const {player,desk,game}=picker.dataset;
     const event=picker.closest("[data-event]")?.dataset.event;
     const car=picker.closest("[data-car]")?.dataset;

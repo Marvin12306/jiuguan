@@ -103,7 +103,17 @@ for number in range(1,4):
         assert len(public_history[0]["standings"][0]["games"])==number-1
     listed=call(path+"/scores",token=players[0])["desks"][0]
     assert 1 in listed["seats"][1]["occupiedRanks"] and 1 not in listed["seats"][0]["occupiedRanks"]
+    if number==1:
+        first_seat=game+"/seats/"+desk["seats"][0]["id"]
+        call(first_seat+"?rank=1","DELETE",token=players[1],expected=403)
+        call(first_seat+"?rank=2","DELETE",token=players[0],expected=409)
+        call(first_seat+"?rank=1","DELETE",token=players[0],expected=204)
+        assert call(path+"/scores",token=players[0])["desks"][0]["seats"][0]["rank"] is None
+        call(game+"/confirm","POST",token=players[0],expected=409)
+        call(first_seat,"PUT",{"rank":1},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
+    if number==1:
+        call(first_seat+"?rank=1","DELETE",token=players[0],expected=409)
 assert call(path)["event"]["status"]=="results_public"
 published=call(path+"/scores")
 results=published["results"]
