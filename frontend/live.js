@@ -442,12 +442,15 @@ function eventScores(board, detail) {
     }).join("")}</section>`+history;
 }
 
+const eventRewardPhase = event => ["results_public","completed","cancelled"].includes(event.status)
+  ? event.status : Date.now()>=Date.parse(event.startsAt) ? "locked" : "before-start";
+
 function eventRewards(plan) {
   const states={pending:"待发放",issued:"已发放",exception:"异常"};
   const description=item=>item.kind==="cash"?yuan(item.amountFen):escape(item.goodsName)+" × "+item.quantity;
   return `<section class="panel"><div class="score-title"><h2>奖励分配与发放</h2>${badge(plan.locked?"方案已锁定":"方案未锁定",plan.locked?"good":"dim")}</div>
     <p>已分配奖金 ${yuan(plan.allocatedFen)}。主办方在线下发放，系统登记状态。</p>
-    ${plan.items.length&&!plan.locked&&!plan.editable&&plan.organizer?'<p class="note">本场方案未在开赛前锁定，系统不会生成发放记录。</p>':""}
+    <p class="muted">${plan.locked?"奖励分配已锁定。":"比赛开始时自动锁定奖励分配。"}${plan.payouts.length?"":"成绩公示后才可登记发放。"}</p>
     ${plan.items.length?plan.items.map(item=>`<div class="row"><div><strong>第 ${item.rank} 名 · ${description(item)}</strong>${item.sponsor?`<br><small>${escape(item.sponsor)} 提供</small>`:""}</div>${plan.editable?action("reward-remove:"+item.id,"移除","danger"):""}</div>`).join(""):"<p>暂无奖励方案。</p>"}
     ${plan.editable?`<details class="history-round"><summary>添加现金奖励</summary><form class="form-grid reward-form" data-form="reward-item" data-kind="cash">
       <label>奖励名次<input name="rank" type="number" min="1" max="8" required></label>
@@ -461,7 +464,7 @@ function eventRewards(plan) {
       <div class="actions full"><button>添加实物奖品</button></div></form></details>
       <div class="actions score-actions">${action("reward-lock","锁定奖励方案","primary")}</div>`:""}
     ${plan.payouts.length?`<div class="section-head"><h3>发放清单</h3></div>${plan.payouts.map(payout=>`<div class="row"><div><strong>第 ${payout.rank} 名 · ${escape(payout.name)}</strong><br><small>${description(payout)}</small></div>${badge(states[payout.status],payout.status==="issued"?"good":"dim")}</div>
-      ${plan.organizer&&payout.status!=="issued"?`<form class="form-grid reward-form" data-form="reward-payout" data-payout="${payout.id}"><label>发放状态<select name="status">${Object.entries(states).map(([value,label])=>`<option value="${value}" ${value===payout.status?"selected":""}>${label}</option>`).join("")}</select></label><label>备注（选填）<input name="note" value="${escape(payout.note)}" maxlength="1000"></label><div class="actions full"><button>保存发放状态</button></div></form>`:""}`).join("")}`:""}
+      ${plan.payoutEditable&&payout.status!=="issued"?`<form class="form-grid reward-form" data-form="reward-payout" data-payout="${payout.id}"><label>发放状态<select name="status">${Object.entries(states).map(([value,label])=>`<option value="${value}" ${value===payout.status?"selected":""}>${label}</option>`).join("")}</select></label><label>备注（选填）<input name="note" value="${escape(payout.note)}" maxlength="1000"></label><div class="actions full"><button>保存发放状态</button></div></form>`:""}`).join("")}`:""}
     </section>`;
 }
 
@@ -564,7 +567,7 @@ async function eventDetail(id) {
     (open&&(joined||event.teamMode!=="free")?action(joined?"event-withdraw":"event-join",joined?"取消报名":event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
     (open?action("copy-invite-link","复制参赛邀请链接","quiet"):"")+
     action("retry","刷新","quiet")+nav("events","返回大厅","quiet"))+
-    `<div class="grid event-detail-grid" data-event="${id}" data-signup-open="${open}">
+    `<div class="grid event-detail-grid" data-event="${id}" data-signup-open="${open}" data-reward-phase="${eventRewardPhase(event)}">
       <div class="stack event-main-column">
         ${cancelled?cancellation:""}
         ${open&&!joined&&event.teamMode==="free"?freeTeamSignup(detail):""}
@@ -1028,7 +1031,8 @@ async function syncScores(force=false) {
       const path="/events/"+event;
       const [detail,board]=await Promise.all([api(path),api(path+"/scores")]);
       if(current===root.querySelector("[data-score-sync]") &&
-          root.querySelector("[data-event]").dataset.signupOpen!==String(eventRegistrationOpen(detail.event))) {
+          (root.querySelector("[data-event]").dataset.signupOpen!==String(eventRegistrationOpen(detail.event)) ||
+           root.querySelector("[data-event]").dataset.rewardPhase!==eventRewardPhase(detail.event))) {
         await render();
         return;
       }

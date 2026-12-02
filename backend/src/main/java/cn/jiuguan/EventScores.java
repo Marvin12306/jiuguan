@@ -211,6 +211,7 @@ class EventScores {
             VALUES (?,?,?,'submitted',?,?,UTC_TIMESTAMP(6)) AS incoming
             ON DUPLICATE KEY UPDATE `rank`=incoming.`rank`,reported_by=incoming.reported_by,reported_at=incoming.reported_at
             """).params(game,desk,seat,input.rank(),actor).update();
+        rewards.lockAtStart(id);
         db.sql("UPDATE events SET status='running' WHERE id=? AND status='drawn'").param(id).update();
         db.sql("UPDATE event_stages SET status='running' WHERE id=? AND status='drawn'").param(stage.id()).update();
     }
@@ -297,6 +298,7 @@ class EventScores {
         }
         db.sql("UPDATE event_stages SET status='completed' WHERE id=?").param(stage.id()).update();
         if(advancing.isEmpty()) {
+            rewards.lockAtStart(event);
             rewards.createPayouts(event);
             db.sql("UPDATE events SET status='results_public' WHERE id=?").param(event).update();
         }

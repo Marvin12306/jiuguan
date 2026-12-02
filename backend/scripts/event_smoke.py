@@ -68,10 +68,7 @@ call(reward_path,"POST",cash,players[2],403)
 call(reward_path,"POST",{**cash,"amountFen":40001},players[0],409)
 call(reward_path,"POST",cash,players[0],204)
 call(reward_path,"POST",{"rank":1,"kind":"goods","goodsName":"冠军徽章","quantity":1},players[0],204)
-call(reward_path+"/lock","POST",token=players[0],expected=204)
-assert call(reward_path)["locked"] and call(reward_path)["allocatedFen"]==25000
-call(reward_path,"POST",{"rank":2,"kind":"cash","amountFen":10000},players[0],409)
-call(path+"/sponsors","POST",{**sponsor,"requestKey":"after-lock"},players[2],409)
+assert not call(reward_path)["locked"] and call(reward_path)["allocatedFen"]==25000
 
 for attempt in range(32):
     detail = call(path)
@@ -87,6 +84,11 @@ assert call(path)["tables"] == detail["tables"]
 print("PASS: publish, capacity and waitlist promotion, sponsorship idempotency, automatic draw and deadline rejection")
 
 time.sleep(1)
+locked_plan=call(reward_path,token=players[0])
+assert locked_plan["locked"] and not locked_plan["editable"] and not locked_plan["payoutEditable"]
+call(reward_path,"POST",{"rank":2,"kind":"cash","amountFen":10000},players[0],409)
+call(reward_path+"/payouts/1","PUT",{"status":"issued"},players[0],409)
+call(path+"/sponsors","POST",{**sponsor,"requestKey":"after-lock"},players[2],409)
 for number in range(1,4):
     board=call(path+"/scores", token=players[0])
     desk=board["desks"][0]
@@ -133,6 +135,7 @@ assert call("/leaderboards?mode=competition")[0]=={
 assert results[0]["playerId"]==winner_id
 assert call(path)["achievementBadges"][winner_id]=={"wins":3,"eighths":0}
 assert len(results)==8 and results[0]["points"]==27 and results[0]["rank"]==1
+assert call(reward_path,token=players[0])["payoutEditable"]
 payouts=call(reward_path)["payouts"]
 assert len(payouts)==2 and all(p["name"]==results[0]["name"] for p in payouts)
 payout=reward_path+"/payouts/"+payouts[0]["id"]
