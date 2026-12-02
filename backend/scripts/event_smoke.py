@@ -257,7 +257,7 @@ for token in players[1:]:
 assert call(path,token=players[9])["myRegistration"]=="waitlisted"
 for attempt in range(30):
     board=call(path+"/scores",token=players[0])
-    if board["desks"] and board["desks"][0]["canReplace"]:
+    if board["desks"] and board["desks"][0]["canReplace"] and board["desks"][0]["open"]:
         break
     time.sleep(0.5)
 desk=board["desks"][0]
@@ -424,3 +424,27 @@ scheduled=call("/events","POST",{**instant_data,"signupOpensAt":future_open},pla
 assert scheduled["instantEvent"] and scheduled["signupOpensAt"]
 assert call("/events/"+scheduled["id"]+"/registration","POST",token=players[0],expected=409)["message"]=="报名尚未开始"
 print("PASS: blank kickoff starts at capacity, immediate or scheduled signup respected")
+
+deadline=datetime.now(timezone.utc)+timedelta(seconds=5)
+prestart=call("/events","POST",{"title":"开赛前移除测试","capacity":8,"templateId":1,"instructions":"赛前操作",
+    "signupClosesAt":deadline.isoformat(),"startsAt":(deadline+timedelta(seconds=40)).isoformat()},players[0],201)["event"]
+pre_path="/events/"+prestart["id"]
+for token in players[1:]:
+    call(pre_path+"/registration","POST",token=token)
+for _ in range(40):
+    board=call(pre_path+"/scores",token=players[0])
+    if board["desks"]: break
+    time.sleep(.25)
+desk=board["desks"][0]
+assert desk["canReplace"] and not desk["open"]
+desk_path=pre_path+"/scores/desks/"+desk["id"]
+first,second=desk["seats"][:2]
+call(desk_path+"/seats/"+first["id"]+"/replace","POST",token=players[1],expected=403)
+call(desk_path+"/games/1/seats/"+first["id"],"PUT",{"rank":1},players[0],409)
+assert call(desk_path+"/seats/"+first["id"]+"/replace","POST",token=players[0])["replacementName"]
+assert call(desk_path+"/seats/"+second["id"]+"/replace","POST",token=players[0])["replacementName"] is None
+detail=call(pre_path)
+assert detail["event"]["status"]=="drawn" and detail["event"]["confirmed"]==7
+assert len(detail["tables"][0]["seats"])==7
+assert sum(row["status"]=="removed" for row in detail["registrants"])==2
+print("PASS: pre-start organizer removal with and without a waitlist")

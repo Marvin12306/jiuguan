@@ -90,6 +90,8 @@ const auditActions={
   "car.idle_disbanded":"系统自动解散",
   "admin.password_changed":"修改管理员密码",
   "event.cancelled":"取消赛事",
+  "event.absent_removed":"移除未参赛选手",
+  "event.absent_replaced":"安排候补补位",
   "event.organizer_changed":"更换主办方",
   "moderation.case_updated":"处理反馈"
 };

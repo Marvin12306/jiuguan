@@ -433,7 +433,7 @@ function eventScores(board, detail) {
           ${!desk.open?"<p>开赛后可登记本局名次。</p>":desk.myTable||board.organizer?`<div class="score-progress"><div class="car-capacity"><span>第 ${current} 局登记进度</span><strong>${registered} / ${seats.length}</strong></div><progress class="tavern-progress" value="${registered}" max="${seats.length}" aria-label="本局登记进度"></progress></div>`:""}
           <div class="score-entries">${seats.map(seat=>`<div class="score-entry ${seat.mine?"event-own-seat":""}">
             <div class="event-seat-name"><strong>${escape(seat.name)}</strong>${teammateTag(detail,seat.name)}${seat.mine?badge("我","good"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</div>
-            ${desk.canReplace?action("event-replace:"+desk.id+":"+seat.id,"弃权并补位","danger"):""}
+            ${desk.canReplace?action("event-replace:"+desk.id+":"+seat.id,desk.open?"弃权并补位":"移除选手","danger"):""}
             ${seat.editable?scoreInput({playerId:seat.id,displayName:seat.name,rank:seat.rank},seat.occupiedRanks,{desk:desk.id,game:current}):seat.rank?`<small>第 ${seat.rank} 名</small>`:desk.open&&(desk.myTable||board.organizer)?"<small>待登记</small>":""}
           </div>`).join("")}</div>
           ${canEdit&&board.organizer?`<div class="actions score-actions"><button class="primary" data-action="event-confirm:${desk.id}:${current}" ${registered===seats.length?"":"disabled"}>确认第 ${current} 局成绩</button></div>`:""}
@@ -982,10 +982,10 @@ root.addEventListener("click", event => {
       } else if (command.startsWith("sponsor-confirm:"))
         await api("/events/"+event+"/sponsors/"+command.split(":")[1]+"/confirm","POST");
       else if (command.startsWith("event-replace:")) {
-        if (!window.confirm("确认该选手未就位？系统会按候补顺序安排第一位有效选手接替。")) return;
+        if (!window.confirm("确认该选手无法参赛？有有效候补时优先补位，开赛前部分个人赛可保留空位。")) return;
         const [,desk,seat]=command.split(":");
         const replacement=await api(`/events/${event}/scores/desks/${desk}/seats/${seat}/replace`,"POST");
-        showNotice(replacement.replacementName+" 已替补入座");
+        showNotice(replacement.replacementName?replacement.replacementName+" 已替补入座":replacement.withdrawnName+" 已移除");
         await render();
         return;
       }

@@ -140,7 +140,7 @@ class Admin {
     record AuditPage(List<AuditEntry> entries, boolean hasNext) {}
 
     private static final List<String> AUDIT_ACTIONS=List.of("player.status_updated","car.moderation_cancelled",
-        "car.idle_disbanded","event.cancelled","event.organizer_changed","moderation.case_updated","admin.password_reset",
+        "car.idle_disbanded","event.absent_removed","event.absent_replaced","event.cancelled","event.organizer_changed","moderation.case_updated","admin.password_reset",
         "admin.password_changed");
 
     @GetMapping("/audit")

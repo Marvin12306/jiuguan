@@ -73,7 +73,8 @@ class EventScores {
                     .map(RankClaim::rank).distinct().toList():List.<Integer>of();
                 return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied);
             }).list();
-            boolean canReplace=organizer&&editing&&stage.get().number()==1&&!hasStartedReporting(desk);
+            boolean canReplace=organizer&&List.of("drawn","running").contains(event.state())&&!complete
+                &&stage.get().number()==1&&!hasStartedReporting(desk);
             return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,canReplace,seats);
         }).toList();
         var results=db.sql("""
@@ -121,7 +122,7 @@ class EventScores {
         long actor=accounts.requireGameId(auth).id();
         var event=event(id,true);
         if(actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"仅主办方可判定弃权和补位");
-        Stage current=checkCurrent(id,desk,1,event);
+        Stage current=checkCurrent(id,desk,1,event,false);
         if(current.number()!=1||hasStartedReporting(desk))
             throw problem(HttpStatus.CONFLICT,"只允许在首轮本桌开始报分前补位");
         var absent=db.sql("""
@@ -137,9 +138,26 @@ class EventScores {
             WHERE r.event_id=? AND r.status='waitlisted' AND u.status='active' AND u.game_id IS NOT NULL
             ORDER BY r.applied_at,r.id LIMIT 1 FOR UPDATE
             """).param(id).query((rs,row)->new Candidate(rs.getLong(1),rs.getString(2),rs.getString(3)))
-            .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"暂无有效候补，未执行弃权补位"));
+            .optional().orElse(null);
+        if (candidate==null) {
+            if (event.started()) throw problem(HttpStatus.CONFLICT,"暂无有效候补，未执行弃权补位");
+            boolean canVacate=db.sql("""
+                SELECT e.team_mode='individual' AND t.expected_players>GREATEST(2,t.advance_count+1)
+                FROM events e JOIN event_tables t ON t.id=? WHERE e.id=?
+                """).params(desk,id).query(Boolean.class).single();
+            if (!canVacate) throw problem(HttpStatus.CONFLICT,"当前赛制需要候补补位才能移除该选手");
+        }
         db.sql("UPDATE event_table_seats SET vacated_at=UTC_TIMESTAMP(6) WHERE id=?").param(seat).update();
         db.sql("UPDATE event_registrations SET status='removed' WHERE id=?").param(absent.registration()).update();
+        if (candidate==null) {
+            db.sql("UPDATE event_tables SET expected_players=expected_players-1 WHERE id=?").param(desk).update();
+            db.sql("""
+                INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data)
+                VALUES (?,?,'event.absent_removed','event',?,'开赛前确认无法参赛',
+                        JSON_OBJECT('registrationId',?,'seatNumber',?))
+                """).params(actor,id,Long.toString(id),absent.registration(),absent.number()).update();
+            return new Replacement(absent.name(),null,absent.number());
+        }
         db.sql("""
             UPDATE event_registrations candidate JOIN event_registrations absent ON absent.id=?
             SET candidate.status='confirmed',candidate.confirmed_at=UTC_TIMESTAMP(6),candidate.team_id=absent.team_id
@@ -296,7 +314,11 @@ class EventScores {
     }
 
     private Stage checkCurrent(long event,long desk,int number,Event state) {
-        if(!state.started() || !List.of("drawn","running").contains(state.state()))
+        return checkCurrent(event,desk,number,state,true);
+    }
+
+    private Stage checkCurrent(long event,long desk,int number,Event state,boolean requireStarted) {
+        if((requireStarted&&!state.started()) || !List.of("drawn","running").contains(state.state()))
             throw problem(HttpStatus.CONFLICT,"当前赛事不能报分");
         Stage current=stage(event).orElseThrow(()->problem(HttpStatus.CONFLICT,"赛事尚未分桌"));
         if(tables(current.id()).stream().noneMatch(table->table[0]==desk)||nextGame(desk)!=number||!readyForGame(current,desk,number))
