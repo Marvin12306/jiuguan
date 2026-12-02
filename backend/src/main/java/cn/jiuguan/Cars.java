@@ -315,13 +315,7 @@ class Cars {
     @Transactional
     void report(@PathVariable long id, @PathVariable long roundId, @PathVariable long playerId,
                 @RequestBody @Valid Report input, @RequestHeader(value="Authorization", required=false) String authorization) {
-        var actor = accounts.requireGameId(authorization);
-        var car = lock(id);
-        requireActive(car);
-        if (!activeMember(id,actor.id())) throw forbidden("仅车队成员可登记成绩");
-        var current = current(id);
-        if (current.id()!=roundId || !current.status().equals("open")) throw conflict("该局已锁定或已推进");
-        if (!scoringEnabled(id,car)) throw conflict("满 8 人并锁车后可登记成绩");
+        var actor = requireOpenScorecard(id,roundId,authorization);
         boolean occupied=db.sql("""
             SELECT EXISTS(SELECT 1 FROM car_round_players
                 WHERE round_id=? AND excluded_at IS NULL AND `rank`=? AND user_id<>?)
@@ -338,6 +332,34 @@ class Cars {
             UPDATE car_round_players SET `rank`=?,reported_by=?,reported_at=UTC_TIMESTAMP(6)
             WHERE round_id=? AND user_id=?
             """).params(input.rank(),actor.id(),roundId,playerId).update();
+    }
+
+    @DeleteMapping("/{id}/rounds/{roundId}/players/{playerId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void clearRank(@PathVariable long id,@PathVariable long roundId,@PathVariable long playerId,
+                   @RequestParam int rank,@RequestHeader(value="Authorization",required=false) String authorization) {
+        var actor=requireOpenScorecard(id,roundId,authorization);
+        int cleared=db.sql("""
+            UPDATE car_round_players SET `rank`=NULL,reported_by=NULL,reported_at=NULL,screenshot_file_id=NULL
+            WHERE round_id=? AND user_id=? AND excluded_at IS NULL AND `rank`=?
+            """).params(roundId,playerId,rank).update();
+        if (cleared==0) throw conflict("名次已变化，请刷新后重试");
+        db.sql("""
+            INSERT INTO audit_events(actor_id,action,object_type,object_key,car_id,before_data,after_data)
+            VALUES (?,'car.rank_cleared','car_round_player',CONCAT(?,':',?),?,JSON_OBJECT('rank',?),JSON_OBJECT('rank',NULL))
+            """).params(actor.id(),roundId,playerId,id,rank).update();
+    }
+
+    private Accounts.Player requireOpenScorecard(long id,long roundId,String authorization) {
+        var actor = accounts.requireGameId(authorization);
+        var car = lock(id);
+        requireActive(car);
+        if (!activeMember(id,actor.id())) throw forbidden("仅车队成员可登记成绩");
+        var current = current(id);
+        if (current.id()!=roundId || !current.status().equals("open")) throw conflict("该局已锁定或已推进");
+        if (!scoringEnabled(id,car)) throw conflict("满 8 人并锁车后可登记成绩");
+        return actor;
     }
 
     @PostMapping("/{id}/rounds/{roundId}/confirm")

@@ -113,8 +113,14 @@ call(first + "/confirm", "POST", token=captain_token, expected=409)
 print("PASS: competing rank claims allow exactly one write")
 for rank,(extra,_) in enumerate(extras,3):
     call(first+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
+call(first+"/players/"+member+"?rank=3","DELETE",token=captain_token,expected=409)
+call(first+"/players/"+member+"?rank=2","DELETE",token=captain_token,expected=204)
+assert next(score for score in call(path,token=captain_token)["scores"] if score["playerId"]==member)["rank"] is None
+call(first+"/confirm","POST",token=captain_token,expected=409)
+call(first+"/players/"+member,"PUT",{"rank":2},member_token,204)
 call(first + "/confirm", "POST", token=member_token, expected=403)
 assert call(first + "/confirm", "POST", token=captain_token)["status"] == "confirmed"
+call(first+"/players/"+member+"?rank=2","DELETE",token=captain_token,expected=409)
 assert [row["points"] for row in call(path + "/history")] == [8,7,6,5,4,3,2,1]
 stats=call("/me/stats",token=captain_token)
 assert stats["carsJoined"]==1 and stats["casual"]=={"games":1,"points":8,"wins":1,"topFour":1}

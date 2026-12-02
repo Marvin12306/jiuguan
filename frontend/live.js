@@ -665,7 +665,7 @@ function scoreInput(score,occupied,event) {
       ${Array.from({length:8},(_,index)=>{
         const rank=index+1;
         const taken=occupied.includes(rank)&&score.rank!==rank;
-        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":""}" aria-pressed="${score.rank===rank}" ${taken?"disabled":""}>${rank}</button>`;
+        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":!event&&score.rank===rank?"，再次点击取消":""}" aria-pressed="${score.rank===rank}" ${taken?"disabled":""}>${rank}</button>`;
       }).join("")}
     </div>
   </details>`;
@@ -698,7 +698,7 @@ async function carDetail(id, scoreOnly=false) {
   return pageHead(car.title,`${carTime(car.startsAt)} · ${statusLabel[car.status]} · ${car.memberCount}/${car.capacity} 人`,actions+action("retry","刷新成绩","quiet")+nav("cars","返回大厅","quiet")) +
     `<div class="score-layout" data-car="${id}" data-round="${currentRound.id}" data-car-status="${car.status}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" data-leave-pending="${leavePending}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
       <div class="stack" data-score-sync>${leavePending?'<p class="note">已申请本局结束后下车。队长确认前，本局成绩仍可核对。</p>':leaveBlocked?'<p class="note">登记自己的本局名次后，可选择本局结束后下车。</p>':""}${scoringEnabled&&active?`<section class="panel current-score"><div class="score-title"><h2>第 ${currentRound.number} 局</h2>${badge(confirmed?"已确认":"登记中",confirmed?"good":"dim")}</div>
-      <p>${confirmed?"本局成绩已结算。":member?"选择名次后自动保存，同车成员可同步查看。":"开放局的成绩由车队成员共同登记。"}</p>
+      <p>${confirmed?"本局成绩已结算。":member?"选择名次后自动保存，再次点击已选名次可取消，同车成员可同步查看。":"开放局的成绩由车队成员共同登记。"}</p>
       ${!confirmed&&scores.length?`<div class="score-progress"><div class="car-capacity"><span>名次登记进度</span><strong>${registered} / ${scores.length}</strong></div><progress class="tavern-progress" value="${registered}" max="${scores.length}" aria-label="名次登记进度"></progress></div>`:""}
       <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"本局后下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?scoreInput(score,scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank)):""}</div>`).join("")}</div>
       ${active&&captain?`<div class="actions score-actions">${confirmed?action("next","开始下一局","primary")+action("disband","解散车队","danger"):`<button data-action="confirm" class="primary" ${canConfirm?"":"disabled"}>确认本局成绩</button>`}</div>`:""}</section>`:`<section class="panel"><h2>${car.status==="locked"?"日常约车":"成绩登记"}</h2><p>${!active?(automaticallyDisbanded?"招募未满且连续 30 分钟无成员变动，车队已自动解散。":"车队已结束。"):car.status==="locked"?"锁车时未满 8 人，无需登记成绩。":"满 8 人并锁车后才开放成绩登记。"}</p></section>`}
@@ -878,13 +878,14 @@ root.addEventListener("click", event => {
   const choice = event.target.closest("[data-pick-rank]");
   if (choice) {
     const picker = choice.closest(".rank-picker");
-    if (loading || choice.getAttribute("aria-pressed")==="true") return;
+    const selected=choice.getAttribute("aria-pressed")==="true";
+    if (loading || (selected && picker.dataset.desk)) return;
     const {player,desk,game}=picker.dataset;
     const event=picker.closest("[data-event]")?.dataset.event;
     const car=picker.closest("[data-car]")?.dataset;
     const path=event?`/events/${event}/scores/desks/${desk}/games/${game}/seats/${player}`:
       `/cars/${car.car}/rounds/${car.round}/players/${player}`;
-    saveRank(path,Number(choice.dataset.pickRank),()=>{
+    saveRank(path,Number(choice.dataset.pickRank),selected,()=>{
       picker.open=false;
       picker.querySelector("summary").focus();
     });
@@ -1094,12 +1095,13 @@ function rankPickerSelector(picker) {
   return `.rank-picker[data-player="${player}"]`+(game?`[data-game="${game}"]`:"");
 }
 
-function saveRank(path, rank, onSaved) {
+function saveRank(path, rank, clear, onSaved) {
   perform(async()=>{
     try {
-      await api(path,"PUT",{rank});
+      if(clear) await api(path+"?rank="+rank,"DELETE");
+      else await api(path,"PUT",{rank});
       onSaved?.();
-      showNotice("名次已自动保存");
+      showNotice(clear?"已取消名次":"名次已自动保存");
     } catch (error) {
       showNotice(error.message,true);
     } finally {
