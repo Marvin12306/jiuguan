@@ -19,7 +19,7 @@ class EventTemplates {
     private final Accounts accounts;
     private static final String SELECT="""
         SELECT id,code,version,title,regular_games,advance_per_table,final_kind,final_games,
-               final_threshold,single_table,source_url,owner_id IS NOT NULL,check_threshold,team_mode,team_size,teammates_together
+               final_threshold,single_table,source_url,owner_id IS NOT NULL,check_threshold,team_mode,team_size,teammates_together,advance_by_team_score
         FROM event_rule_templates
         """;
 
@@ -30,12 +30,12 @@ class EventTemplates {
 
     record Template(int id,String code,int version,String title,int regularGames,Integer advancePerTable,
                     String finalKind,Integer finalGames,Integer finalThreshold,boolean singleTable,String sourceUrl,
-                    boolean custom,Integer checkThreshold,String teamMode,Integer teamSize,Boolean teammatesTogether) {}
+                    boolean custom,Integer checkThreshold,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore) {}
     record Create(@NotBlank @Size(max=160) String title,@NotNull Boolean singleTable,
                   @Min(1) @Max(20) Integer regularGames,@Min(1) @Max(7) Integer advancePerTable,
                   @NotNull @Pattern(regexp="fixed_games|points_threshold|check_bo5") String finalKind,
                   @Min(1) @Max(20) Integer finalGames,@Min(1) @Max(100) Integer finalThreshold,@Min(1) @Max(100) Integer checkThreshold,
-                  @Pattern(regexp="individual|random|free") String teamMode,@Min(2) @Max(8) Integer teamSize,Boolean teammatesTogether) {}
+                  @Pattern(regexp="individual|random|free") String teamMode,@Min(2) @Max(8) Integer teamSize,Boolean teammatesTogether,Boolean advanceByTeamScore) {}
 
     @GetMapping
     List<Template> list(@RequestHeader(value="Authorization",required=false) String auth) {
@@ -56,6 +56,7 @@ class EventTemplates {
         if (input.singleTable() && teamSize!=null && !List.of(2,4).contains(teamSize))
             throw invalid("8 人单桌赛只支持每队 2 人或 4 人");
         Boolean together=teamSize==null?null:Boolean.TRUE.equals(input.teammatesTogether());
+        boolean teamAdvancement=teamSize!=null&&!input.singleTable()&&!Boolean.FALSE.equals(input.advanceByTeamScore());
         if(teamSize!=null&&!List.of(2,4).contains(teamSize))
             throw invalid("团队晋级采用 8 人桌，每队须为 2 人或 4 人");
         boolean check=input.finalKind().equals("check_bo5");
@@ -78,23 +79,23 @@ class EventTemplates {
             WHERE (owner_id IS NULL OR owner_id=?) AND single_table=?
               AND (? OR (regular_games=? AND advance_per_table <=> ?))
               AND final_kind=? AND final_games <=> ? AND final_threshold <=> ? AND check_threshold <=> ?
-              AND team_mode=? AND team_size <=> ? AND teammates_together <=> ?
+              AND team_mode=? AND team_size <=> ? AND teammates_together <=> ? AND advance_by_team_score=?
             ORDER BY owner_id IS NOT NULL,id LIMIT 1
             """).param(owner).param(input.singleTable()).param(input.singleTable()).param(regular)
             .param(5,advance,java.sql.Types.SMALLINT).param(6,storedKind)
             .param(7,storedGames,java.sql.Types.SMALLINT).param(8,storedThreshold,java.sql.Types.SMALLINT)
-            .param(9,checkThreshold,java.sql.Types.SMALLINT).param(10,teamMode).param(11,teamSize,java.sql.Types.SMALLINT).param(12,together,java.sql.Types.BOOLEAN).query(String.class).optional();
+            .param(9,checkThreshold,java.sql.Types.SMALLINT).param(10,teamMode).param(11,teamSize,java.sql.Types.SMALLINT).param(12,together,java.sql.Types.BOOLEAN).param(13,teamAdvancement).query(String.class).optional();
         if(duplicate.isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT,"已存在该赛制 - "+duplicate.get());
         long id=Ids.insert(db.sql("""
             INSERT INTO event_rule_templates(code,version,title,regular_games,advance_per_table,final_kind,
-                final_games,final_threshold,single_table,source_url,owner_id,check_threshold,team_mode,team_size,teammates_together)
-            VALUES (?,1,?,?,?,?,?,?,?,'',?,?,?,?,?)
+                final_games,final_threshold,single_table,source_url,owner_id,check_threshold,team_mode,team_size,teammates_together,advance_by_team_score)
+            VALUES (?,1,?,?,?,?,?,?,?,'',?,?,?,?,?,?)
             """).param("custom_"+UUID.randomUUID()).param(input.title().strip()).param(regular)
             .param(4,advance,java.sql.Types.SMALLINT)
             .param(5,storedKind).param(6,storedGames,java.sql.Types.SMALLINT)
             .param(7,storedThreshold,java.sql.Types.SMALLINT).param(8,input.singleTable()).param(9,owner).param(10,checkThreshold,java.sql.Types.SMALLINT)
-            .param(11,teamMode).param(12,teamSize,java.sql.Types.SMALLINT).param(13,together,java.sql.Types.BOOLEAN));
+            .param(11,teamMode).param(12,teamSize,java.sql.Types.SMALLINT).param(13,together,java.sql.Types.BOOLEAN).param(14,teamAdvancement));
         return allowed(id,owner);
     }
 
@@ -125,7 +126,7 @@ class EventTemplates {
     private static Template map(ResultSet rs,int row) throws SQLException {
         return new Template(rs.getInt(1),rs.getString(2),rs.getInt(3),rs.getString(4),
             rs.getInt(5),rs.getObject(6,Integer.class),rs.getObject(13,Integer.class)==null?rs.getString(7):"check_bo5",rs.getObject(8,Integer.class),
-            rs.getObject(9,Integer.class),rs.getBoolean(10),rs.getString(11),rs.getBoolean(12),rs.getObject(13,Integer.class),rs.getString(14),rs.getObject(15,Integer.class),rs.getObject(16,Boolean.class));
+            rs.getObject(9,Integer.class),rs.getBoolean(10),rs.getString(11),rs.getBoolean(12),rs.getObject(13,Integer.class),rs.getString(14),rs.getObject(15,Integer.class),rs.getObject(16,Boolean.class),rs.getBoolean(17));
     }
 
     private static ResponseStatusException invalid(String message) {

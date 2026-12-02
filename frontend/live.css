@@ -769,7 +769,28 @@ body.player-view .player-shell .tavern-mark {
 
 .clipboard-field { position:fixed; inset:0 auto auto 0; width:1px; height:1px; padding:0; opacity:0; }
 .profile-id-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px; }
-.player-shell button.copy-game-id { padding-inline:8px; font-size:.78rem; }
+.player-shell button.copy-game-id {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:36px; padding:0 10px; border-radius:999px; font-size:.78rem;
+  white-space:nowrap; color:#f4d6a5; background:#33261f; border:1px solid #795a42;
+}
+.player-shell button.copy-game-id:hover,.player-shell button.copy-game-id:focus-visible {
+  color:#fff4db; background:#513928; border-color:#e1ad68;
+}
+.player-shell button.copy-game-id:focus-visible { outline:2px solid #f4cb8b; outline-offset:2px; }
+.player-shell button.copy-game-id:active { background:#66482e; }
+.copy-id-icon { position:relative; width:15px; height:15px; flex:none; }
+.copy-id-icon::before,.copy-id-icon::after {
+  content:""; position:absolute; width:9px; height:10px; border:1px solid currentColor; border-radius:2px;
+}
+.copy-id-icon::before { top:0; right:0; opacity:.65; }
+.copy-id-icon::after { bottom:0; left:0; background:#33261f; }
+@media (pointer:coarse) { .player-shell button.copy-game-id { min-height:44px; } }
+.event-hall-groups { display:grid; gap:26px; }
+.event-hall-group { min-width:0; }
+.event-hall-group h2 { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+.event-group-count { font:inherit; font-size:.75rem; color:#f4d6a5; border:1px solid #795a42; border-radius:999px; padding:3px 9px; }
+.event-group-empty { margin:0; padding:14px 16px; border:1px dashed #65505d; border-radius:12px; }
 .registration-name .copy-game-id,.event-draw-table .copy-game-id { margin:4px 0 0 5px; }
 @media (max-width:760px) {
   .desktop-copy-id { display:none; }
@@ -897,3 +918,5 @@ body.player-view .player-shell .tavern-mark {
 
 .profile-password summary { font-weight:700; cursor:pointer; }
 .profile-password form { margin-top:12px; max-width:480px; }
+
+.event-table-qualifiers { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; overflow-wrap:anywhere; }

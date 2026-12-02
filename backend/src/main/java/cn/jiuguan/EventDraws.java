@@ -86,16 +86,18 @@ class EventDraws {
 
     private void publish(long event,int stageNo,Rule rule,ArrayList<Entry> entries,String source,
                          EventTeams.Settings settings,String teamIssue) {
-        Boolean together=db.sql("SELECT teammates_together FROM events WHERE id=?")
-            .param(event).query((rs,row)->rs.getObject(1,Boolean.class)).list().getFirst();
+        record TeamRules(boolean together,boolean advanceByTeamScore,Integer size) {}
+        var team=db.sql("SELECT teammates_together,advance_by_team_score,team_size FROM events WHERE id=?")
+            .param(event).query((rs,row)->new TeamRules(rs.getBoolean(1),rs.getBoolean(2),rs.getObject(3,Integer.class))).single();
+        boolean together=team.together() && (stageNo==1 || team.advanceByTeamScore());
         int count=entries.size();
         int tables=Math.max(1,(count+7)/8);
         boolean finalStage=rule.single()||tables==1;
-        if(together!=null && !finalStage && count>0) {
-            int size=db.sql("SELECT team_size FROM events WHERE id=?").param(event).query(Integer.class).single();
-            if(!EventTemplates.canReachTeamFinal(count,rule.advance(),size))
-                teamIssue="有效选手人数无法按团队配额分桌并晋级至八人决赛";
-        }
+        if (team.advanceByTeamScore() && !finalStage && count>0
+                && !EventTemplates.canReachTeamFinal(count,rule.advance(),team.size()))
+            teamIssue="有效选手人数无法按团队配额分桌并晋级至八人决赛";
+        if (together && count%8!=0)
+            teamIssue="有效选手人数不是 8 的倍数，无法安排同队选手同桌";
         boolean blocked=teamIssue!=null || (finalStage?count!=8||(rule.custom()&&!rule.single()&&stageNo==1)
             :count/tables<=rule.advance()||rule.custom()&&!EventTemplates.canReachFinal(count,rule.advance()));
         long stage=Ids.insert(db.sql("""
@@ -122,7 +124,7 @@ class EventDraws {
             if (settings!=null && settings.mode().equals("random"))
                 teams.assignRandom(event,settings.size(),entries,new Random(seed).nextLong());
             Collections.shuffle(entries,new Random(seed));
-            if(Boolean.TRUE.equals(together)) {
+            if(together) {
                 var rosters=new LinkedHashMap<Long,List<Entry>>();
                 var teamIds=db.sql("SELECT id,team_id FROM event_registrations WHERE event_id=? AND team_id IS NOT NULL")
                     .param(event).query((rs,row)->Map.entry(rs.getLong(1),rs.getLong(2))).list();
