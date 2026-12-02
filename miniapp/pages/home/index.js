@@ -1,0 +1,186 @@
+const { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
+function metrics(record, countLabel, count, gamesLabel="已确认局数") {
+  return [
+    { label:countLabel, value:count }, { label:"累计积分", value:record.points },
+    { label:"场均分", value:record.games ? (record.points / record.games).toFixed(2) : "—" },
+    { label:gamesLabel, value:record.games }, { label:"第一名次数", value:record.wins },
+    { label:"前四次数", value:record.topFour }
+  ];
+}
+
+function achievements(record) {
+  if (!record) return [];
+  return [
+    {title:"连冠", description:"连续第 1 名", kind:"wins", ...record.wins},
+    {title:"连八", description:"连续第 8 名", kind:"eighths", ...record.eighths}
+  ].map(streak=>({...streak, levels:[2,3,5].map(goal=>({
+    goal, unlocked:goal<=streak.unlockedAt,
+    label:goal<=streak.unlockedAt?"已解锁":goal===streak.nextGoal?"下一档":"未解锁"
+  }))}));
+}
+
+Page({
+  copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
+  data:{ tab:"cars", items:[], locked:[], busy:false, error:"", profile:null, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
+  onLoad(options) { if(options.tab==="me") this.setData({tab:"me"}); },
+  onShow() { this.load(); },
+  selectTab(event) {
+    this.setData({ tab:event.currentTarget.dataset.tab, items:[], locked:[], error:"" });
+    this.load();
+  },
+  async load() {
+    const revision = this.revision = (this.revision || 0) + 1;
+    const tab = this.data.tab;
+    const signedIn = Boolean(wx.getStorageSync(sessionKey));
+    this.setData({ busy:true, error:"" });
+    try {
+      if (tab === "me") {
+        if (!signedIn) { this.setData({ profile:null, stats:[] }); return; }
+        const profile=await request("/me");
+        if(revision!==this.revision) return;
+        this.setData({profile, webLogin:null,leaderboardPrivacy:null, profileMark:Array.from(profile.displayName||"酒")[0], statsError:""});
+        request("/me/web-login").then(webLogin=>{
+          if(revision===this.revision) this.setData({webLogin});
+        }).catch(()=>{});
+        request("/me/leaderboard-privacy").then(privacy=>{
+          if(revision===this.revision) this.setData({leaderboardPrivacy:privacy});
+        }).catch(()=>{});
+        let stats;
+        try {stats=await request("/me/stats");}
+        catch(error) {
+          if(revision===this.revision) this.setData({stats:[],statsError:error.message});
+          return;
+        }
+        if (revision !== this.revision) return;
+        this.setData({ profile, stats:[
+          { title:"日常车队", metrics:metrics(stats.casual,"发车次数",stats.carsHosted ?? "—","对局次数"),
+            achievements:achievements(stats.achievements?.casual), goldenDriver:stats.achievements?.goldenDriver },
+          { title:"赛事战绩", metrics:metrics(stats.competition,"参赛场次",stats.eventsPlayed), achievements:achievements(stats.achievements?.competition) }
+        ] });
+      } else {
+        const items = await request("/" + tab);
+        const locked = tab === "cars" && signedIn ? await request("/cars/mine/locked").catch(() => []) : [];
+        if (revision !== this.revision) return;
+        const statuses = tab === "cars" ? carStatus : eventStatus;
+        this.setData({ items:items.map(item => ({ ...item, label:tab==="events"&&item.status==="registration_open"&&item.signupOpensAt&&Date.now()<Date.parse(item.signupOpensAt)?"待报名":statuses[item.status] || item.status, startsLabel:item.instantEvent&&["registration_open","draw_blocked"].includes(item.status)?"满员自动开赛":beijingTime(item.startsAt), fill:Math.min(100,Math.round(100*(item.memberCount ?? item.confirmed)/item.capacity)) })), locked });
+      }
+    } catch (error) {
+      if (revision === this.revision) this.setData({ error:error.message, ...(tab === "me" ? { profile:null } : {}) });
+    } finally {
+      if (revision === this.revision) this.setData({ busy:false });
+    }
+  },
+  async createCar() {
+    if(this.data.createBusy) return;
+    if(!wx.getStorageSync(sessionKey)) {
+      this.selectTab({currentTarget:{dataset:{tab:"me"}}});
+      this.setData({error:"登录后可以发起约局"});
+      return;
+    }
+    this.setData({createBusy:true,error:""});
+    try {
+      const {car}=await request("/cars","POST",{});
+      wx.navigateTo({url:"/pages/detail/index?type=cars&id="+car.id});
+    } catch(error) {if(!openRecruitingCar(error)) this.setData({error:error.message});}
+    finally {this.setData({createBusy:false});}
+  },
+  showPasswordForm() { this.setData({showPassword:!this.data.showPassword,register:false,error:""}); },
+  async updateLeaderboardPrivacy(event) {
+    if(this.data.privacyBusy || !this.data.leaderboardPrivacy) return;
+    const previous=this.data.leaderboardPrivacy;
+    const anonymous=event.detail.value;
+    const revision=this.revision;
+    this.setData({privacyBusy:true,leaderboardPrivacy:{anonymous}});
+    try {
+      await request("/me/leaderboard-privacy","PUT",{anonymous});
+      wx.showToast({title:"设置已保存"});
+    } catch(error) {
+      if(revision===this.revision) this.setData({leaderboardPrivacy:previous});
+      wx.showToast({title:error.message,icon:"none"});
+    } finally {
+      this.setData({privacyBusy:false});
+    }
+  },
+  selectStats(event) { this.setData({statsIndex:Number(event.currentTarget.dataset.index)}); },
+  toggleEditId() { this.setData({editingId:!this.data.editingId,idError:""}); },
+  resetWechatFlow() { this.setData({needsGameId:false,needsPassword:false,pendingGameId:"",error:""}); },
+  async wechatLogin(event) {
+    if(this.data.authBusy) return;
+    const fields=event.detail?.value;
+    const gameId=this.data.needsPassword?this.data.pendingGameId:fields?.gameId?.trim();
+    if(this.data.needsGameId&&!gameId) {this.setData({error:"请填写完整的战网 ID"});return;}
+    if(this.data.needsPassword&&!fields?.password) {this.setData({error:"请输入原账号密码"});return;}
+    this.setData({authBusy:true,error:""});
+    try {
+      const {code}=await wx.login();
+      if(!code) throw new Error("无法获取微信登录凭证");
+      const response=await request("/auth/wechat","POST",{code,...(gameId?{gameId}:{}),...(fields?.password?{password:fields.password}:{})});
+      if(response.needsGameId) {
+        this.setData({needsGameId:true});
+      } else if(response.needsPassword) {
+        this.setData({needsPassword:true,pendingGameId:gameId});
+      } else {
+        wx.setStorageSync(sessionKey,response.token);
+        this.setData({needsGameId:false,needsPassword:false,pendingGameId:"",showPassword:false});
+        await this.load();
+      }
+    } catch(error) { this.setData({error:error.message||"微信登录失败"}); }
+    finally { this.setData({authBusy:false}); }
+  },
+  changePendingGameId() { this.setData({needsPassword:false,pendingGameId:"",error:""}); },
+  toggleRegistration() { this.setData({ register:!this.data.register, error:"" }); },
+  async authenticate(event) {
+    if (this.data.busy||this.data.authBusy) return;
+    const { username, password, gameId } = event.detail.value;
+    if(!username.trim()||!password||(this.data.register&&!gameId?.trim())) {
+      this.setData({error:"请填写完整的账号信息"});
+      return;
+    }
+    this.setData({authBusy:true,error:""});
+    try {
+      if (this.data.register) await request("/auth/register","POST",{ username,password,gameId:gameId.trim() });
+      const { token } = await request("/auth/login","POST",{ username,password });
+      wx.setStorageSync(sessionKey,token);
+      this.setData({showPassword:false,register:false,needsGameId:false,needsPassword:false,pendingGameId:""});
+      await this.load();
+    } catch (error) { this.setData({error:error.message}); }
+    finally { this.setData({authBusy:false}); }
+  },
+  async updateGameId(event) {
+    if(this.data.idBusy) return;
+    this.setData({idBusy:true,idError:""});
+    try {
+      await request("/me/game-id","PUT",{ gameId:event.detail.value.gameId.trim() });
+      this.setData({editingId:false});
+      wx.showToast({title:"战网 ID 已保存"});
+      await this.load();
+    } catch (error) { this.setData({idError:error.message}); }
+    finally { this.setData({idBusy:false}); }
+  },
+  toggleWebLogin() {
+    if(!this.data.webLoginBusy) this.setData({webLoginOpen:!this.data.webLoginOpen,webLoginError:""});
+  },
+  async enableWebLogin(event) {
+    if(this.data.webLoginBusy) return;
+    const {password,confirmation}=event.detail.value;
+    if(password.length<10||password!==confirmation) {
+      this.setData({webLoginError:password.length<10?"密码至少需要 10 个字符":"两次输入的密码不一致"});
+      return;
+    }
+    this.setData({webLoginBusy:true,webLoginError:""});
+    try {
+      const webLogin=await request("/me/web-login","POST",{password});
+      this.setData({webLogin,webLoginOpen:false});
+      wx.showToast({title:"网页登录已开通"});
+    } catch(error) { this.setData({webLoginError:error.message}); }
+    finally { this.setData({webLoginBusy:false}); }
+  },
+  async logout() {
+    try { await request("/auth/logout","POST"); }
+    catch (error) { this.setData({ error:error.message }); return; }
+    wx.removeStorageSync(sessionKey);
+    this.setData({editingId:false,webLogin:null,webLoginOpen:false,webLoginError:"",statsIndex:0});
+    this.resetWechatFlow();
+    await this.load();
+  }
+});

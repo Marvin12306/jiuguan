@@ -1,0 +1,3 @@
+.leaderboard-name { flex:1; min-width:0; overflow-wrap:anywhere; }
+.leaderboard-name .muted { display:block; }
+.leaderboard-row .status-pill { min-width:36rpx; text-align:center; }

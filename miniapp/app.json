@@ -1,0 +1,15 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/detail/index",
+    "pages/event-form/index",
+    "pages/invitations/index",
+    "pages/leaderboard/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "酒馆战棋",
+    "navigationBarBackgroundColor": "#21172c",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#21172c"
+  }
+}

@@ -1,0 +1,5 @@
+.team-choice { padding:16rpx; background:#231a2a; border-radius:12rpx; color:#ffdcaa; }
+.team-tag { display:inline-block; margin-left:8rpx; padding:2rpx 10rpx; border:1px solid currentColor; border-radius:8rpx; font-size:22rpx; color:#a6ebd3; background:#203b36; }
+.team-tag.tone-1 { color:#ffd190; background:#4c341e; }
+.team-tag.tone-2 { color:#ecbaff; background:#482e51; }
+.team-tag.tone-3 { color:#b5d4ff; background:#293853; }

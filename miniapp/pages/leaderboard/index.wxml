@@ -1,0 +1,19 @@
+<import src="../../ui/tavern-banner.wxml" />
+<view class="screen">
+  <template is="tavernBanner" data="{{title:'积分排行榜',subtitle:'按已确认成绩统计 · 同分并列',compact:true}}" />
+  <view class="tabs">
+    <button class="{{mode === 'casual' ? 'primary' : ''}}" data-mode="casual" bindtap="select">日常车队</button>
+    <button class="{{mode === 'competition' ? 'primary' : ''}}" data-mode="competition" bindtap="select">赛事积分</button>
+  </view>
+  <view class="card">
+    <text class="muted">展示前 100 条</text>
+    <view wx:for="{{rows}}" wx:key="key" class="row leaderboard-row">
+      <text class="status-pill">{{item.rank}}</text>
+      <view class="leaderboard-name"><text>{{item.name}}</text><text class="muted">{{item.games}} 局</text></view>
+      <text class="capacity-number">{{item.points}} 分</text>
+    </view>
+    <text wx:if="{{busy}}" class="muted">加载中…</text>
+    <view wx:elif="{{error}}" class="stack"><text class="error">{{error}}</text><button bindtap="load">重试</button></view>
+    <text wx:elif="{{!rows.length}}" class="muted">暂无已确认的积分记录。</text>
+  </view>
+</view>

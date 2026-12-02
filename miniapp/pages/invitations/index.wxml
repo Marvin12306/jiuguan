@@ -1,0 +1,20 @@
+<import src="../../ui/tavern-banner.wxml" />
+<view class="screen">
+  <template is="tavernBanner" data="{{title:'我的邀请',label:'组队',compact:true}}" />
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{busy}}" class="muted">正在加载邀请…</view>
+  <view wx:if="{{!busy && !error && !items.length}}" class="card muted">暂无车队邀请。</view>
+  <view wx:for="{{groups}}" wx:for-item="group" wx:key="title" class="invite-group">
+    <view class="row invite-heading"><text class="heading">{{group.title}}</text><text class="muted">{{group.items.length}} 条</text></view>
+    <view wx:for="{{group.items}}" wx:key="id" class="card stack invite-card {{item.status === 'pending' ? 'invite-pending' : ''}}">
+      <view class="row card-title-row"><text class="record-title">{{item.carTitle}}</text><text class="status-pill">{{item.label}}</text></view>
+      <view class="row invite-meta"><text class="muted">邀请人 {{item.inviter}}</text><text class="muted">{{item.startLabel}}</text></view>
+      <view wx:if="{{item.status === 'pending'}}" class="action-grid">
+        <button data-id="{{item.id}}" data-decision="decline" disabled="{{!!actionId || busy}}" bindtap="respond">拒绝</button>
+        <button class="primary" data-id="{{item.id}}" data-decision="accept" disabled="{{!!actionId || busy}}" bindtap="respond">接受并上车</button>
+      </view>
+      <navigator wx:elif="{{item.status === 'accepted'}}" class="tag" url="/pages/detail/index?type=cars&id={{item.carId}}">查看车队 ›</navigator>
+    </view>
+  </view>
+  <button wx:if="{{error}}" disabled="{{busy || !!actionId}}" bindtap="load">重新加载</button>
+</view>

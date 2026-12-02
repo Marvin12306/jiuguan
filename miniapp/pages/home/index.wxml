@@ -1,0 +1,139 @@
+<import src="../../ui/tavern-banner.wxml" />
+<view class="screen">
+  <template wx:if="{{tab !== 'me' || profile}}" is="tavernBanner" data="{{title:tab === 'cars' ? '组队大厅' : tab === 'events' ? '赛事大厅' : '我的酒馆',label:'国服酒馆战棋',compact:tab === 'me'}}" />
+  <view wx:if="{{error && (tab !== 'me' || profile)}}" class="error">{{error}}</view>
+  <view wx:if="{{busy}}" class="muted">加载中…</view>
+  <block wx:if="{{tab !== 'me'}}">
+    <block wx:if="{{locked.length}}">
+      <view class="heading">我的进行中车队</view>
+      <navigator wx:for="{{locked}}" wx:key="id" class="card row" url="/pages/detail/index?type=cars&id={{item.id}}">
+        <text>{{item.title}}</text><text class="tag">已锁车</text>
+      </navigator>
+    </block>
+    <navigator class="card row" url="/pages/leaderboard/index?mode={{tab === 'events' ? 'competition' : 'casual'}}">
+      <text>积分排行榜</text><text class="tag">查看 ›</text>
+    </navigator>
+    <view class="row lobby-heading">
+      <view class="heading">{{tab === 'cars' ? '正在招募' : '社区赛事'}}</view>
+      <button wx:if="{{tab === 'cars'}}" class="primary compact" bindtap="createCar" loading="{{createBusy}}" disabled="{{createBusy}}">一键发车</button>
+    </view>
+    <view wx:if="{{tab === 'events'}}" class="event-quick-nav">
+      <navigator url="/pages/event-form/index?mode=rules">赛制模板 ›</navigator>
+    </view>
+    <navigator wx:for="{{items}}" wx:key="id" class="card stack lobby-list-card" url="/pages/detail/index?type={{tab}}&id={{item.id}}">
+      <view class="row card-title-row"><text class="record-title">{{item.title}}</text><text class="status-pill">{{item.label}}</text></view>
+      <view class="row lobby-meta">
+        <text class="muted">{{item.startsLabel}}</text>
+        <text class="capacity-number">{{tab === 'cars' ? item.memberCount : item.confirmed}} / {{item.capacity}} 人</text>
+      </view>
+      <progress percent="{{item.fill}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#4c3b53" />
+      <view class="row lobby-meta">
+        <text class="muted">{{tab === 'cars' ? '国服单排' : item.template}}</text><text class="tag">查看详情 ›</text>
+      </view>
+    </navigator>
+    <view wx:if="{{!busy && !error && !items.length}}" class="card muted">暂无记录</view>
+    <button wx:if="{{error && !busy}}" bindtap="load">重试</button>
+  </block>
+  <block wx:elif="{{profile}}">
+    <view class="card profile-identity">
+      <view class="profile-mark">{{profileMark}}</view>
+      <view class="profile-name"><view class="heading">{{profile.displayName}}</view><text class="muted">国服战网 ID</text></view>
+      <view class="profile-id-actions"><button wx:if="{{profile.gameId}}" class="compact copy-game-id" data-game-id="{{profile.gameId}}" bindtap="copyBattleTag">复制 ID</button><button class="compact" bindtap="toggleEditId">{{editingId ? '取消' : '修改'}}</button></view>
+    </view>
+    <form wx:if="{{editingId}}" class="card stack" bindsubmit="updateGameId">
+      <label class="field-label">新的战网 ID<input name="gameId" value="{{profile.gameId}}" placeholder="昵称#数字编号" maxlength="100" /></label>
+      <text wx:if="{{idError}}" class="error auth-feedback">{{idError}}</text>
+      <button class="primary" form-type="submit" loading="{{idBusy}}" disabled="{{idBusy}}">保存战网 ID</button>
+    </form>
+    <view wx:if="{{profile.gameId && webLogin && !webLogin.enabled}}" class="card stack">
+      <view class="row"><text>网页登录</text><button class="compact" bindtap="toggleWebLogin" disabled="{{webLoginBusy}}">{{webLoginOpen ? '取消' : '开通'}}</button></view>
+      <text class="muted">设置密码后，用当前战网 ID 登录网页。</text>
+      <form wx:if="{{webLoginOpen}}" class="stack" bindsubmit="enableWebLogin">
+        <label class="field-label">网页密码<input name="password" password maxlength="72" placeholder="至少 10 个字符" /></label>
+        <label class="field-label">确认密码<input name="confirmation" password maxlength="72" placeholder="再输入一次密码" /></label>
+        <text wx:if="{{webLoginError}}" class="error">{{webLoginError}}</text>
+        <button class="primary" form-type="submit" loading="{{webLoginBusy}}" disabled="{{webLoginBusy}}">保存并开通</button>
+      </form>
+    </view>
+    <view class="card profile-performance">
+      <view class="heading">战绩概览</view>
+      <view wx:if="{{stats.length}}" class="stats-tabs">
+        <button wx:for="{{stats}}" wx:key="title" class="{{statsIndex === index ? 'primary' : ''}}" data-index="{{index}}" bindtap="selectStats">{{item.title}}</button>
+      </view>
+      <view wx:if="{{stats.length}}" class="metric-grid">
+        <view wx:for="{{stats[statsIndex].metrics}}" wx:key="label" class="metric">
+          <text class="value">{{item.value}}</text><text class="muted">{{item.label}}</text>
+        </view>
+      </view>
+      <text wx:elif="{{statsError}}" class="error">{{statsError}}</text>
+      <button wx:if="{{statsError}}" class="compact" bindtap="load">重试</button>
+      <text wx:if="{{stats.length}}" class="muted">积分和场均分按已确认的对局计算。</text>
+      <text wx:if="{{stats.length && statsIndex === 0}}" class="muted">队长的车队至少确认一局完整八人名次后，计一次有效发车。</text>
+    </view>
+    <view wx:if="{{stats.length && stats[statsIndex].achievements.length}}" class="card stack profile-achievements">
+      <view class="heading">我的成就 · {{stats[statsIndex].title}}</view>
+      <text class="muted">按成绩确认时间统计，连续 2、3、5 局解锁对应成就。</text>
+      <view wx:for="{{stats[statsIndex].achievements}}" wx:key="title" class="achievement-tile {{item.kind}}">
+        <view class="achievement-head level-{{item.unlockedAt || 2}}"><view class="achievement-emblem" aria-hidden="true"></view>
+          <view><text>{{item.title}}</text><text class="muted achievement-description">{{item.description}}</text></view></view>
+        <view class="row"><text class="muted">当前 {{item.current}} 局</text><text class="muted">历史最长 {{item.best}} 局</text></view>
+        <view class="achievement-track">
+          <view wx:for="{{item.levels}}" wx:for-item="level" wx:key="goal" class="achievement-step level-{{level.goal}} {{level.unlocked ? 'unlocked' : ''}}">
+            <view class="achievement-emblem" aria-hidden="true"></view><text>{{level.goal}} 连</text><text class="muted">{{level.label}}</text>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{stats[statsIndex].goldenDriver}}" class="achievement-tile driver">
+        <view class="achievement-head"><view class="achievement-emblem" aria-hidden="true"></view>
+          <view><text>黄金车夫</text><text class="muted achievement-description">隐藏成就已解锁 · 累计带队完成 10 次有效发车</text></view></view>
+      </view>
+    </view>
+    <view class="card stack">
+      <view class="row"><text>排行榜匿名</text><switch wx:if="{{leaderboardPrivacy}}" checked="{{leaderboardPrivacy.anonymous}}" disabled="{{privacyBusy}}" color="#a77657" bindchange="updateLeaderboardPrivacy" /></view>
+      <text class="muted">开启后仍参与积分排名，榜单显示为「匿名玩家」。</text>
+      <navigator class="tag" url="/pages/leaderboard/index">查看排行榜 ›</navigator>
+    </view>
+    <navigator class="card row profile-invites" url="/pages/invitations/index">
+      <text>我的邀请</text><text class="tag">查看 ›</text>
+    </navigator>
+    <button class="profile-logout" bindtap="logout" disabled="{{authBusy}}">退出登录</button>
+  </block>
+  <view wx:elif="{{!busy}}" class="mini-auth">
+    <template is="tavernBanner" data="{{title:'登录酒馆',label:'国服酒馆战棋'}}" />
+    <view class="card stack mini-login">
+      <view wx:if="{{error}}" class="error auth-feedback">{{error}}</view>
+      <block wx:if="{{!showPassword}}">
+        <button wx:if="{{!needsGameId}}" class="wechat-button" bindtap="wechatLogin" loading="{{authBusy}}" disabled="{{authBusy}}">微信快捷登录</button>
+        <form wx:else class="stack" bindsubmit="wechatLogin">
+          <view class="heading">{{needsPassword ? '绑定已有账号' : '登记战网 ID'}}</view>
+          <block wx:if="{{needsPassword}}">
+            <view class="muted">{{pendingGameId}} · 验证原密码以保留战绩</view>
+            <label class="field-label">原账号密码<input name="password" password placeholder="输入酒馆账号密码" maxlength="72" /></label>
+          </block>
+          <label wx:else class="field-label">国服战网 ID<input name="gameId" placeholder="例如 麦芽#2026" maxlength="100" /></label>
+          <button class="wechat-button" form-type="submit" loading="{{authBusy}}" disabled="{{authBusy}}">{{needsPassword ? '验证并绑定' : '继续'}}</button>
+          <button wx:if="{{needsPassword}}" class="text-button" bindtap="changePendingGameId" disabled="{{authBusy}}">更换战网 ID</button>
+          <button wx:else class="text-button" bindtap="resetWechatFlow" disabled="{{authBusy}}">返回登录</button>
+        </form>
+        <button class="text-button" bindtap="showPasswordForm" disabled="{{authBusy}}">使用酒馆账号登录</button>
+      </block>
+      <form wx:else class="stack" bindsubmit="authenticate">
+        <view class="heading">{{register ? '注册酒馆账号' : '酒馆账号登录'}}</view>
+        <label class="field-label">{{register ? '用户名' : '用户名或战网 ID'}}<input name="username" placeholder="{{register ? '4 至 40 个字母、数字或下划线' : '例如 麦芽#2026'}}" maxlength="{{register ? 40 : 100}}" /></label>
+        <label class="field-label">密码<input name="password" password placeholder="输入密码" maxlength="72" /></label>
+        <label wx:if="{{register}}" class="field-label">国服战网 ID<input name="gameId" placeholder="例如 麦芽#2026" maxlength="100" /></label>
+        <button class="primary" form-type="submit" loading="{{authBusy}}" disabled="{{authBusy}}">{{register ? '注册并登录' : '登录'}}</button>
+        <view class="row auth-links">
+          <button class="text-button" bindtap="showPasswordForm" disabled="{{authBusy}}">返回微信登录</button>
+          <button class="text-button" bindtap="toggleRegistration" disabled="{{authBusy}}">{{register ? '已有账号' : '创建账号'}}</button>
+        </view>
+      </form>
+    </view>
+  </view>
+  <view class="mini-nav">
+    <view class="mini-nav-indicator tab-{{tab}}" aria-hidden="true"></view>
+    <button class="{{tab === 'cars' ? 'active' : ''}}" data-tab="cars" bindtap="selectTab"><text>♟</text>组队</button>
+    <button class="{{tab === 'events' ? 'active' : ''}}" data-tab="events" bindtap="selectTab"><text>♜</text>赛事</button>
+    <button class="{{tab === 'me' ? 'active' : ''}}" data-tab="me" bindtap="selectTab"><text>◉</text>我的</button>
+  </view>
+</view>

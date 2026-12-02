@@ -1,0 +1,12 @@
+<template name="tavernBanner">
+  <view class="tavern-banner {{compact ? 'tavern-banner-compact' : ''}}">
+    <image class="tavern-banner-art" src="/assets/tavern-arena.jpg" mode="aspectFill" lazy-load="{{false}}" />
+    <view class="tavern-banner-overlay"></view>
+    <view class="tavern-banner-light" aria-hidden="true"></view>
+    <view class="tavern-banner-copy">
+      <text wx:if="{{label}}" class="tavern-banner-label">{{label}}</text>
+      <view class="tavern-banner-title">{{title}}</view>
+      <text wx:if="{{subtitle}}" class="tavern-banner-subtitle">{{subtitle}}</text>
+    </view>
+  </view>
+</template>

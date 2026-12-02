@@ -1,0 +1,46 @@
+<import src="../../ui/tavern-banner.wxml" />
+<template name="rule">
+  <view class="rule-summary stack">
+    <text>{{rule.teamSize ? '团队赛 · ' + (rule.teamMode === 'random' ? '随机分队' : '自由组队') + ' · 每队 ' + rule.teamSize + ' 人' : '个人赛'}}</text>
+    <text wx:if="{{rule.teamSize && rule.teammatesTogether != null}}">{{rule.teammatesTogether ? '同队必须同桌' : '队友可分桌'}} · 按团队总分晋级</text>
+    <text wx:if="{{rule.singleTable}}">8 人一桌，按累计积分排名。</text>
+    <text wx:elif="{{rule.teammatesTogether != null}}">常规轮每桌 {{rule.regularGames}} 局，按全场战队总分整队晋级。</text>
+    <text wx:else>常规轮每桌 {{rule.regularGames}} 局，前 {{rule.advancePerTable}} 名晋级。</text>
+    <block wx:if="{{rule.finalKind === 'check_bo5'}}">
+      <text>累计达到 {{rule.checkThreshold}} 分进入听牌，下一局起拿第一即可夺冠。</text>
+      <text>最多 5 局。第五局后无人满足夺冠条件，则按积分和同分规则排名。</text>
+    </block>
+    <text wx:elif="{{rule.finalKind === 'points_threshold'}}">决赛有人累计达到 {{rule.finalThreshold}} 分后结算。</text>
+    <text wx:else>{{rule.singleTable ? '全程' : '决赛'}}共 {{rule.finalGames}} 局。</text>
+  </view>
+</template>
+<view class="screen">
+  <template is="tavernBanner" data="{{title:newRule ? '新建赛制模板' : '赛制模板',label:'国服单排',subtitle:'报名截止后自动分桌',compact:true}}" />
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{working && !rules.length}}" class="muted">正在加载赛制…</view>
+  <button wx:if="{{!newRule && !working && !rules.length}}" bindtap="loadRules">重新加载赛制</button>
+  <form wx:if="{{newRule}}" class="card stack event-form" bindsubmit="saveRule">
+    <label>模板名称<input name="title" maxlength="160" placeholder="填写模板名称" /></label>
+    <label>赛制类型<picker range="{{formats}}" value="{{formatIndex}}" data-field="formatIndex" bindchange="selectTemplateField"><view class="event-field">{{formatIndex === 0 ? '多轮晋级赛' : '8 人单桌赛'}} ›</view></picker></label>
+    <label>参赛模式<picker range="{{modes}}" value="{{modeIndex}}" data-field="modeIndex" bindchange="selectTemplateField"><view class="event-field">{{modes[modeIndex]}} ›</view></picker></label>
+    <label wx:if="{{modeIndex > 0}}">每队人数<input name="teamSize" type="number" value="2" maxlength="1" /></label>
+    <label wx:if="{{modeIndex > 0}}">同队选手分桌<picker range="{{placements}}" value="{{placementIndex}}" data-field="placementIndex" bindchange="selectTemplateField"><view class="event-field">{{placements[placementIndex]}} ›</view></picker></label>
+    <block wx:if="{{formatIndex === 0}}">
+      <label>常规轮每桌局数<input name="regularGames" type="number" value="2" maxlength="2" /></label>
+      <label>每桌晋级人数<picker range="{{advances}}" value="{{advanceIndex}}" data-field="advanceIndex" bindchange="selectTemplateField"><view class="event-field">{{advances[advanceIndex]}} ›</view></picker></label>
+    </block>
+    <label>结算方式<picker range="{{finalKinds}}" value="{{finalIndex}}" data-field="finalIndex" bindchange="selectTemplateField"><view class="event-field">{{finalKinds[finalIndex]}} ›</view></picker></label>
+    <label wx:if="{{finalIndex === 0}}">决赛或单桌赛局数<input name="finalGames" type="number" value="3" maxlength="2" /></label>
+    <label wx:elif="{{finalIndex === 1}}">积分门槛<input name="finalThreshold" type="number" value="20" maxlength="3" /></label>
+    <label wx:else>听牌积分<input name="checkThreshold" type="number" value="16" maxlength="3" /></label>
+    <button class="primary" form-type="submit" loading="{{working}}" disabled="{{working}}">保存模板</button>
+  </form>
+  <block wx:else>
+    <navigator class="card event-field" url="/pages/event-form/index?mode=new-rule">新建自定义模板 ›</navigator>
+    <view wx:for="{{rules}}" wx:key="id" class="card stack">
+      <view class="heading">{{item.title}}</view>
+      <template is="rule" data="{{rule:item}}" />
+    </view>
+    <view class="card muted">第 1 至第 8 名分别得 9、7、6、5、4、3、2、1 分。同分时逐项比较各局最佳名次，再比较最后一局名次。</view>
+  </block>
+</view>
