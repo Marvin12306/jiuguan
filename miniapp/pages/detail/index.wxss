@@ -3,3 +3,26 @@
 .team-tag.tone-1 { color:#ffd190; background:#4c341e; }
 .team-tag.tone-2 { color:#ecbaff; background:#482e51; }
 .team-tag.tone-3 { color:#b5d4ff; background:#293853; }
+
+.event-draw-mini-table { padding:0 14rpx; border:1rpx solid #664f65; border-radius:18rpx; }
+.event-draw-mini-seat { display:grid; grid-template-columns:40rpx minmax(0,1fr) 144rpx; align-items:center; gap:12rpx; }
+.event-draw-mini-seat button.copy-game-id { box-sizing:border-box; width:100%; margin:0; }
+.event-draw-mini-player { flex:1; min-width:0; overflow-wrap:anywhere; }
+.event-draw-mini-number { min-width:34rpx; text-align:center; color:#f4d6a5; }
+.event-draw-mini-status { display:flex; flex-wrap:wrap; align-items:center; gap:6rpx; }
+.event-draw-mini-replacement { color:#ffdba9; background:#4c3430; border-color:#986742; }
+
+.car-roster-mini-heading { padding:0 0 8rpx; }
+.screen .row.car-roster-mini-member {
+  min-height:132rpx;
+  margin:0;
+  padding:12rpx 14rpx;
+  gap:12rpx;
+  border:1rpx solid #564653;
+  border-radius:18rpx;
+  overflow:hidden;
+}
+.car-roster-mini-identity { flex:1; min-width:0; overflow-wrap:anywhere; }
+.car-roster-mini-name { display:block; font-weight:650; }
+.car-roster-mini-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6rpx; min-height:48rpx; }
+.car-roster-mini-member .profile-id-actions { align-items:center; }

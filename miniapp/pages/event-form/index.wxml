@@ -2,10 +2,10 @@
 <template name="rule">
   <view class="rule-summary stack">
     <text>{{rule.teamSize ? '团队赛 · ' + (rule.teamMode === 'random' ? '随机分队' : '自由组队') + ' · 每队 ' + rule.teamSize + ' 人' : '个人赛'}}</text>
-    <text wx:if="{{rule.teamSize && rule.teammatesTogether != null}}">{{rule.teammatesTogether ? '同队必须同桌' : '队友可分桌'}} · 按团队总分晋级</text>
+    <text wx:if="{{rule.teamSize && rule.teammatesTogether != null}}">{{rule.teammatesTogether ? (rule.advanceByTeamScore || rule.singleTable ? '同队必须同桌' : '首轮队友同桌') : '队友可分桌'}}</text>
     <text wx:if="{{rule.singleTable}}">8 人一桌，按累计积分排名。</text>
-    <text wx:elif="{{rule.teammatesTogether != null}}">常规轮每桌 {{rule.regularGames}} 局，按全场战队总分整队晋级。</text>
-    <text wx:else>常规轮每桌 {{rule.regularGames}} 局，前 {{rule.advancePerTable}} 名晋级。</text>
+    <text wx:elif="{{rule.advanceByTeamScore}}">常规轮每桌 {{rule.regularGames}} 局，按全场战队总分整队晋级。</text>
+    <text wx:else>常规轮每桌 {{rule.regularGames}} 局，每桌按个人积分取前 {{rule.advancePerTable}} 名晋级。</text>
     <block wx:if="{{rule.finalKind === 'check_bo5'}}">
       <text>累计达到 {{rule.checkThreshold}} 分进入听牌，下一局起拿第一即可夺冠。</text>
       <text>最多 5 局。第五局后无人满足夺冠条件，则按积分和同分规则排名。</text>
@@ -26,8 +26,9 @@
     <label wx:if="{{modeIndex > 0}}">每队人数<input name="teamSize" type="number" value="2" maxlength="1" /></label>
     <label wx:if="{{modeIndex > 0}}">同队选手分桌<picker range="{{placements}}" value="{{placementIndex}}" data-field="placementIndex" bindchange="selectTemplateField"><view class="event-field">{{placements[placementIndex]}} ›</view></picker></label>
     <block wx:if="{{formatIndex === 0}}">
+      <label wx:if="{{modeIndex > 0}}">团队赛晋级方式<picker range="{{teamAdvancementModes}}" value="{{teamAdvancementIndex}}" data-field="teamAdvancementIndex" bindchange="selectTemplateField"><view class="event-field">{{teamAdvancementModes[teamAdvancementIndex]}} ›</view></picker><text wx:if="{{teamAdvancementIndex === 1 && placementIndex === 1}}" class="muted">同队同桌仅适用于首轮。</text></label>
       <label>常规轮每桌局数<input name="regularGames" type="number" value="2" maxlength="2" /></label>
-      <label>每桌晋级人数<picker range="{{advances}}" value="{{advanceIndex}}" data-field="advanceIndex" bindchange="selectTemplateField"><view class="event-field">{{advances[advanceIndex]}} ›</view></picker></label>
+      <label>晋级名额（每桌）<picker range="{{advances}}" value="{{advanceIndex}}" data-field="advanceIndex" bindchange="selectTemplateField"><view class="event-field">{{advances[advanceIndex]}} ›</view></picker></label>
     </block>
     <label>结算方式<picker range="{{finalKinds}}" value="{{finalIndex}}" data-field="finalIndex" bindchange="selectTemplateField"><view class="event-field">{{finalKinds[finalIndex]}} ›</view></picker></label>
     <label wx:if="{{finalIndex === 0}}">决赛或单桌赛局数<input name="finalGames" type="number" value="3" maxlength="2" /></label>

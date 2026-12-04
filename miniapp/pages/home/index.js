@@ -15,17 +15,21 @@ function achievements(record) {
     {title:"连八", description:"连续第 8 名", kind:"eighths", ...record.eighths}
   ].map(streak=>({...streak, levels:[2,3,5].map(goal=>({
     goal, unlocked:goal<=streak.unlockedAt,
-    label:goal<=streak.unlockedAt?"已解锁":goal===streak.nextGoal?"下一档":"未解锁"
+    label:goal<=streak.unlockedAt?"当前达成":goal===streak.nextGoal?"下一档":"未达成"
   }))}));
 }
 
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ tab:"cars", items:[], locked:[], busy:false, error:"", profile:null, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
-  onLoad(options) { if(options.tab==="me") this.setData({tab:"me"}); },
+  data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
+  onLoad(options) { if(["me","events"].includes(options.tab)) this.setData({tab:options.tab}); },
+  onShareAppMessage() {
+    const tab=this.data.tab==="events"?"events":"cars";
+    return {title:tab==="events"?"酒馆战棋 · 赛事大厅":"酒馆战棋 · 组队大厅",path:"/pages/home/index?tab="+tab};
+  },
   onShow() { this.load(); },
   selectTab(event) {
-    this.setData({ tab:event.currentTarget.dataset.tab, items:[], locked:[], error:"" });
+    this.setData({ tab:event.detail, items:[], eventGroups:[], locked:[], error:"" });
     this.load();
   },
   async load() {
@@ -38,10 +42,8 @@ Page({
         if (!signedIn) { this.setData({ profile:null, stats:[] }); return; }
         const profile=await request("/me");
         if(revision!==this.revision) return;
-        this.setData({profile, webLogin:null,leaderboardPrivacy:null, profileMark:Array.from(profile.displayName||"酒")[0], statsError:""});
-        request("/me/web-login").then(webLogin=>{
-          if(revision===this.revision) this.setData({webLogin});
-        }).catch(()=>{});
+        this.setData({profile, webLogin:null,webLoginStatusError:"",leaderboardPrivacy:null, profileMark:Array.from(profile.displayName||"酒")[0], statsError:""});
+        this.loadWebLoginStatus(revision);
         request("/me/leaderboard-privacy").then(privacy=>{
           if(revision===this.revision) this.setData({leaderboardPrivacy:privacy});
         }).catch(()=>{});
@@ -62,7 +64,13 @@ Page({
         const locked = tab === "cars" && signedIn ? await request("/cars/mine/locked").catch(() => []) : [];
         if (revision !== this.revision) return;
         const statuses = tab === "cars" ? carStatus : eventStatus;
-        this.setData({ items:items.map(item => ({ ...item, label:tab==="events"&&item.status==="registration_open"&&item.signupOpensAt&&Date.now()<Date.parse(item.signupOpensAt)?"待报名":statuses[item.status] || item.status, startsLabel:item.instantEvent&&["registration_open","draw_blocked"].includes(item.status)?"满员自动开赛":beijingTime(item.startsAt), fill:Math.min(100,Math.round(100*(item.memberCount ?? item.confirmed)/item.capacity)) })), locked });
+        const cards=items.map(item => ({ ...item, label:tab==="events"&&item.status==="registration_open"&&item.signupOpensAt&&Date.now()<Date.parse(item.signupOpensAt)?"待报名":statuses[item.status] || item.status, startsLabel:item.instantEvent&&["registration_open","draw_blocked"].includes(item.status)?"满员自动开赛":beijingTime(item.startsAt), fill:Math.min(100,Math.round(100*(item.memberCount ?? item.confirmed)/item.capacity)) }));
+        const archived = item => ["results_public","completed"].includes(item.status);
+        const eventGroups = tab === "events" ? [
+          { title:"待开赛与进行中", items:cards.filter(item=>!archived(item)) },
+          { title:"成绩已公示与已结束", items:cards.filter(archived) }
+        ] : [];
+        this.setData({ items:cards, eventGroups, locked });
       }
     } catch (error) {
       if (revision === this.revision) this.setData({ error:error.message, ...(tab === "me" ? { profile:null } : {}) });
@@ -107,6 +115,7 @@ Page({
   async wechatLogin(event) {
     if(this.data.authBusy) return;
     const fields=event.detail?.value;
+    const finishingSignup=this.data.needsGameId&&!this.data.needsPassword;
     const gameId=this.data.needsPassword?this.data.pendingGameId:fields?.gameId?.trim();
     if(this.data.needsGameId&&!gameId) {this.setData({error:"请填写完整的战网 ID"});return;}
     if(this.data.needsPassword&&!fields?.password) {this.setData({error:"请输入原账号密码"});return;}
@@ -121,6 +130,7 @@ Page({
         this.setData({needsPassword:true,pendingGameId:gameId});
       } else {
         wx.setStorageSync(sessionKey,response.token);
+        this.promptWebLogin=finishingSignup;
         this.setData({needsGameId:false,needsPassword:false,pendingGameId:"",showPassword:false});
         await this.load();
       }
@@ -157,12 +167,25 @@ Page({
     } catch (error) { this.setData({idError:error.message}); }
     finally { this.setData({idBusy:false}); }
   },
+  async loadWebLoginStatus(revision=this.revision) {
+    this.setData({webLoginStatusError:""});
+    try {
+      const webLogin=await request("/me/web-login");
+      if(revision!==this.revision) return;
+      const webLoginOpen=!webLogin.enabled&&(this.promptWebLogin||this.data.webLoginOpen);
+      this.promptWebLogin=false;
+      this.setData({webLogin,webLoginOpen});
+    } catch(error) {
+      if(revision===this.revision) this.setData({webLoginStatusError:error.message});
+    }
+  },
+  retryWebLoginStatus() { return this.loadWebLoginStatus(); },
   toggleWebLogin() {
     if(!this.data.webLoginBusy) this.setData({webLoginOpen:!this.data.webLoginOpen,webLoginError:""});
   },
   async enableWebLogin(event) {
     if(this.data.webLoginBusy) return;
-    const {password,confirmation}=event.detail.value;
+    const {password="",confirmation=""}=event.detail.value;
     if(password.length<10||password!==confirmation) {
       this.setData({webLoginError:password.length<10?"密码至少需要 10 个字符":"两次输入的密码不一致"});
       return;

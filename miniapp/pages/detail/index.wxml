@@ -1,15 +1,5 @@
 <import src="../../ui/tavern-banner.wxml" />
-<template name="achievementBadges">
-  <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><view class="achievement-emblem" aria-hidden="true"></view><text>{{badges.wins}}连冠</text></view>
-  <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><view class="achievement-emblem" aria-hidden="true"></view><text>{{badges.eighths}}连八</text></view>
-  <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><view class="achievement-emblem" aria-hidden="true"></view><text>黄金车夫</text></view>
-</template>
-<template name="ranks">
-  <view class="rank-grid">
-    <button wx:for="{{options}}" wx:key="rank" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || item.selected || busy}}"
-      data-desk="{{desk}}" data-player="{{player}}" data-rank="{{item.rank}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名{{item.blocked ? '，已占用' : ''}}">{{item.rank}}</button>
-  </view>
-</template>
+<import src="../../ui/player-controls.wxml" />
 <view class="screen">
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <view wx:if="{{busy}}" class="muted">加载中…</view>
@@ -19,27 +9,25 @@
       <text class="muted" wx:if="{{kind === 'cars'}}">{{record.memberCount}} / {{record.capacity}} 人</text>
       <text class="muted" wx:else>{{record.template}} · {{record.confirmed}} / {{record.capacity}} 人</text>
       <text class="muted">{{startsLabel}}</text>
-      <text wx:if="{{leavePending}}" class="muted">已申请本局结束后下车，队长确认前本局成绩仍可核对。</text>
-      <text wx:if="{{leaveBlocked}}" class="muted">登记自己的本局名次后，可选择本局结束后下车。</text>
+      <text wx:if="{{leaveBlocked}}" class="muted">登记自己的本局名次后即可下车，成绩会保留。</text>
+      <text wx:if="{{autoConfirmLabel}}" class="muted">名次已填齐。队长未确认时，系统将在 {{autoConfirmLabel}}（北京时间）自动确认并解散车队。</text>
+      <text wx:if="{{autoConfirmedAndDisbanded}}" class="muted">系统已自动确认成绩并解散车队。</text>
       <text wx:if="{{automaticallyDisbanded}}" class="muted">招募未满且连续 30 分钟无成员变动，车队已自动解散。</text>
       <text wx:if="{{signupOpenLabel}}" class="muted">报名开始 {{signupOpenLabel}}</text>
       <text wx:if="{{signupLabel}}" class="muted">报名截止 {{signupLabel}}（北京时间）</text>
       <button wx:if="{{registrationPending}}" class="compact" bindtap="load" disabled="{{busy}}">刷新报名状态</button>
       <text wx:if="{{record.notes || record.instructions}}">{{record.notes || record.instructions}}</text>
       <button wx:if="{{button}}" class="primary" bindtap="join" disabled="{{busy}}">{{button}}</button>
-      <button wx:if="{{canShare}}" open-type="share" disabled="{{busy}}">{{kind === 'events' ? '分享参赛邀请' : '分享上车邀请'}}</button>
-      <button wx:if="{{reminder.templateId}}" bindtap="subscribeReminder" loading="{{reminderBusy}}" disabled="{{busy || reminderBusy}}">{{reminder.kind === 'full' ? '订阅满员提醒' : '订阅开打提醒'}}</button>
-      <text wx:elif="{{reminder.subscribed}}" class="tag">{{reminder.kind === 'full' ? '已订阅本次满员提醒' : '已订阅本次开打提醒'}}</text>
+      <button wx:if="{{shareable}}" open-type="share" disabled="{{busy}}">{{canShare ? (kind === 'events' ? '分享参赛邀请' : '分享上车邀请') : '分享详情'}}</button>
+      <button wx:if="{{reminder.templateId}}" bindtap="subscribeReminder" loading="{{reminderBusy}}" disabled="{{busy || reminderBusy}}">{{reminder.kind === 'full' ? '订阅满员提醒' : reminder.kind === 'event' ? '订阅开赛提醒' : '订阅开打提醒'}}</button>
+      <text wx:elif="{{reminder.subscribed}}" class="tag">{{reminder.kind === 'full' ? '已订阅本次满员提醒' : reminder.kind === 'event' ? '已订阅本次开赛提醒' : '已订阅本次开打提醒'}}</text>
     </view>
-    <button wx:if="{{canWithdraw}}" class="danger" bindtap="withdraw" disabled="{{busy}}">取消报名</button>
+    <button wx:if="{{canWithdraw}}" class="danger" bindtap="withdraw" disabled="{{busy}}">{{withdrawLabel}}</button>
     <view wx:if="{{carScores.length}}" class="card stack">
       <view class="row card-title-row"><text class="heading">第 {{round.number}} 局</text><text class="status-pill">{{round.status === 'confirmed' ? '已确认' : '名次登记'}}</text></view>
-      <view wx:if="{{canEditCar}}" class="score-progress stack">
-        <view class="row"><text class="muted">本局登记进度</text><text class="capacity-number">{{carReported}} / {{carScores.length}}</text></view>
-        <progress percent="{{100 * carReported / carScores.length}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#4c3b53" />
-      </view>
+      <template wx:if="{{canEditCar}}" is="scoreProgress" data="{{reported:carReported,total:carScores.length}}" />
       <view wx:for="{{carScores}}" wx:key="playerId" class="score-line {{achievementThemes[item.playerId]}}">
-        <view class="row"><view>{{item.displayName}} <text wx:if="{{item.leaving}}" class="tag">本局后下车</text><template is="achievementBadges" data="{{badges:achievementBadges[item.playerId]}}" /></view>
+        <view class="row"><view>{{item.displayName}} <text wx:if="{{item.leaving}}" class="tag">已下车</text><template is="achievementBadges" data="{{badges:achievementBadges[item.playerId]}}" /></view>
           <button wx:if="{{canEditCar}}" class="compact" data-row="car-{{item.playerId}}" bindtap="toggleRank">{{item.rank ? '第 ' + item.rank + ' 名' : '选名次'}}</button>
           <text wx:else class="muted">{{item.rank ? '第 ' + item.rank + ' 名' : '待登记'}}</text>
         </view>
@@ -50,10 +38,12 @@
       <button wx:for="{{carActions}}" wx:key="key" class="{{item.key === 'disband' || item.key === 'leave' ? 'danger' : item.key === 'confirm' || item.key === 'next' || (item.key === 'lock' && record.status === 'recruiting') ? 'primary' : ''}}" data-key="{{item.key}}" disabled="{{busy || item.disabled}}" bindtap="carAction">{{item.label}}</button>
     </view>
     <view wx:if="{{members.length}}" class="card stack">
-      <view class="heading">车队成员</view>
-      <view wx:for="{{members}}" wx:key="id" class="row score-line {{achievementThemes[item.id]}}">
-        <view>{{item.displayName}} <text wx:if="{{item.captain}}" class="tag">队长</text><template is="achievementBadges" data="{{badges:achievementBadges[item.id]}}" /></view>
-        <view class="profile-id-actions"><button class="compact copy-game-id" data-game-id="{{item.displayName}}" bindtap="copyBattleTag">复制 ID</button><button wx:if="{{item.removable}}" class="compact danger" data-id="{{item.id}}" bindtap="removeMember" disabled="{{busy}}">移出</button></view>
+      <view class="row car-roster-mini-heading"><text class="heading">车队成员</text><text class="tag">{{members.length}} / {{record.capacity}} 人</text></view>
+      <view wx:for="{{members}}" wx:key="id" class="row score-line car-roster-mini-member {{achievementThemes[item.id]}}">
+        <view class="car-roster-mini-identity"><text class="car-roster-mini-name">{{item.displayName}}</text>
+          <view class="car-roster-mini-meta"><text class="muted">{{item.captain ? '队长' : '成员'}}</text><template is="achievementBadges" data="{{badges:achievementBadges[item.id]}}" /></view>
+        </view>
+        <view class="profile-id-actions"><template is="copyGameId" data="{{gameId:item.displayName}}" /><button wx:if="{{item.removable}}" class="compact danger" data-id="{{item.id}}" bindtap="removeMember" disabled="{{busy}}">移出</button></view>
       </view>
     </view>
     <view wx:if="{{canInvite}}" class="card stack">
@@ -71,7 +61,7 @@
       <block wx:if="{{showRoster}}">
         <view wx:for="{{registrations}}" wx:for-item="group" wx:key="title" class="score-line">
           <view class="tag">{{group.title}}（{{group.people.length}}）</view>
-          <view wx:for="{{group.people}}" wx:for-item="person" wx:key="displayName" class="score-line {{achievementThemes[person.playerId]}}">{{index + 1}}. {{person.displayName}}<text wx:if="{{teamLabels[person.displayName]}}" class="team-tag tone-{{teamLabels[person.displayName].tone}}">{{teamLabels[person.displayName].name}}</text><template is="achievementBadges" data="{{badges:achievementBadges[person.playerId]}}" /><button class="compact copy-game-id" data-game-id="{{person.displayName}}" bindtap="copyBattleTag">复制 ID</button></view>
+          <view wx:for="{{group.people}}" wx:for-item="person" wx:key="displayName" class="score-line {{achievementThemes[person.playerId]}}">{{index + 1}}. {{person.displayName}}<text wx:if="{{teamLabels[person.displayName]}}" class="team-tag tone-{{teamLabels[person.displayName].tone}}">{{teamLabels[person.displayName].name}}</text><template is="achievementBadges" data="{{badges:achievementBadges[person.playerId]}}" /><template is="copyGameId" data="{{gameId:person.displayName}}" /></view>
           <text wx:if="{{!group.people.length}}" class="muted">暂无</text>
         </view>
       </block>
@@ -101,10 +91,7 @@
     <view wx:if="{{checkThreshold && desks.length && !results.length}}" class="card muted">BO5 听牌制 · 累计 {{checkThreshold}} 分后，下一局起拿第一可夺冠</view>
     <view wx:for="{{desks}}" wx:for-item="desk" wx:key="id" class="card stack">
       <view class="row card-title-row"><text class="heading">第 {{desk.number}} 桌</text><text class="status-pill">{{desk.complete ? '已完成' : '第 ' + desk.nextGame + ' 局'}}</text></view>
-      <view wx:if="{{desk.open && desk.seats.length}}" class="score-progress stack">
-        <view class="row"><text class="muted">本局登记进度</text><text class="capacity-number">{{desk.reported}} / {{desk.seats.length}}</text></view>
-        <progress percent="{{100 * desk.reported / desk.seats.length}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#4c3b53" />
-      </view>
+      <template wx:if="{{desk.open && desk.seats.length}}" is="scoreProgress" data="{{reported:desk.reported,total:desk.seats.length}}" />
       <view wx:for="{{desk.seats}}" wx:for-item="seat" wx:key="id" class="score-line {{achievementThemes[seat.playerId]}}">
         <view class="row"><view>{{seat.name}}<text wx:if="{{teamLabels[seat.name]}}" class="team-tag tone-{{teamLabels[seat.name].tone}}">{{teamLabels[seat.name].name}}</text> <text wx:if="{{seat.onCheck}}" class="tag">已听牌</text><template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" /></view>
           <button wx:if="{{seat.editable}}" class="compact" data-row="{{desk.id}}-{{seat.id}}" bindtap="toggleRank">{{seat.rank ? '第 ' + seat.rank + ' 名' : '选名次'}}</button>
@@ -116,12 +103,22 @@
       <button wx:if="{{organizer && desk.ready}}" class="primary" data-desk="{{desk.id}}" data-game="{{desk.nextGame}}" disabled="{{busy}}" bindtap="confirmEvent">确认本桌本局</button>
     </view>
     <view wx:for="{{rounds}}" wx:for-item="round" wx:key="number" class="card stack">
-      <view class="heading">第 {{round.number}} 轮分桌</view>
-      <view wx:for="{{round.tables}}" wx:for-item="table" wx:key="number" class="stack">
-        <text class="tag">第 {{table.number}} 桌</text>
-        <view wx:for="{{table.seats}}" wx:for-item="seat" wx:key="number" class="row {{achievementThemes[seat.playerId]}}">
-          <view>{{seat.number}}. {{seat.displayName}}<text wx:if="{{teamLabels[seat.displayName]}}" class="team-tag tone-{{teamLabels[seat.displayName].tone}}">{{teamLabels[seat.displayName].name}}</text><template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" /><button class="compact copy-game-id" data-game-id="{{seat.displayName}}" bindtap="copyBattleTag">复制 ID</button></view>
-          <text class="tag" wx:if="{{seat.advanced === true}}">已晋级</text>
+      <view class="row card-title-row"><text class="heading">第 {{round.number}} 轮分桌</text><text class="tag">{{round.tables.length}} 桌 · {{round.complete ? '已结算' : '已分桌'}}</text></view>
+      <view wx:for="{{round.tables}}" wx:for-item="table" wx:key="number" class="event-draw-mini-table">
+        <view class="row card-title-row"><view><text>第 {{table.number}} 桌</text><text wx:if="{{table.mine}}" class="tag event-advanced">我的桌</text></view><text class="tag">{{table.seats.length}} 人</text></view>
+        <view wx:for="{{table.seats}}" wx:for-item="seat" wx:key="number" class="row event-draw-mini-seat {{achievementThemes[seat.playerId]}}">
+          <text class="event-draw-mini-number">{{seat.number}}</text>
+          <view class="event-draw-mini-player">
+            <text>{{seat.displayName}}</text>
+            <view class="event-draw-mini-status">
+              <text wx:if="{{teamLabels[seat.displayName]}}" class="team-tag tone-{{teamLabels[seat.displayName].tone}}">{{teamLabels[seat.displayName].name}}</text>
+              <template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" />
+              <text wx:if="{{seat.replacement}}" class="tag event-draw-mini-replacement">递补</text>
+              <text class="tag event-advanced" wx:if="{{seat.advanced === true}}">已晋级</text>
+              <text class="tag muted" wx:elif="{{seat.advanced === false}}">未晋级</text>
+            </view>
+          </view>
+          <template is="copyGameId" data="{{gameId:seat.displayName}}" />
         </view>
       </view>
     </view>
@@ -135,7 +132,7 @@
         <button class="history-toggle" data-key="{{table.key}}" bindtap="toggleHistory">第 {{table.stage}} 轮 · 第 {{table.table}} 桌 {{openHistory === table.key ? '收起' : '查看'}}</button>
         <view wx:if="{{openHistory === table.key}}" class="stack">
           <view wx:for="{{table.standings}}" wx:for-item="standing" wx:key="place" class="score-line">
-            <view class="row"><text>{{standing.place}}. {{standing.name}}</text><text class="tag">{{standing.points}} 分</text></view>
+            <view class="row"><view><text>{{standing.place}}. {{standing.name}}</text><text class="tag event-advanced" wx:if="{{standing.advanced === true}}">已晋级</text><text class="tag muted" wx:elif="{{standing.advanced === false}}">未晋级</text></view><text class="tag">{{standing.points}} 分</text></view>
             <view class="event-game-history">
               <text wx:for="{{standing.games}}" wx:for-item="game" wx:key="game">第 {{game.game}} 局 · 第 {{game.rank}} 名 · +{{game.points}}</text>
             </view>
@@ -145,4 +142,5 @@
     </view>
     <button bindtap="load" disabled="{{busy}}">刷新详情</button>
   </block>
+  <van-dialog id="van-dialog" />
 </view>

@@ -1,9 +1,5 @@
 .screen { padding-bottom:calc(132rpx + env(safe-area-inset-bottom)); }
-.mini-nav { position:fixed;z-index:10;bottom:0;left:0;right:0;display:flex;background:#302339;border-top:1px solid #624b67;padding:8rpx 16rpx calc(8rpx + env(safe-area-inset-bottom)); }
-.mini-nav button { flex:1;margin:0;background:transparent;color:#dac7da;font-size:23rpx;line-height:1.5;padding:4rpx 0; }
-.mini-nav button::after { border:0; }
-.mini-nav button text { display:block;font-size:31rpx; }
-.mini-nav .active { color:#ffd798;font-weight:700; }
+.mini-nav { position:fixed;z-index:10;bottom:0;left:0;right:0;display:block;--tabbar-background-color:transparent;--tabbar-height:104rpx;background:#302339;border-top:1px solid #624b67;padding:8rpx 16rpx calc(8rpx + env(safe-area-inset-bottom)); }
 .mini-login { margin-top:20rpx;padding:30rpx; }
 .wechat-button { background:#07a962;color:#fff;font-weight:700; }
 
@@ -27,18 +23,15 @@
 .profile-logout { color:#ffb4a8; margin-top:12rpx; }
 
 .screen .mini-nav { gap:10rpx; background:linear-gradient(180deg,#35263e,#21182b); border-top-color:#8a646e; box-shadow:0 -12rpx 34rpx #10091c6e; }
-.screen .mini-nav button { min-height:86rpx; border:1px solid transparent; background:transparent; box-shadow:none; }
-.screen .mini-nav button.active { color:#ffe2ad; }
 
-.screen .mini-nav button { position:relative; }
 .mini-nav-indicator {
-  position:absolute; top:8rpx; left:16rpx; height:86rpx; width:calc((100% - 52rpx) / 3);
+  position:absolute; top:8rpx; left:16rpx; height:104rpx; width:calc((100% - 32rpx) / 3);
   box-sizing:border-box; border:1px solid #9e7167; border-radius:18rpx; pointer-events:none;
   background:linear-gradient(180deg,#674353,#463047); box-shadow:inset 0 1rpx #eabb8266;
   transition:transform 260ms cubic-bezier(.22,.78,.28,1);
 }
-.mini-nav-indicator.tab-events { transform:translateX(calc(100% + 10rpx)); }
-.mini-nav-indicator.tab-me { transform:translateX(calc(200% + 20rpx)); }
+.mini-nav-indicator.tab-events { transform:translateX(100%); }
+.mini-nav-indicator.tab-me { transform:translateX(200%); }
 @media (prefers-reduced-motion:reduce) {
   .mini-nav-indicator { transition:none; }
 }

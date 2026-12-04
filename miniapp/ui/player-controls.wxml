@@ -1,0 +1,27 @@
+<template name="streakEmblem">
+  <view class="achievement-emblem" aria-hidden="true">
+    <block wx:if="{{kind === 'eighths'}}">
+      <view wx:for="{{tier === 5 ? [1,2,3,4,5,6,7,8,9] : tier === 3 ? [1,2,3,4,5,6] : [1,2,3]}}" wx:key="*this" class="streak-star star-{{item}}"></view>
+    </block>
+  </view>
+</template>
+<template name="achievementBadges">
+  <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><view class="achievement-emblem" aria-hidden="true"></view><text>{{badges.wins}}连冠</text></view>
+  <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><template is="streakEmblem" data="{{kind:'eighths',tier:badges.eighths}}" /><text>{{badges.eighths}}连八</text></view>
+  <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><view class="achievement-emblem" aria-hidden="true"></view><text>黄金车夫</text></view>
+</template>
+<template name="ranks">
+  <view class="rank-grid">
+    <button wx:for="{{options}}" wx:key="rank" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || item.selected || busy}}"
+      data-desk="{{desk}}" data-player="{{player}}" data-rank="{{item.rank}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名{{item.blocked ? '，已占用' : ''}}">{{item.rank}}</button>
+  </view>
+</template>
+<template name="copyGameId">
+  <button class="compact copy-game-id" data-game-id="{{gameId}}" bindtap="copyBattleTag"><view class="copy-id-icon" aria-hidden="true"></view><text>复制 ID</text></button>
+</template>
+<template name="scoreProgress">
+  <view class="score-progress stack">
+    <view class="row"><text class="muted">本局登记进度</text><text class="capacity-number">{{reported}} / {{total}}</text></view>
+    <progress percent="{{100 * reported / total}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#4c3b53" />
+  </view>
+</template>

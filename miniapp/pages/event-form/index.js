@@ -1,7 +1,7 @@
 const {request,sessionKey}=require("../../api");
 
 Page({
-  data:{rules:[],newRule:false,formatIndex:0,formats:["多轮晋级赛","8 人单桌赛"],finalIndex:0,finalKinds:["固定局数","达到积分门槛","BO5 听牌制"],advanceIndex:0,advances:["前 4 名","前 2 名","第 1 名"],modeIndex:0,placementIndex:0,placements:["队友可分桌","同队必须同桌"],modes:["个人赛","团队赛 · 随机分队","团队赛 · 自由组队"],working:false,error:""},
+  data:{rules:[],newRule:false,formatIndex:0,formats:["多轮晋级赛","8 人单桌赛"],finalIndex:0,finalKinds:["固定局数","达到积分门槛","BO5 听牌制"],advanceIndex:0,advances:["4 人","2 人","1 人"],modeIndex:0,placementIndex:0,teamAdvancementIndex:0,teamAdvancementModes:["按团队总分整队晋级","按各桌个人积分晋级"],placements:["队友可分桌","同队必须同桌"],modes:["个人赛","团队赛 · 随机分队","团队赛 · 自由组队"],working:false,error:""},
   onLoad(options) {
     const newRule=options.mode==="new-rule";
     this.setData({newRule});
@@ -18,7 +18,7 @@ Page({
   },
   selectTemplateField(event) {
     const key=event.currentTarget.dataset.field;
-    if(["modeIndex","formatIndex","finalIndex","advanceIndex","placementIndex"].includes(key)) this.setData({[key]:Number(event.detail.value)});
+    if(["modeIndex","formatIndex","finalIndex","advanceIndex","placementIndex","teamAdvancementIndex"].includes(key)) this.setData({[key]:Number(event.detail.value)});
   },
   async saveRule(event) {
     if(this.data.working) return;
@@ -36,6 +36,7 @@ Page({
     this.setData({working:true,error:""});
     try {
       await request("/event-rule-templates","POST",{title,singleTable,teamMode,teamSize,finalKind,teammatesTogether:this.data.placementIndex===1,
+        advanceByTeamScore:teamSize!=null&&!singleTable&&this.data.teamAdvancementIndex===0,
         ...(singleTable?{}:{regularGames:Number(data.regularGames),advancePerTable:[4,2,1][this.data.advanceIndex]}),
         ...(finalKind==="fixed_games"?{finalGames:Number(data.finalGames)}:
           finalKind==="points_threshold"?{finalThreshold:Number(data.finalThreshold)}:{checkThreshold:Number(data.checkThreshold)})});

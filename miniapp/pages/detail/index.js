@@ -1,6 +1,10 @@
+const Dialog = require("../../vendor/vant/dialog/dialog").default;
 const { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 const ranks=[1,2,3,4,5,6,7,8];
 const rankButtons=(selected,occupied)=>ranks.map(rank=>({rank,selected:selected===rank,blocked:occupied.includes(rank)}));
+function confirmAction({title,content}) {
+  return Dialog.confirm({title,message:content}).then(()=>true,()=>false);
+}
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
   data:{ busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,showInvite:false,inviteBusy:false },
@@ -13,9 +17,10 @@ Page({
   },
   onShow() { if(this.path) this.load(); },
   onShareAppMessage() {
-    if(!this.data.canShare) return {title:"酒馆战棋社群",path:"/pages/home/index"};
+    if(!this.data.record || !this.data.shareable) return {title:"酒馆战棋社群",path:"/pages/home/index"};
     const {kind,record}=this.data;
-    return {title:(kind==="events"?"参赛邀请":"上车邀请")+" · "+record.title,
+    const prefix=this.data.canShare?(kind==="events"?"参赛邀请":"上车邀请"):(kind==="events"?"赛事详情":"约局详情");
+    return {title:prefix+" · "+record.title,
       path:"/pages/detail/index?type="+kind+"&id="+record.id};
   },
   async load() {
@@ -25,9 +30,11 @@ Page({
       const isCar = this.data.kind === "cars";
       const detail = await request(this.path);
       const record = isCar ? detail.car : detail.event;
-      const board = isCar ? null : await request(this.path + "/scores");
       const signedIn = Boolean(wx.getStorageSync(sessionKey));
-      const me = signedIn && isCar ? await request("/me") : null;
+      const [board,me]=await Promise.all([
+        isCar?null:request(this.path+"/scores"),
+        signedIn?request("/me"):null
+      ]);
       const joined = isCar ? detail.members.some(member => member.id === me?.id) :
         ["confirmed","waitlisted"].includes(detail.myRegistration);
       const pending = !isCar && record.status==="registration_open" && record.signupOpensAt && Date.now()<Date.parse(record.signupOpensAt);
@@ -41,7 +48,6 @@ Page({
       const activeCar=isCar && ["recruiting","locked"].includes(record.status);
       const deferLeave=!!(isCar&&joined&&!captain&&detail.scoringEnabled&&round?.status==="open");
       const myScore=carScores.find(score=>score.playerId===me?.id);
-      const leavePending=deferLeave&&!!myScore?.leaving;
       const leaveBlocked=deferLeave&&!myScore?.rank;
       const hasDepartures=round?.status==="open"&&carScores.some(score=>score.leaving);
       const carActions=[];
@@ -50,22 +56,29 @@ Page({
         if(detail.scoringEnabled && round.status==="confirmed") carActions.push({key:"next",label:"开始下一局"});
         if(detail.scoringEnabled && round.status==="open") carActions.push({key:"confirm",label:"确认本局",disabled:carScores.length!==8||carScores.some(score=>!score.rank)});
         if(!detail.scoringEnabled || round.status==="confirmed") carActions.push({key:"disband",label:"解散车队"});
-      } else if(activeCar && joined && !leaveBlocked && !leavePending) carActions.push({key:"leave",label:deferLeave?"本局结束后下车":"退出约局"});
-      const reminder=isCar&&joined&&activeCar?
+      } else if(activeCar && joined && !leaveBlocked) carActions.push({key:"leave",label:deferLeave?"下车":"退出约局"});
+      const reminder=(isCar&&joined&&activeCar || !isCar&&detail.myRegistration==="confirmed")?
         await request(this.path+"/wechat-reminder").catch(()=>null):null;
       const achievementBadges = detail.achievementBadges || {};
-      const achievementThemes = Object.fromEntries(Object.entries(achievementBadges).map(([id, badges]) =>
-        [id, (badges.wins || badges.goldenDriver) && badges.eighths ? "achievement-dual"
-          : badges.goldenDriver ? "achievement-driver" : badges.wins ? "achievement-gold" : "achievement-purple"]));
+      const achievementThemes = Object.fromEntries(Object.entries(achievementBadges).map(([id, badges]) => {
+        const theme=(badges.wins || badges.goldenDriver) && badges.eighths ? "achievement-dual"
+          : badges.goldenDriver ? "achievement-driver" : badges.wins ? "achievement-gold" : "achievement-purple";
+        return [id,badges.eighths?`${theme} achievement-stars achievement-stars-${badges.eighths}`:
+          badges.wins?`${theme} achievement-crown achievement-crown-${badges.wins}`:theme];
+      }));
       this.setData({
         achievementBadges, achievementThemes, reminder,carScores,carActions,round,carScoring:detail.scoringEnabled,
-        automaticallyDisbanded:detail.automaticallyDisbanded,leaveBlocked,leavePending,
+        automaticallyDisbanded:detail.automaticallyDisbanded,leaveBlocked,
+        autoConfirmLabel:detail.autoConfirmAt?beijingTime(detail.autoConfirmAt).replace(" 开打",""):"",
+        autoConfirmedAndDisbanded:detail.autoConfirmedAndDisbanded,
         carReported:carScores.filter(score=>score.rank).length,
         canInvite:captain && record.status==="recruiting" && record.memberCount<record.capacity,
+        shareable:!["cancelled","disbanded"].includes(record.status),
         canShare:isCar ? record.status==="recruiting" && record.memberCount<record.capacity :
           eventOpen,
         canEditCar:!!(activeCar && joined && detail.scoringEnabled && round.status==="open"),
-        canWithdraw:eventOpen && joined,
+        canWithdraw:!isCar&&joined&&["registration_open","drawn","running","draw_blocked"].includes(record.status),
+        withdrawLabel:eventOpen?"取消报名":"弃权",
         organizer:board?.organizer || false,checkThreshold:board?.checkThreshold||null,
         record,registrationPending:!!pending,label:pending?"待报名":(isCar ? carStatus : eventStatus)[record.status] || record.status,
         teamLabels:Object.fromEntries((detail.teams||[]).flatMap((team,i)=>team.members.map(name=>[name,{name:team.name,tone:i%4}]))),
@@ -82,7 +95,10 @@ Page({
         signupLabel:isCar?"":beijingTime(record.signupClosesAt).replace(" 开打",""),
         history:(board?.history||[]).map(table=>({...table,key:table.stage+"-"+table.table})),
         members:(detail.members || []).map(member=>({...member,captain:member.id===record.captainId,
-          removable:activeCar&&captain&&!hasDepartures&&member.id!==me.id})), rounds:detail.rounds || [], drawIssue:detail.drawIssue || "", results:board?.results || [],
+          removable:activeCar&&captain&&!hasDepartures&&member.id!==me.id})), rounds:[...(detail.rounds || [])].reverse().map(round=>({...round,
+          tables:round.tables.map(table=>({...table,mine:!!me&&table.seats.some(seat=>seat.playerId===me.id)}))
+            .sort((a,b)=>Number(b.mine)-Number(a.mine))
+        })), drawIssue:detail.drawIssue || "", results:board?.results || [],
         desks:(board?.desks || []).filter(desk => desk.myTable || desk.canReplace || desk.seats.some(seat => seat.editable))
           .map(desk => ({ ...desk, reported:desk.seats.filter(seat=>seat.rank).length, ready:desk.open && desk.seats.length>0 && desk.seats.every(seat=>seat.rank), seats:desk.seats.map(seat => ({ ...seat, options:rankButtons(seat.rank,seat.occupiedRanks)
           })) })),
@@ -133,8 +149,8 @@ Page({
       return;
     }
     if(key==="disband") {
-      const {confirm}=await wx.showModal({title:"解散车队",content:"已确认的战绩会保留。"});
-      if(!confirm) return;
+      const approved=await confirmAction({title:"解散车队",content:"已确认的战绩会保留。"});
+      if(!approved) return;
     }
     await this.mutate(this.path+"/rounds/"+this.data.round.id+"/"+key,"POST");
   },
@@ -151,7 +167,7 @@ Page({
       await request(this.path+"/wechat-reminder","POST");
       const kind=this.data.reminder.kind;
       this.setData({reminder:{subscribed:true,kind}});
-      wx.showToast({title:kind==="full"?"已订阅满员提醒":"已订阅开打提醒"});
+      wx.showToast({title:kind==="full"?"已订阅满员提醒":kind==="event"?"已订阅开赛提醒":"已订阅开打提醒"});
     } catch(error) {this.setData({error:error.message||error.errMsg||"提醒订阅失败，请重试"});}
     finally {this.setData({reminderBusy:false});}
   },
@@ -173,15 +189,19 @@ Page({
     const {id}=event.currentTarget.dataset;
     const member=this.data.members.find(item=>item.id===id&&item.removable);
     if(!member) return;
-    const {confirm}=await wx.showModal({title:"移出成员",content:"将 "+member.displayName+" 移出？如果剩余成员都未加入其他招募车队，本车队将重新招募。"});
-    if(confirm) await this.mutate(this.path+"/members/"+id,"DELETE");
+    const approved=await confirmAction({title:"移出成员",content:"将 "+member.displayName+" 移出？如果剩余成员都未加入其他招募车队，本车队将重新招募。"});
+    if(approved) await this.mutate(this.path+"/members/"+id,"DELETE");
   },
-  withdraw() { return this.mutate(this.path+"/registration","DELETE"); },
+  withdraw() {
+    if(this.data.withdrawLabel==="取消报名") return this.mutate(this.path+"/registration","DELETE");
+    return confirmAction({title:"确认弃权",content:"晋级轮将按上一轮同桌名次递补。"})
+      .then(approved=>{if(approved) return this.mutate(this.path+"/registration","DELETE");});
+  },
   async replaceEventSeat(event) {
     if(this.data.busy) return;
     const {desk,seat}=event.currentTarget.dataset;
-    const {confirm}=await wx.showModal({title:"确认选手无法参赛",content:"有有效候补时优先补位，开赛前部分个人赛可保留空位。"});
-    if(confirm) await this.mutate(this.path+"/scores/desks/"+desk+"/seats/"+seat+"/replace","POST");
+    const approved=await confirmAction({title:"确认选手无法参赛",content:"首轮优先使用报名候补，晋级轮按上一轮同桌名次递补。"});
+    if(approved) await this.mutate(this.path+"/scores/desks/"+desk+"/seats/"+seat+"/replace","POST");
   },
   confirmEvent(event) {
     const { desk,game }=event.currentTarget.dataset;

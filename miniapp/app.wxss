@@ -1,3 +1,4 @@
+@import "./ui/player-controls.wxss";
 page { background:#21172c;color:#fff4e9;font-size:30rpx; }
 .screen { padding:28rpx 28rpx calc(30rpx + env(safe-area-inset-bottom)); }
 .hero,.card { border:1px solid #624b67;border-radius:22rpx;padding:24rpx;margin-bottom:20rpx;background:#302339; }
@@ -157,7 +158,8 @@ page {
   background:linear-gradient(180deg,#513a56,#35283e);
 }
 .profile-id-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6rpx; flex:none; }
-.screen button.copy-game-id { display:inline-flex; align-items:center; min-width:0; padding:0 12rpx; font-size:22rpx; vertical-align:middle; }
+.event-hall-group { margin-top:24rpx; }
+.event-advanced { color:#a7ecc4; }
 .score-line > .copy-game-id { margin-left:8rpx; }
 
 .score-line.achievement-gold,.score-line.achievement-purple,.score-line.achievement-dual,.score-line.achievement-driver {
@@ -206,46 +208,375 @@ page {
 }
 .achievement-emblem::before,.achievement-emblem::after { content:""; position:absolute; pointer-events:none; }
 .achievement-emblem::before { inset:13%; }
-.wins .achievement-emblem::before {
-  background:linear-gradient(#fff0b1 8%,#d89552 49%,#96502a);
-  clip-path:polygon(2% 28%,29% 48%,50% 11%,71% 48%,98% 28%,85% 78%,15% 78%,15% 88%,85% 88%,84% 96%,16% 96%);
+.eighths .achievement-emblem {
+  border-radius:32%;
+  background:radial-gradient(ellipse at 33% 24%,#55417f,#251834 72%);
 }
-.wins.level-3 .achievement-emblem,.wins .level-3 .achievement-emblem { border-radius:16% 16% 37% 37%; }
-.wins.level-3 .achievement-emblem::before,.wins .level-3 .achievement-emblem::before {
-  background:linear-gradient(#fff6bd 6%,#f2c462 43%,#a96932);
-  clip-path:polygon(1% 27%,21% 44%,25% 13%,38% 31%,50% 0,62% 31%,75% 13%,79% 44%,99% 27%,86% 78%,76% 96%,24% 96%,14% 78%);
+.eighths .streak-star {
+  position:absolute;
+  width:19%;
+  height:19%;
+  background:#e5eeff;
+  clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);
+  animation:streak-star-twinkle 3.6s ease-in-out infinite both;
 }
-.wins.level-3 .achievement-emblem::after,.wins .level-3 .achievement-emblem::after,
-.wins.level-5 .achievement-emblem::after,.wins .level-5 .achievement-emblem::after {
-  width:16%; height:16%; top:48%; left:42%; transform:rotate(45deg); background:#fff7c9; border-radius:2rpx;
+.streak-star.star-1 { left:20%; top:23%; animation-delay:-.5s; }
+.streak-star.star-2 { left:59%; top:20%; background:#c4d8ff; width:15%; height:15%; animation-delay:-2.1s; }
+.streak-star.star-3 { left:47%; top:64%; background:#ffdaa8; width:16%; height:16%; animation-delay:-1.2s; }
+.streak-star.star-4 { left:14%; top:64%; animation-delay:-1.7s; }
+.streak-star.star-5 { left:72%; top:50%; animation-delay:-2.8s; }
+.streak-star.star-6 { left:39%; top:39%; background:#fff4de; width:22%; height:22%; animation-delay:-.2s; }
+.streak-star.star-7 { left:4%; top:42%; animation-delay:-2.4s; }
+.streak-star.star-8 { left:70%; top:74%; animation-delay:-.9s; }
+.streak-star.star-9 { left:43%; top:6%; animation-delay:-3.2s; }
+@keyframes streak-star-twinkle {
+  0%,100% { opacity:.48; transform:scale(.78); }
+  48% { opacity:1; transform:scale(1.09); }
 }
-.wins.level-5 .achievement-emblem,.wins .level-5 .achievement-emblem { border-radius:48%; border-color:#dcc178; }
-.wins.level-5 .achievement-emblem::before,.wins .level-5 .achievement-emblem::before {
-  inset:8%; background:linear-gradient(155deg,#fffbd2 10%,#ffd178 49%,#b36b33 88%);
-  clip-path:polygon(0 14%,23% 35%,33% 33%,50% 3%,67% 33%,77% 35%,100% 14%,91% 46%,100% 40%,88% 65%,72% 68%,66% 90%,50% 100%,34% 90%,28% 68%,12% 65%,0 40%,9% 46%);
+@media (prefers-reduced-motion:reduce) {
+  .eighths .streak-star { animation:none; }
 }
-.eighths .achievement-emblem::before {
-  inset:18%; border-radius:50%;
-  box-shadow:inset 8rpx -3rpx #dfb5ff;
-}
-.eighths.level-3 .achievement-emblem,.eighths .level-3 .achievement-emblem { border-radius:50%; }
-.eighths.level-3 .achievement-emblem::before,.eighths .level-3 .achievement-emblem::before {
-  border:2rpx solid #e8ccff; box-shadow:none;
-  background:linear-gradient(90deg,#f3dcff,#9c75dc 49%,#34244f 51%,#191226);
-}
-.eighths.level-3 .achievement-emblem::after,.eighths .level-3 .achievement-emblem::after {
-  width:17%; height:17%; top:21%; right:19%; background:#fff2ff;
-  clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%);
-}
-.eighths.level-5 .achievement-emblem,.eighths .level-5 .achievement-emblem { border-radius:20%; border-color:#cba3f5; }
-.eighths.level-5 .achievement-emblem::before,.eighths .level-5 .achievement-emblem::before {
-  inset:10%; box-shadow:none;
-  background:radial-gradient(circle,#2c1c46 0 26%,#e4c6ff 29% 38%,transparent 42%),
-    conic-gradient(from 22.5deg,#e4c6ff 0 8deg,transparent 8deg 82deg,#e4c6ff 82deg 98deg,transparent 98deg 172deg,#e4c6ff 172deg 188deg,transparent 188deg 262deg,#e4c6ff 262deg 278deg,transparent 278deg 352deg,#e4c6ff 352deg);
-}
+.achievement-step:not(.unlocked) .streak-star { animation:none; }
 .driver .achievement-emblem { border-radius:50%; border-color:#c49357; }
 .driver .achievement-emblem::before {
   inset:14%; border:4rpx solid #f0bd69; border-radius:50%;
   background:radial-gradient(circle,#ffe2a2 0 18%,transparent 23%),repeating-conic-gradient(#dba55e 0deg 13deg,transparent 13deg 60deg);
 }
 .achievement-step:not(.unlocked) .achievement-emblem { filter:grayscale(1); opacity:.66; }
+
+/* Keep touch targets usable at compact widths. */
+.screen button.compact,.screen .mini-nav button { min-height:104rpx; }
+.screen .mini-nav button { box-sizing:border-box; min-width:0; }
+@media (max-width:360px) {
+  .screen { padding-inline:20rpx; }
+  .screen .profile-id-actions { flex-shrink:1; }
+  .screen .card-title-row { flex-wrap:wrap; }
+}
+
+.achievement-stars {
+  --constellation-line:#dbc5ff;
+  --constellation-trails:
+    radial-gradient(circle at 108% -80%,transparent calc(29% - 1px),#a9baff32 29%,transparent calc(29% + 1px));
+  --sky-period:15s;
+  --meteor-origin:86% 16%;
+  --sky-delay:-2s;
+  --constellation-nebula-cool:#6c66c05c;
+  --constellation-nebula-warm:#a365b332;
+  --constellation-path:polygon(10% 66%,36% 28%,63% 56%,63% 58%,36% 30%,10% 68%);
+  --constellation-stars:
+    radial-gradient(circle at 10% 67%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 36% 29%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 63% 57%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px);
+  --constellation-sparks:
+    radial-gradient(circle at 3% 32%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 25% 77%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 47% 14%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 80% 55%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+}
+.achievement-stars-3 {
+  --constellation-line:#e9d7ff;
+  --constellation-trails:
+    radial-gradient(circle at 108% -80%,transparent calc(23% - 1px),#a9baff32 23%,transparent calc(23% + 1px)),
+    radial-gradient(circle at 108% -80%,transparent calc(36% - 1px),#c8b0ee2b 36%,transparent calc(36% + 1px));
+  --sky-period:12s;
+  --meteor-origin:72% 12%;
+  --sky-delay:-5s;
+  --constellation-nebula-cool:#7468df65;
+  --constellation-nebula-warm:#c16cbe47;
+  --constellation-path:polygon(6% 66%,24% 28%,43% 49%,60% 22%,83% 61%,83% 63%,60% 24%,43% 51%,24% 30%,6% 68%);
+  --constellation-stars:
+    radial-gradient(circle at 6% 67%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 24% 29%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 43% 50%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 60% 23%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 83% 62%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px);
+  --constellation-sparks:
+    radial-gradient(circle at 7% 19%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 18% 74%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 31% 11%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 44% 84%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 57% 66%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 72% 34%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 92% 76%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+}
+.achievement-stars-5 {
+  --constellation-line:#ffe1a2;
+  --constellation-trails:
+    radial-gradient(circle at 108% -80%,transparent calc(19% - 1px),#a9baff32 19%,transparent calc(19% + 1px)),
+    radial-gradient(circle at 108% -80%,transparent calc(29% - 1px),#c8b0ee2b 29%,transparent calc(29% + 1px)),
+    radial-gradient(circle at 108% -80%,transparent calc(42% - 1px),#f1ca9c39 42%,transparent calc(42% + 1px));
+  --sky-period:9s;
+  --meteor-origin:94% 8%;
+  --sky-delay:-3s;
+  --constellation-nebula-cool:#7266d96a;
+  --constellation-nebula-warm:#e6a66d57;
+  --constellation-path:polygon(4% 67%,20% 35%,35% 59%,53% 19%,68% 44%,82% 27%,96% 66%,96% 68%,82% 29%,68% 46%,53% 21%,35% 61%,20% 37%,4% 69%);
+  --constellation-stars:
+    radial-gradient(circle at 4% 68%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 20% 36%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 35% 60%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 53% 20%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 68% 45%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 82% 28%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 96% 67%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px);
+  --constellation-sparks:
+    radial-gradient(circle at 5% 17%,#fff4da 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 12% 81%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 26% 55%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 31% 13%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 42% 78%,#fff4da 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 48% 45%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 62% 9%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 71% 79%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 86% 51%,#fff4da 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 95% 22%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+}
+.achievement-stars::before {
+  left:1px; right:1px;
+  background:var(--constellation-line);
+  clip-path:var(--constellation-path);
+  animation:constellation-trace 7.4s ease-in-out infinite alternate;
+}
+.achievement-stars::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:1px; bottom:1px; left:1px; right:1px;
+  border-radius:inherit;
+  pointer-events:none;
+  --stationary-stars:center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center;
+  background-image:
+    radial-gradient(circle at 7% 70%,#fffdf4 0 .65px,#fff3c8 1px,#ffc88791 1.9px,#cb9dff4d 3px,transparent 5px),
+    conic-gradient(from 69deg at 7% 70%,transparent 0deg,#91bbff50 8deg,#e5d9ffbd 12deg,#ffecc2e8 13deg,transparent 15deg),
+    radial-gradient(ellipse at 24% 58%,#d6a7ff42, #8d9fff22 28%,transparent 64%),
+    radial-gradient(ellipse at 22% 64%,var(--constellation-nebula-cool),transparent 76%),
+    radial-gradient(ellipse at 77% 28%,var(--constellation-nebula-warm),transparent 73%),
+    var(--constellation-stars),
+    var(--constellation-sparks),
+    var(--constellation-trails);
+  --sky-layer-sizes:124% 118%, 128% 116%, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto;
+  background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars);
+  background-repeat:no-repeat;
+  animation:constellation-twinkle 5.4s ease-in-out -2s infinite,
+    constellation-sky-flow var(--sky-period) linear var(--sky-delay) infinite;
+}
+@keyframes constellation-trace {
+  from { opacity:.14; }
+  to { opacity:.49; }
+}
+@keyframes constellation-twinkle {
+  0%,100% { opacity:.43; transform:translate(0,1px); }
+  31% { opacity:.76; transform:translate(-.5%,-1px); }
+  62% { opacity:.92; transform:translate(0,-1px); }
+}
+@keyframes constellation-sky-flow {
+  0% { background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars); }
+  66% { background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 66% 31%, 32% 60%, var(--stationary-stars); }
+  68% {
+    background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 68% 29%, 30% 62%, var(--stationary-stars);
+    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  }
+  69% {
+    background-size:21px 13px, 21px 13px, 32px 18px, var(--sky-layer-sizes);
+    animation-timing-function:cubic-bezier(.19,.64,.44,1);
+  }
+  72% { background-size:69px 17px, 69px 17px, 83px 25px, var(--sky-layer-sizes); }
+  74% {
+    background-position:26% 72%, 26% 72%, 28% 72%, 71% 27%, 26% 64%, var(--stationary-stars);
+    background-size:47px 13px, 47px 13px, 66px 18px, var(--sky-layer-sizes);
+  }
+  76% {
+    background-position:17% 81%, 17% 81%, 21% 80%, 72% 25%, 24% 65%, var(--stationary-stars);
+    background-size:0 0, 0 0, 41px 9px, var(--sky-layer-sizes);
+  }
+  80% {
+    background-position:var(--meteor-origin), var(--meteor-origin), 21% 80%, 72% 25%, 24% 65%, var(--stationary-stars);
+    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  }
+  100% {
+    background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars);
+    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .achievement-stars::before,
+  .achievement-stars::after { animation:none; opacity:.48; }
+}
+
+/* Championship light is warmer and more directional than the eighth-place sky. */
+.wins .achievement-emblem {
+  background:
+    radial-gradient(circle at 50% 50%,transparent 53%,#e9bb705c 57%,transparent 63%),
+    conic-gradient(from 14deg,#342236,#79504a,#2c2030,#623947,#342236);
+  box-shadow:inset 0 0 0 1px #171221,inset 0 0 9px #ed9e4f59;
+}
+/* The bright disc masks the inner ends of the corona rays. */
+.wins .achievement-emblem::before {
+  inset:8%;
+  border-radius:50%;
+  background:
+    radial-gradient(circle at 46% 42%,#fff7da 0 17%,#ffdb97 25%,#ed9a51 34%,#a3462b 39%,transparent 43%),
+    repeating-conic-gradient(from 0deg,#ffc877 0 9deg,transparent 12deg 45deg);
+}
+.achievement-crown {
+  background:linear-gradient(104deg,#201c29 10%,#292031 59%,#372533);
+  --crown-glow:#e8a05158;
+  --crown-warmth:#ad483b36;
+  --solar-origin:80% 105%;
+  --solar-radius:17%;
+  --solar-loop:78% 74%;
+  --solar-edge:#ffd08d9e;
+  --crown-trails:
+    radial-gradient(circle at 106% -90%,transparent calc(28% - 1px),#a8bded36 28%,transparent calc(28% + 1px));
+  --crown-cycle:9s;
+  --crown-embers:
+    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
+}
+.achievement-crown-3 {
+  --crown-glow:#ffd06b74;
+  --crown-warmth:#b5573d55;
+  --solar-origin:73% 103%;
+  --solar-radius:23%;
+  --solar-loop:68% 62%;
+  --solar-edge:#ffe3a1c0;
+  --crown-trails:
+    radial-gradient(circle at 106% -90%,transparent calc(21% - 1px),#a8bded36 21%,transparent calc(21% + 1px)),
+    radial-gradient(circle at 106% -90%,transparent calc(35% - 1px),#e7b18f55 35%,transparent calc(35% + 1px));
+  --crown-cycle:7.8s;
+  --crown-embers:
+    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
+    radial-gradient(circle at 23% 25%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 57% 43%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 84% 25%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
+}
+.achievement-crown-5 {
+  --crown-glow:#ffe89791;
+  --crown-warmth:#e21e794a;
+  --solar-origin:69% 104%;
+  --solar-radius:28%;
+  --solar-loop:61% 44%;
+  --solar-edge:#fff1b8df;
+  --crown-trails:
+    radial-gradient(circle at 106% -90%,transparent calc(18% - 1px),#a8bded36 18%,transparent calc(18% + 1px)),
+    radial-gradient(circle at 106% -90%,transparent calc(29% - 1px),#e7b18f55 29%,transparent calc(29% + 1px)),
+    radial-gradient(circle at 106% -90%,transparent calc(42% - 1px),#f5d8a94a 42%,transparent calc(42% + 1px));
+  --crown-cycle:6.3s;
+  --crown-embers:
+    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
+    radial-gradient(circle at 23% 25%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 57% 43%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 84% 25%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
+    radial-gradient(circle at 33% 79%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 79% 77%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 93% 51%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
+}
+.achievement-crown::before {
+  background:
+    radial-gradient(ellipse at var(--solar-loop),transparent 14%,var(--crown-warmth) 15%, transparent 17%),
+    radial-gradient(circle at var(--solar-origin),#342029 var(--solar-radius),var(--solar-edge) calc(var(--solar-radius) + 1%),transparent calc(var(--solar-radius) + 3%)),
+    radial-gradient(ellipse at var(--solar-origin),var(--crown-glow),transparent 69%),
+    radial-gradient(ellipse at 91% 67%,var(--crown-warmth),transparent 54%);
+  background-size:112% 112%;
+  animation:crown-radiance var(--crown-cycle) ease-in-out infinite alternate;
+}
+.achievement-crown::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:1px; bottom:1px; left:1px; right:1px;
+  pointer-events:none;
+  border-radius:inherit;
+  background-image:var(--crown-embers), var(--crown-trails);
+  background-repeat:no-repeat;
+  animation:crown-embers 5.6s ease-in-out -1.5s infinite;
+}
+@keyframes crown-radiance {
+  from { opacity:.48; background-position:8% 42%; }
+  to { opacity:.84; background-position:35% 55%; }
+}
+@keyframes crown-embers {
+  0%,100% { opacity:.3; transform:translateY(2px); }
+  46% { opacity:.88; transform:translateY(-2px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .achievement-crown::before,
+  .achievement-crown::after { animation:none; opacity:.47; }
+}
+
+.wins.level-2 .achievement-emblem,.wins .level-2 .achievement-emblem { border-color:#bb7954; }
+.wins.level-3 .achievement-emblem,.wins .level-3 .achievement-emblem {
+  border-color:#ecc17a;
+  box-shadow:inset 0 0 0 4rpx #3b2430, inset 0 0 0 6rpx #eab56d70;
+}
+.wins.level-5 .achievement-emblem,.wins .level-5 .achievement-emblem {
+  border-color:#ffe3a3;
+  background:
+    radial-gradient(circle at 50% 50%,transparent 51%,#ffe7aa79 56%,transparent 67%),
+    conic-gradient(from 12deg,#50374e,#aa7352,#33283e,#78583f,#50374e);
+  box-shadow:inset 0 0 0 2rpx #7d493b,0 0 14rpx #f5bc617d;
+}
+.wins.level-3 .achievement-emblem::before,.wins .level-3 .achievement-emblem::before {
+  background:
+    radial-gradient(circle at 46% 42%,#fff9de 0 19%,#ffe1a1 27%,#ffb85f 35%,#b54a36 41%,transparent 45%),
+    repeating-conic-gradient(from 7deg,#ffd992 0 7deg,transparent 10deg 30deg);
+}
+.wins.level-3 .achievement-emblem::after,.wins .level-3 .achievement-emblem::after {
+  inset:24%;
+  border:1px solid #fff0b580;
+  border-radius:50%;
+}
+.wins.level-5 .achievement-emblem::before,.wins .level-5 .achievement-emblem::before {
+  inset:5%;
+  background:
+    radial-gradient(circle,#fffbe2 0 19%,#ffe0a1 27%,#ff914e 34%,#bd4d45 40%,transparent 44%),
+    repeating-conic-gradient(from 4deg,#fff4b7 0 5deg,#ed9b58 6deg,transparent 9deg 22.5deg);
+}
+.wins.level-5 .achievement-emblem::after,.wins .level-5 .achievement-emblem::after {
+  inset:17%;
+  border:1px solid #ffe7b59e;
+  border-radius:50%;
+  box-shadow:0 0 5px #ffbf6580;
+}
+
+/* Solar emblems use separate motion from the roster background. */
+.wins .achievement-emblem::before {
+  animation:solar-disc-breathe 4.8s ease-in-out infinite;
+}
+.wins.level-3 .achievement-emblem::before,.wins .level-3 .achievement-emblem::before {
+  animation:solar-corona-turn 16s linear infinite;
+}
+.wins.level-3 .achievement-emblem::after,.wins .level-3 .achievement-emblem::after {
+  animation:solar-ring-breathe 4.5s ease-in-out -1s infinite;
+}
+.wins.level-5 .achievement-emblem::before,.wins .level-5 .achievement-emblem::before {
+  animation:solar-corona-turn 11s linear infinite;
+}
+.wins.level-5 .achievement-emblem::after,.wins .level-5 .achievement-emblem::after {
+  animation:solar-ring-breathe 3.6s ease-in-out -.8s infinite;
+  box-shadow:0 0 5px #ffbf6580,inset 0 0 0 2px #ffdd8e45;
+}
+@keyframes solar-disc-breathe {
+  0%,100% { transform:scale(.91); opacity:.78; }
+  48% { transform:scale(1.04); opacity:1; }
+}
+@keyframes solar-corona-turn {
+  from { transform:rotate(0deg); }
+  to { transform:rotate(360deg); }
+}
+@keyframes solar-ring-breathe {
+  0%,100% { opacity:.35; transform:scale(.9); }
+  50% { opacity:.88; transform:scale(1.14); }
+}
+.wins .achievement-step:not(.unlocked) .achievement-emblem::before,
+.wins .achievement-step:not(.unlocked) .achievement-emblem::after { animation:none; }
+@media (prefers-reduced-motion:reduce) {
+  .wins .achievement-emblem::before,
+  .wins .achievement-emblem::after { animation:none !important; }
+}
