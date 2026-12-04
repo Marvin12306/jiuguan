@@ -65,3 +65,16 @@
   .admin-audit-target .btn { margin-inline-start:0; }
   .admin-search label:has(select) { flex:1 1 110px; }
 }
+
+.admin-table-wrap {
+  max-width:100%;
+  border:1px solid #54465c;
+  border-radius:10px;
+  scrollbar-color:#a287aa #211c2d;
+}
+.admin-table-wrap:focus-visible { outline-offset:2px; }
+.admin-table tbody tr:focus-within { background:#ffffff10; }
+.admin-audit-title,.admin-audit-reason { overflow-wrap:anywhere; }
+@media (max-width:380px) {
+  .admin-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

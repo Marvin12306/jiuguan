@@ -17,7 +17,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 class WebSurface implements WebMvcConfigurer {
     private static final Set<String> ADMIN_ASSETS = Set.of("/admin.html", "/admin.js", "/admin.css");
-    private static final Set<String> ADMIN_PUBLIC = Set.of("/", "/style.css", "/live.css",
+    private static final Set<String> ADMIN_PUBLIC = Set.of("/", "/style.css", "/live.css", "/dialog-ui.js",
+        "/vendor/vue.js", "/vendor/element-ui.js", "/vendor/element-ui.css",
+        "/vendor/fonts/element-icons.woff", "/vendor/fonts/element-icons.ttf",
         "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/me");
     private final String name;
 

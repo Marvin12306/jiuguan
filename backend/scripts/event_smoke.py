@@ -68,10 +68,7 @@ call(reward_path,"POST",cash,players[2],403)
 call(reward_path,"POST",{**cash,"amountFen":40001},players[0],409)
 call(reward_path,"POST",cash,players[0],204)
 call(reward_path,"POST",{"rank":1,"kind":"goods","goodsName":"冠军徽章","quantity":1},players[0],204)
-call(reward_path+"/lock","POST",token=players[0],expected=204)
-assert call(reward_path)["locked"] and call(reward_path)["allocatedFen"]==25000
-call(reward_path,"POST",{"rank":2,"kind":"cash","amountFen":10000},players[0],409)
-call(path+"/sponsors","POST",{**sponsor,"requestKey":"after-lock"},players[2],409)
+assert not call(reward_path)["locked"] and call(reward_path)["allocatedFen"]==25000
 
 for attempt in range(32):
     detail = call(path)
@@ -87,6 +84,11 @@ assert call(path)["tables"] == detail["tables"]
 print("PASS: publish, capacity and waitlist promotion, sponsorship idempotency, automatic draw and deadline rejection")
 
 time.sleep(1)
+locked_plan=call(reward_path,token=players[0])
+assert locked_plan["locked"] and not locked_plan["editable"] and not locked_plan["payoutEditable"]
+call(reward_path,"POST",{"rank":2,"kind":"cash","amountFen":10000},players[0],409)
+call(reward_path+"/payouts/1","PUT",{"status":"issued"},players[0],409)
+call(path+"/sponsors","POST",{**sponsor,"requestKey":"after-lock"},players[2],409)
 for number in range(1,4):
     board=call(path+"/scores", token=players[0])
     desk=board["desks"][0]
@@ -103,7 +105,17 @@ for number in range(1,4):
         assert len(public_history[0]["standings"][0]["games"])==number-1
     listed=call(path+"/scores",token=players[0])["desks"][0]
     assert 1 in listed["seats"][1]["occupiedRanks"] and 1 not in listed["seats"][0]["occupiedRanks"]
+    if number==1:
+        first_seat=game+"/seats/"+desk["seats"][0]["id"]
+        call(first_seat+"?rank=1","DELETE",token=players[1],expected=403)
+        call(first_seat+"?rank=2","DELETE",token=players[0],expected=409)
+        call(first_seat+"?rank=1","DELETE",token=players[0],expected=204)
+        assert call(path+"/scores",token=players[0])["desks"][0]["seats"][0]["rank"] is None
+        call(game+"/confirm","POST",token=players[0],expected=409)
+        call(first_seat,"PUT",{"rank":1},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
+    if number==1:
+        call(first_seat+"?rank=1","DELETE",token=players[0],expected=409)
 assert call(path)["event"]["status"]=="results_public"
 published=call(path+"/scores")
 results=published["results"]
@@ -123,6 +135,7 @@ assert call("/leaderboards?mode=competition")[0]=={
 assert results[0]["playerId"]==winner_id
 assert call(path)["achievementBadges"][winner_id]=={"wins":3,"eighths":0}
 assert len(results)==8 and results[0]["points"]==27 and results[0]["rank"]==1
+assert call(reward_path,token=players[0])["payoutEditable"]
 payouts=call(reward_path)["payouts"]
 assert len(payouts)==2 and all(p["name"]==results[0]["name"] for p in payouts)
 payout=reward_path+"/payouts/"+payouts[0]["id"]
@@ -168,12 +181,23 @@ assert len(board["desks"])==2 and board["gameLimit"]==2
 initial_rounds=call(path)["rounds"]
 assert len(initial_rounds)==1 and not initial_rounds[0]["complete"]
 assert all(seat["advanced"] is None for table in initial_rounds[0]["tables"] for seat in table["seats"])
-for desk in board["desks"]:
+for index, desk in enumerate(board["desks"]):
     for number, ranks in enumerate(([1,2,3,4,5,6,7,8],[8,7,6,5,4,3,2,1]),1):
         game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
         for rank,seat in zip(ranks,desk["seats"]):
             call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},qualifiers[0],204)
         call(game+"/confirm","POST",token=qualifiers[0],expected=204)
+        if index==0 and number==1:
+            assert all(seat["advanced"] is None for seat in call(path)["rounds"][0]["tables"][0]["seats"])
+    if index==0:
+        rounds=call(path)["rounds"]
+        assert len(rounds)==1 and not rounds[0]["complete"]
+        settled, pending=rounds[0]["tables"]
+        expected_at_table={desk["seats"][i]["name"] for i in [0,7,1,6]}
+        assert {seat["displayName"] for seat in settled["seats"] if seat["advanced"]}==expected_at_table
+        assert all(seat["advanced"] is None for seat in pending["seats"])
+        history=call(path+"/scores")["history"]
+        assert len(history)==1 and {row["name"] for row in history[0]["standings"] if row["advanced"]}==expected_at_table
 final=call(path+"/scores",token=qualifiers[0])
 assert final["stageNo"]==2 and len(final["desks"])==1
 expected={desk["seats"][i]["name"] for desk in board["desks"] for i in [0,7,1,6]}
@@ -187,6 +211,19 @@ history=call(path+"/scores")["history"]
 assert len(history)==2 and all(table["stage"]==1 and table["advanceCount"]==4 for table in history)
 assert {row["name"] for table in history for row in table["standings"] if row["advanced"]}==expected
 assert all([row["advanced"] for row in table["standings"]]==[True]*4+[False]*4 for table in history)
+desk=final["desks"][0]
+assert desk["canReplace"]
+absent=desk["seats"][0]
+previous=next(table for table in history if any(row["name"]==absent["name"] for row in table["standings"]))
+next_candidate=next(row["name"] for row in previous["standings"] if row["advanced"] is False)
+replace_path=path+"/scores/desks/"+desk["id"]+"/seats/"+absent["id"]+"/replace"
+call(replace_path,"POST",token=qualifiers[1],expected=403)
+assert call(replace_path,"POST",token=qualifiers[0])["replacementName"]==next_candidate
+new_final=call(path)["rounds"][1]["tables"][0]["seats"]
+assert absent["name"] not in {seat["displayName"] for seat in new_final}
+assert any(seat["displayName"]==next_candidate and seat["replacement"] for seat in new_final)
+assert call(path+"/scores")["history"]==history
+print("PASS: promoted player replacement by prior-table rank and preserved history")
 print("PASS: two-table qualifiers, tie-break ranking, public confirmed game history and automatic next-stage draw")
 
 deadline = datetime.now(timezone.utc) + timedelta(seconds=4)
@@ -389,11 +426,15 @@ for _ in range(60):
 team_by_member={member:team["name"] for team in first_round["teams"] for member in team["members"]}
 for desk in first_round["tables"]:
     assert sorted(Counter(team_by_member[s["displayName"]] for s in desk["seats"]).values())==[2]*4
-for desk in board["desks"]:
+for index, desk in enumerate(board["desks"]):
     game=together_path+"/scores/desks/"+desk["id"]+"/games/1"
     for rank,seat in zip([1,8,2,7,3,6,4,5],desk["seats"]):
         call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
+    if index==0:
+        rounds=call(together_path)["rounds"]
+        assert len(rounds)==1 and not rounds[0]["complete"]
+        assert all(seat["advanced"] is None for table in rounds[0]["tables"] for seat in table["seats"])
 result=call(together_path)
 qualified={team["name"] for team in result["teamStandings"] if team["advanced"]}
 assert len(qualified)==4
@@ -401,6 +442,43 @@ assert result["teamStandings"][:4] and all(team["advanced"] for team in result["
 next_seats=[seat["displayName"] for table in result["rounds"][1]["tables"] for seat in table["seats"]]
 assert set(next_seats)=={name for name,team in team_by_member.items() if team in qualified}
 print("PASS: same-team seating and whole-team advancement by aggregate score")
+
+assert together_rule["advanceByTeamScore"] is True
+individual_rule_data={**team_template,"title":"同桌个人积分晋级模板","teammatesTogether":True,
+                      "singleTable":False,"regularGames":1,"advancePerTable":4,"advanceByTeamScore":False}
+individual_rule=call("/event-rule-templates","POST",individual_rule_data,players[0],201)
+assert individual_rule["advanceByTeamScore"] is False
+call("/event-rule-templates","POST",{**individual_rule_data,"title":"重复个人晋级模板"},players[0],409)
+deadline=datetime.now(timezone.utc)+timedelta(minutes=5)
+personal_path="/events/"+call("/events","POST",{
+    "title":"团队报名个人晋级测试","capacity":16,"templateId":individual_rule["id"],
+    "instructions":"测试按桌个人晋级","signupClosesAt":deadline.isoformat()
+},players[0],201)["event"]["id"]
+for token in more_players:
+    call(personal_path+"/registration","POST",token=token)
+for _ in range(60):
+    board=call(personal_path+"/scores",token=players[0])
+    if len(board["desks"])==2 and board["desks"][0]["open"]: break
+    time.sleep(.25)
+assert len(board["desks"])==2
+ranks=[1,8,2,7,3,6,4,5]
+expected=set()
+for index,desk in enumerate(board["desks"]):
+    game=personal_path+"/scores/desks/"+desk["id"]+"/games/1"
+    desk_winners={seat["name"] for rank,seat in zip(ranks,desk["seats"]) if rank<=4}
+    expected.update(desk_winners)
+    for rank,seat in zip(ranks,desk["seats"]):
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+    call(game+"/confirm","POST",token=players[0],expected=204)
+    if index==0:
+        rounds=call(personal_path)["rounds"]
+        assert len(rounds)==1
+        assert {seat["displayName"] for seat in rounds[0]["tables"][0]["seats"] if seat["advanced"]}==desk_winners
+detail=call(personal_path)
+assert detail["event"]["advanceByTeamScore"] is False and detail["teamStandings"]==[]
+assert {seat["displayName"] for table in detail["rounds"][1]["tables"] for seat in table["seats"]}==expected
+print("PASS: team registration with individual table advancement and early qualifier marks")
+
 
 deadline=datetime.now(timezone.utc)+timedelta(minutes=5)
 instant_data={"title":"满员即开","capacity":8,"templateId":1,"instructions":"测试满员开赛",
@@ -441,7 +519,12 @@ desk_path=pre_path+"/scores/desks/"+desk["id"]
 first,second=desk["seats"][:2]
 call(desk_path+"/seats/"+first["id"]+"/replace","POST",token=players[1],expected=403)
 call(desk_path+"/games/1/seats/"+first["id"],"PUT",{"rank":1},players[0],409)
-assert call(desk_path+"/seats/"+first["id"]+"/replace","POST",token=players[0])["replacementName"]
+tokens_by_name={call("/me",token=token)["gameId"]:token for token in players[1:]}
+first_token=tokens_by_name[first["name"]]
+call(pre_path+"/registration","DELETE",token=first_token,expected=204)
+assert call(pre_path,token=first_token)["myRegistration"]=="removed"
+replaced=call(pre_path)["tables"][0]["seats"]
+assert next(seat for seat in replaced if seat["number"]==1)["displayName"]!=first["name"]
 assert call(desk_path+"/seats/"+second["id"]+"/replace","POST",token=players[0])["replacementName"] is None
 detail=call(pre_path)
 assert detail["event"]["status"]=="drawn" and detail["event"]["confirmed"]==7

@@ -43,6 +43,7 @@ class EventScores {
         long actor=auth==null?0:accounts.requirePlayer(auth).id();
         boolean organizer=actor==event.organizer();
         var stage=stage(id);
+        boolean roundReplacement=stage.isPresent()&&(stage.get().number()==1||!teamAdvancement(id));
         List<Desk> desks=stage.isEmpty()?List.of():tables(stage.get().id()).stream().map(table->{
             long desk=table[0];
             int next=nextGame(desk);
@@ -74,7 +75,7 @@ class EventScores {
                 return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied);
             }).list();
             boolean canReplace=organizer&&List.of("drawn","running").contains(event.state())&&!complete
-                &&stage.get().number()==1&&!hasStartedReporting(desk);
+                &&roundReplacement&&!hasStartedReporting(desk);
             return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,canReplace,seats);
         }).toList();
         var results=db.sql("""
@@ -86,26 +87,34 @@ class EventScores {
         return new Scoreboard(stage.map(Stage::number).orElse(0),stage.map(Stage::limit).orElse(null),stage.map(Stage::threshold).orElse(null),stage.map(Stage::checkThreshold).orElse(null),organizer,desks,results,history(id));
     }
 
+    Optional<Set<Long>> settledTableQualifiers(long desk,int quota,Integer gameLimit) {
+        if (quota<=0 || gameLimit==null || nextGame(desk)<=gameLimit) return Optional.empty();
+        return Optional.of(Set.copyOf(standings(desk).stream().limit(quota).map(Standing::registration).toList()));
+    }
+
     private List<TableHistory> history(long eventId) {
-        record Table(long id,int stage,int number,int advanceCount,boolean settled,Integer checkThreshold,long stageId) {}
+        record Table(long id,int stage,int number,int advanceCount,boolean settled,Integer checkThreshold,long stageId,Integer gameLimit,boolean team) {}
         var tables=db.sql("""
             SELECT t.id,s.stage_no,t.table_no,t.advance_count,s.status,
-                   CASE WHEN s.kind='final' THEN JSON_VALUE(v.rules,'$.checkThreshold' RETURNING UNSIGNED) END,s.id
+                   CASE WHEN s.kind='final' THEN JSON_VALUE(v.rules,'$.checkThreshold' RETURNING UNSIGNED) END,s.id,s.game_limit,e.advance_by_team_score
             FROM event_tables t JOIN event_draws d ON d.id=t.draw_id
             JOIN event_stages s ON s.id=d.stage_id JOIN event_rule_versions v ON v.id=s.rule_version_id
+            JOIN events e ON e.id=s.event_id
             WHERE s.event_id=? AND d.status='published' AND EXISTS (
                 SELECT 1 FROM event_games g WHERE g.table_id=t.id AND g.status='confirmed')
             ORDER BY s.stage_no DESC,t.table_no
             """).param(eventId).query((rs,row)->new Table(rs.getLong(1),rs.getInt(2),rs.getInt(3),
-                rs.getInt(4),"completed".equals(rs.getString(5)),rs.getObject(6,Integer.class),rs.getLong(7))).list();
+                rs.getInt(4),"completed".equals(rs.getString(5)),rs.getObject(6,Integer.class),rs.getLong(7),
+                rs.getObject(8,Integer.class),rs.getBoolean(9))).list();
         return tables.stream().map(table->{
             var rows=new ArrayList<TableStanding>();
-            Set<Long> qualified=table.settled()&&table.advanceCount()>0?Set.copyOf(db.sql("""
+            Optional<Set<Long>> qualified=table.settled()&&table.advanceCount()>0?Optional.of(Set.copyOf(db.sql("""
                 SELECT registration_id FROM event_stage_standings WHERE stage_id=? AND score_revision=1 AND advanced
-                """).param(table.stageId()).query(Long.class).list()):Set.of();
+                """).param(table.stageId()).query(Long.class).list())):table.team()?Optional.empty():
+                settledTableQualifiers(table.id(),table.advanceCount(),table.gameLimit());
             for(var standing:finalOrder(standings(table.id()),table.settled()?table.checkThreshold():null)) {
                 int place=rows.size()+1;
-                Boolean advanced=table.settled()&&table.advanceCount()>0?qualified.contains(standing.registration()):null;
+                Boolean advanced=qualified.map(ids->ids.contains(standing.registration())).orElse(null);
                 rows.add(new TableStanding(place,standing.snapshot(),standing.points(),standing.games(),advanced));
             }
             return new TableHistory(table.stage(),table.number(),table.advanceCount(),rows);
@@ -122,9 +131,29 @@ class EventScores {
         long actor=accounts.requireGameId(auth).id();
         var event=event(id,true);
         if(actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"仅主办方可判定弃权和补位");
+        return vacateSeat(id,desk,seat,actor,event,false);
+    }
+
+    void withdrawFromDraw(long id,long actor) {
+        var state=event(id,true);
+        record Assignment(long desk,long seat) {}
+        var assignment=db.sql("""
+            SELECT t.id,s.id FROM event_stages st JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
+            JOIN event_tables t ON t.draw_id=d.id JOIN event_table_seats s ON s.table_id=t.id
+            JOIN event_registrations r ON r.id=s.registration_id
+            WHERE st.event_id=? AND st.stage_no=(SELECT MAX(stage_no) FROM event_stages WHERE event_id=st.event_id) AND r.user_id=? AND s.vacated_at IS NULL
+            """).params(id,actor).query((rs,row)->new Assignment(rs.getLong(1),rs.getLong(2)))
+            .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"未找到当前轮可弃权的桌位"));
+        vacateSeat(id,assignment.desk(),assignment.seat(),actor,state,true);
+    }
+
+    private Replacement vacateSeat(long id,long desk,long seat,long actor,Event event,boolean self) {
         Stage current=checkCurrent(id,desk,1,event,false);
-        if(current.number()!=1||hasStartedReporting(desk))
-            throw problem(HttpStatus.CONFLICT,"只允许在首轮本桌开始报分前补位");
+        if(hasStartedReporting(desk))
+            throw problem(HttpStatus.CONFLICT,"只允许在本桌开始报分前弃权或补位");
+        boolean afterAdvancement=current.number()>1;
+        if(afterAdvancement && teamAdvancement(id))
+            throw problem(HttpStatus.CONFLICT,"按团队总分晋级的赛制需要整队递补");
         var absent=db.sql("""
             SELECT s.draw_id,s.seat_no,s.registration_id,u.display_name
             FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
@@ -132,14 +161,14 @@ class EventScores {
             WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL AND r.status='confirmed'
             """).params(seat,desk).query((rs,row)->new VacantSeat(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getString(4)))
             .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"该桌位已变更，请刷新后重试"));
-        record Candidate(long id,String gameId,String name) {}
-        var candidate=db.sql("""
+        var candidate=afterAdvancement?nextQualifier(id,current.number()-1,absent):db.sql("""
             SELECT r.id,u.game_id,u.display_name FROM event_registrations r JOIN app_users u ON u.id=r.user_id
             WHERE r.event_id=? AND r.status='waitlisted' AND u.status='active' AND u.game_id IS NOT NULL
             ORDER BY r.applied_at,r.id LIMIT 1 FOR UPDATE
             """).param(id).query((rs,row)->new Candidate(rs.getLong(1),rs.getString(2),rs.getString(3)))
             .optional().orElse(null);
         if (candidate==null) {
+            if (afterAdvancement) throw problem(HttpStatus.CONFLICT,"上一轮同桌暂无可递补选手，桌位未变更");
             if (event.started()) throw problem(HttpStatus.CONFLICT,"暂无有效候补，未执行弃权补位");
             boolean canVacate=db.sql("""
                 SELECT e.team_mode='individual' AND t.expected_players>GREATEST(2,t.advance_count+1)
@@ -153,12 +182,12 @@ class EventScores {
             db.sql("UPDATE event_tables SET expected_players=expected_players-1 WHERE id=?").param(desk).update();
             db.sql("""
                 INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data)
-                VALUES (?,?,'event.absent_removed','event',?,'开赛前确认无法参赛',
+                VALUES (?,?,'event.absent_removed','event',?,?,
                         JSON_OBJECT('registrationId',?,'seatNumber',?))
-                """).params(actor,id,Long.toString(id),absent.registration(),absent.number()).update();
+                """).params(actor,id,Long.toString(id),self?"选手自行弃权":"开赛前确认无法参赛",absent.registration(),absent.number()).update();
             return new Replacement(absent.name(),null,absent.number());
         }
-        db.sql("""
+        if (!afterAdvancement) db.sql("""
             UPDATE event_registrations candidate JOIN event_registrations absent ON absent.id=?
             SET candidate.status='confirmed',candidate.confirmed_at=UTC_TIMESTAMP(6),candidate.team_id=absent.team_id
             WHERE candidate.id=?
@@ -172,10 +201,33 @@ class EventScores {
             """).params(absent.draw(),desk,absent.number(),candidate.id()).update();
         db.sql("""
             INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
-            VALUES (?,?,'event.absent_replaced','event',?,'选手未就位',
+            VALUES (?,?,'event.absent_replaced','event',?,?,
               JSON_OBJECT('registrationId',?,'seatNumber',?),JSON_OBJECT('registrationId',?,'seatNumber',?))
-            """).params(actor,id,Long.toString(id),absent.registration(),absent.number(),candidate.id(),absent.number()).update();
+            """).params(actor,id,Long.toString(id),self?"选手自行弃权":"选手未就位",absent.registration(),absent.number(),candidate.id(),absent.number()).update();
         return new Replacement(absent.name(),candidate.name(),absent.number());
+    }
+
+    private record Candidate(long id,String gameId,String name) {}
+
+    private boolean teamAdvancement(long event) {
+        return db.sql("SELECT advance_by_team_score FROM events WHERE id=?").param(event).query(Boolean.class).single();
+    }
+
+    private Candidate nextQualifier(long event,int priorRound,VacantSeat absent) {
+        return db.sql("""
+            SELECT r.id,u.game_id,u.display_name
+            FROM event_stages st JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
+            JOIN event_tables t ON t.draw_id=d.id
+            JOIN event_table_seats origin ON origin.table_id=t.id AND origin.registration_id=? AND origin.vacated_at IS NULL
+            JOIN event_table_seats seat ON seat.table_id=t.id AND seat.vacated_at IS NULL
+            JOIN event_stage_standings q ON q.stage_id=st.id AND q.registration_id=seat.registration_id AND q.score_revision=1
+            JOIN event_registrations r ON r.id=q.registration_id AND r.status='confirmed'
+            JOIN app_users u ON u.id=r.user_id AND u.status='active' AND u.game_id IS NOT NULL
+            WHERE st.event_id=? AND st.stage_no=? AND st.status='completed' AND NOT q.advanced
+              AND NOT EXISTS (SELECT 1 FROM event_draw_entries used WHERE used.draw_id=? AND used.registration_id=r.id)
+            ORDER BY q.table_place,r.id LIMIT 1
+            """).params(absent.registration(),event,priorRound,absent.draw())
+            .query((rs,row)->new Candidate(rs.getLong(1),rs.getString(2),rs.getString(3))).optional().orElse(null);
     }
 
     private boolean hasStartedReporting(long desk) {
@@ -191,11 +243,7 @@ class EventScores {
         long actor=accounts.requireGameId(auth).id();
         Event event=event(id,true);
         Stage stage=checkCurrent(id,desk,number,event);
-        long player=db.sql("""
-            SELECT r.user_id FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
-            WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL
-            """).params(seat,desk).query(Long.class).optional().orElseThrow(()->problem(HttpStatus.NOT_FOUND,"桌位不存在"));
-        if(actor!=player&&actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"只能登记自己的成绩");
+        requireSeatEditor(desk,seat,actor,event);
         long game=db.sql("SELECT id FROM event_games WHERE table_id=? AND game_no=? AND status='open'")
             .params(desk,number).query(Long.class).optional().orElseGet(()->Ids.insert(
                 db.sql("INSERT INTO event_games(table_id,game_no) VALUES (?,?)").params(desk,number)));
@@ -215,8 +263,39 @@ class EventScores {
             VALUES (?,?,?,'submitted',?,?,UTC_TIMESTAMP(6)) AS incoming
             ON DUPLICATE KEY UPDATE `rank`=incoming.`rank`,reported_by=incoming.reported_by,reported_at=incoming.reported_at
             """).params(game,desk,seat,input.rank(),actor).update();
+        rewards.lockAtStart(id);
         db.sql("UPDATE events SET status='running' WHERE id=? AND status='drawn'").param(id).update();
         db.sql("UPDATE event_stages SET status='running' WHERE id=? AND status='drawn'").param(stage.id()).update();
+    }
+
+    @DeleteMapping("/desks/{desk}/games/{number}/seats/{seat}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void clearRank(@PathVariable long id,@PathVariable long desk,@PathVariable int number,@PathVariable long seat,
+                   @RequestParam int rank,@RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireGameId(auth).id();
+        Event event=event(id,true);
+        checkCurrent(id,desk,number,event);
+        requireSeatEditor(desk,seat,actor,event);
+        long game=db.sql("SELECT id FROM event_games WHERE table_id=? AND game_no=? AND status='open'")
+            .params(desk,number).query(Long.class).optional()
+            .orElseThrow(()->problem(HttpStatus.CONFLICT,"名次已变化，请刷新后重试"));
+        int cleared=db.sql("""
+            DELETE FROM event_game_results WHERE game_id=? AND seat_id=? AND state='submitted' AND `rank`=?
+            """).params(game,seat,rank).update();
+        if (cleared==0) throw problem(HttpStatus.CONFLICT,"名次已变化，请刷新后重试");
+        db.sql("""
+            INSERT INTO audit_events(event_id,actor_id,action,object_type,object_key,before_data,after_data)
+            VALUES (?,?,'event.rank_cleared','event_game',?,JSON_OBJECT('rank',?),JSON_OBJECT('rank',NULL))
+            """).params(id,actor,game+":"+seat,rank).update();
+    }
+
+    private void requireSeatEditor(long desk,long seat,long actor,Event event) {
+        long player=db.sql("""
+            SELECT r.user_id FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
+            WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL
+            """).params(seat,desk).query(Long.class).optional().orElseThrow(()->problem(HttpStatus.NOT_FOUND,"桌位不存在"));
+        if(actor!=player&&actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"只能登记自己的成绩");
     }
 
     @PostMapping("/desks/{desk}/games/{number}/confirm")
@@ -248,8 +327,7 @@ class EventScores {
 
     private void settle(long event,long actor,Stage stage,List<long[]> tables) {
         var advancing=new ArrayList<EventDraws.Entry>();
-        boolean teamRound=tables.getFirst()[2]>0 && db.sql("SELECT teammates_together IS NOT NULL FROM events WHERE id=?")
-            .param(event).query(Boolean.class).single();
+        boolean teamRound=tables.getFirst()[2]>0 && teamAdvancement(event);
         Set<Long> teamQualifiers=teamRound?teamQualifiers(event,stage,tables):Set.of();
         for (long[] table:tables) {
             List<Standing> scores=finalOrder(standings(table[0]),stage.checkThreshold());
@@ -271,6 +349,7 @@ class EventScores {
         }
         db.sql("UPDATE event_stages SET status='completed' WHERE id=?").param(stage.id()).update();
         if(advancing.isEmpty()) {
+            rewards.lockAtStart(event);
             rewards.createPayouts(event);
             db.sql("UPDATE events SET status='results_public' WHERE id=?").param(event).update();
         }

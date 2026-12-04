@@ -1,3 +1,5 @@
+import { confirmAction } from "./dialog-ui.js";
+
 const root = document.querySelector("#app");
 const notice = document.querySelector("#notice");
 let token = sessionStorage.getItem("jiuguan.session") || "";
@@ -171,7 +173,7 @@ async function adminPage(route) {
         ${Object.entries(labels).map(([value,label])=>`<option value="${value}" ${status===value?"selected":""}>${label}</option>`).join("")}
       </select></label><button class="primary">查询</button>${search||status?nav("admin/"+section,"清除","quiet"):""}
     </form>
-    ${data.entries.length?`<div class="admin-table-wrap"><table class="admin-table">
+    ${data.entries.length?`<div class="admin-table-wrap" role="region" aria-label="${escape(adminSections[section])}列表，可横向滚动" tabindex="0"><table class="admin-table">
       <thead><tr><th scope="col">编号</th><th scope="col">名称</th><th scope="col">${related}</th><th scope="col">状态</th><th scope="col">创建时间</th></tr></thead>
       <tbody>${data.entries.map(row=>`<tr><td>${row.id}</td><th scope="row">${nav("admin/"+section+"/"+row.id,escape(row.name),"quiet")}</th>
         <td>${escape(row.relatedName||"—")}</td><td>${badge(labels[row.status]||row.status,"dim")}</td><td>${date(row.createdAt)}</td></tr>`).join("")}</tbody>
@@ -319,7 +321,7 @@ root.addEventListener("submit",async event=>{
       if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
       const reason=data.reason.trim();
       if(!reason) throw new Error("请填写操作原因");
-      if(!window.confirm("确认重置该玩家密码并注销其旧会话？")) return;
+      if(!await confirmAction("确认重置该玩家密码并注销其旧会话？",{desktopOnly:true})) return;
       await api("/admin/players/"+form.dataset.id+"/password","PUT",{newPassword:data.newPassword,reason});
       showNotice("玩家密码已重置");
       await render();
@@ -327,7 +329,7 @@ root.addEventListener("submit",async event=>{
       const {section,id,status}=form.dataset;
       const reason=data.reason.trim();
       if(!reason) {showNotice("请填写操作原因",true);return;}
-      if(!window.confirm("确认"+submit.textContent+"？")) return;
+      if(!await confirmAction("确认"+submit.textContent+"？",{desktopOnly:true})) return;
       await api(`/admin/${section}/${id}/${status?"status":"cancel"}`,status?"PUT":"POST",status?{status,reason}:{reason});
       showNotice("管理操作已完成");
       await render();

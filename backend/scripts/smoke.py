@@ -1,6 +1,8 @@
 """Exercise the car workflow against a disposable backend/database."""
 import json
 import os
+import subprocess
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
@@ -113,8 +115,14 @@ call(first + "/confirm", "POST", token=captain_token, expected=409)
 print("PASS: competing rank claims allow exactly one write")
 for rank,(extra,_) in enumerate(extras,3):
     call(first+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
+call(first+"/players/"+member+"?rank=3","DELETE",token=captain_token,expected=409)
+call(first+"/players/"+member+"?rank=2","DELETE",token=captain_token,expected=204)
+assert next(score for score in call(path,token=captain_token)["scores"] if score["playerId"]==member)["rank"] is None
+call(first+"/confirm","POST",token=captain_token,expected=409)
+call(first+"/players/"+member,"PUT",{"rank":2},member_token,204)
 call(first + "/confirm", "POST", token=member_token, expected=403)
 assert call(first + "/confirm", "POST", token=captain_token)["status"] == "confirmed"
+call(first+"/players/"+member+"?rank=2","DELETE",token=captain_token,expected=409)
 assert [row["points"] for row in call(path + "/history")] == [8,7,6,5,4,3,2,1]
 stats=call("/me/stats",token=captain_token)
 assert stats["carsJoined"]==1 and stats["casual"]=={"games":1,"points":8,"wins":1,"topFour":1}
@@ -145,28 +153,30 @@ call(second_path + "/confirm", "POST", token=captain_token)
 assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]=={
     "current":2,"best":2,"unlockedAt":2,"nextGoal":3
 }
+assert call(path)["achievementBadges"][captain]["wins"]==2
 third = call(second_path + "/next", "POST", token=captain_token)
 third_path = path + "/rounds/" + third["id"]
 call(third_path+"/players/"+captain,"PUT",{"rank":2},captain_token,204)
 call(third_path+"/players/"+outsider,"PUT",{"rank":8},outsider_token,204)
 call(path+"/members/"+outsider,"DELETE",token=outsider_token,expected=204)
 pending=call(path,token=captain_token)
-assert pending["car"]["status"]=="locked" and pending["car"]["memberCount"]==8
+assert pending["car"]["status"]=="locked" and pending["car"]["memberCount"]==7
 assert next(score for score in pending["scores"] if score["playerId"]==outsider)["leaving"]
+assert all(member["id"]!=outsider for member in pending["members"])
+call(third_path+"/players/"+outsider,"PUT",{"rank":8},outsider_token,403)
 call(path+"/recruitment","PUT",{"locked":False},captain_token,409)
 call(third_path+"/confirm","POST",token=captain_token,expected=409)
 for rank,(extra,_) in zip([1,3,4,5,6,7],extras):
     call(third_path+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
 call(third_path+"/confirm","POST",token=captain_token)
 assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]=={
-    "current":0,"best":2,"unlockedAt":2,"nextGoal":3
+    "current":0,"best":2,"unlockedAt":0,"nextGoal":2
 }
 assert call("/me/stats",token=outsider_token)["achievements"]["casual"]["eighths"]=={
     "current":2,"best":2,"unlockedAt":2,"nextGoal":3
 }
-assert call(path)["achievementBadges"]=={
-    captain:{"wins":2,"eighths":0}
-}
+assert captain not in call(path)["achievementBadges"]
+print("PASS: interrupted streak removes current badge and preserves historical best")
 reopened=call(path)
 assert reopened["car"]["status"]=="recruiting" and reopened["car"]["memberCount"]==7
 assert any(score["playerId"]==outsider and score["rank"]==8 for score in reopened["scores"])
@@ -215,6 +225,37 @@ print("PASS: invitation authorization, deduplication, acceptance, capacity and d
 call("/auth/logout", "POST", token=member_token, expected=204)
 call("/me", token=member_token, expected=401)
 print("PASS: MySQL migrations, accounts, concurrent capacity, round reporting, replacement, and history")
+
+if os.environ.get("JIUGUAN_TEST_SOCKET"):
+    auto=call("/cars","POST",{"title":prefix+"自动结算"},captain_token,201)
+    auto_path="/cars/"+auto["car"]["id"]
+    auto_round=auto["currentRound"]["id"]
+    score_path=auto_path+"/rounds/"+auto_round
+    for _,token in [*extras,(outsider,outsider_token)]:
+        call(auto_path+"/join","POST",token=token,expected=204)
+    call(auto_path+"/recruitment","PUT",{"locked":True},captain_token,204)
+    call(auto_path+"/members/"+outsider,"DELETE",token=outsider_token,expected=409)
+    call(score_path+"/players/"+outsider,"PUT",{"rank":8},outsider_token,204)
+    call(auto_path+"/members/"+outsider,"DELETE",token=outsider_token,expected=204)
+    for rank,(pid,_) in enumerate([(captain,captain_token),*extras],1):
+        call(score_path+"/players/"+pid,"PUT",{"rank":rank},captain_token,204)
+    deadline=call(auto_path,token=captain_token)["autoConfirmAt"]
+    assert deadline and call(auto_path)["car"]["status"]=="locked"
+    call(score_path+"/players/"+captain,"PUT",{"rank":1},captain_token,204)
+    assert call(auto_path,token=captain_token)["autoConfirmAt"]==deadline
+    call(score_path+"/players/"+captain+"?rank=1","DELETE",token=captain_token,expected=204)
+    assert call(auto_path,token=captain_token)["autoConfirmAt"] is None
+    call(score_path+"/players/"+captain,"PUT",{"rank":1},captain_token,204)
+    subprocess.run([os.environ["JIUGUAN_TEST_MYSQL"],"--no-defaults",
+        "--socket="+os.environ["JIUGUAN_TEST_SOCKET"],"-uroot","jiuguan","-e",
+        f"UPDATE car_round_players SET reported_at=UTC_TIMESTAMP(6)-INTERVAL 16 MINUTE WHERE round_id={int(auto_round)}"],check=True)
+    for _ in range(30):
+        finished=call(auto_path)
+        if finished["car"]["status"]=="disbanded": break
+        time.sleep(.25)
+    assert finished["autoConfirmedAndDisbanded"] and finished["currentRound"]["status"]=="confirmed"
+    assert len(call(auto_path+"/history"))==8
+    print("PASS: immediate departure with rank retained, deadline reset, and automatic confirmation plus disband")
 
 first_car=call("/cars","POST",{},captain_token,201)["car"]
 first_auto=first_car["title"]

@@ -23,7 +23,7 @@ class EventRewards {
 
     record Item(String id,int rank,String kind,Long amountFen,String goodsName,Integer quantity,String sponsor) {}
     record Payout(String id,int rank,String name,String kind,Long amountFen,String goodsName,Integer quantity,String status,String note) {}
-    record Plan(boolean locked,boolean editable,boolean organizer,long allocatedFen,List<Item> items,List<Payout> payouts) {}
+    record Plan(boolean locked,boolean editable,boolean organizer,boolean payoutEditable,long allocatedFen,List<Item> items,List<Payout> payouts) {}
     record Create(@NotNull @Min(1) @Max(8) Integer rank,@NotNull @Pattern(regexp="cash|goods") String kind,
                   @Min(1) @Max(100000000) Long amountFen,@Size(max=160) String goodsName,
                   @Min(1) @Max(10000) Integer quantity,@Size(max=160) String sponsor) {}
@@ -47,7 +47,7 @@ class EventRewards {
             JOIN app_users u ON u.id=r.user_id WHERE rr.event_id=? AND rr.status<>'void' ORDER BY p.final_rank,p.id
             """).param(id).query((rs,row)->new Payout(rs.getString(1),rs.getInt(2),rs.getString(3),rs.getString(4),
                 rs.getObject(5,Long.class),rs.getString(6),rs.getObject(7,Integer.class),rs.getString(8),organizer?rs.getString(9):null)).list();
-        return new Plan(event.locked(),organizer&&editable(event),organizer,
+        return new Plan(event.locked()||!event.beforeStart(),organizer&&editable(event),organizer,organizer&&payoutEditable(event),
             items.stream().map(Item::amountFen).filter(java.util.Objects::nonNull).mapToLong(Long::longValue).sum(),items,payouts);
     }
 
@@ -106,7 +106,7 @@ class EventRewards {
         long actor=accounts.requirePlayer(auth).id();
         Event event=event(id,true);
         requireOrganizer(event,actor);
-        if(!List.of("results_public","completed").contains(event.status())) throw error(HttpStatus.CONFLICT,"赛事成绩尚未公示");
+        if(!payoutEditable(event)) throw error(HttpStatus.CONFLICT,"赛事成绩尚未公示");
         String previous=db.sql("SELECT status FROM event_reward_records WHERE event_id=? AND id=?")
             .params(id,payout).query(String.class).optional().orElseThrow(()->error(HttpStatus.NOT_FOUND,"奖励记录不存在"));
         if(previous.equals("issued")&&body.status().equals("issued")) return;
@@ -117,6 +117,14 @@ class EventRewards {
             """).param(body.status()).param(2,body.note(),Types.VARCHAR).param(3,actor).param(4,body.status())
                 .param(5,id).param(6,payout).update();
         audit(id,actor,"event.reward_"+body.status(),payout);
+    }
+
+    void lockAtStart(long event) {
+        db.sql("""
+            UPDATE events SET prize_locked_at=starts_at
+            WHERE id=? AND prize_locked_at IS NULL AND starts_at<=UTC_TIMESTAMP(6)
+              AND status IN ('drawn','running')
+            """).param(event).update();
     }
 
     void createPayouts(long event) {
@@ -142,6 +150,9 @@ class EventRewards {
     }
     private long pool(long id) {
         return db.sql("SELECT pool_fen FROM event_prize_balances WHERE event_id=?").param(id).query(Long.class).single();
+    }
+    private static boolean payoutEditable(Event event) {
+        return List.of("results_public","completed").contains(event.status());
     }
     private static boolean editable(Event event) {
         return !event.locked()&&event.beforeStart()&&List.of("registration_open","drawn","draw_blocked").contains(event.status());
