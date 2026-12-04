@@ -22,4 +22,14 @@ class CarRecruitmentSchedule {
             }
         }
     }
+    @Scheduled(fixedDelayString="${JIUGUAN_CAR_AUTO_CONFIRM_INTERVAL_MS:5000}")
+    void confirmCompletedScorecards() {
+        for (long id : cars.carsDueForAutoConfirmation()) {
+            try {
+                cars.autoConfirmAndDisband(id);
+            } catch (RuntimeException error) {
+                LoggerFactory.getLogger(CarRecruitmentSchedule.class).error("车队 {} 自动确认并解散失败", id, error);
+            }
+        }
+    }
 }

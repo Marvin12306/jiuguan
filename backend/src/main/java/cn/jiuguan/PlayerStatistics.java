@@ -46,7 +46,7 @@ class PlayerStatistics {
         Streak result() {
             int unlockedAt = 0;
             for (int goal : STREAK_GOALS) {
-                if (best < goal) return new Streak(current, best, unlockedAt, goal);
+                if (current < goal) return new Streak(current, best, unlockedAt, goal);
                 unlockedAt = goal;
             }
             return new Streak(current, best, unlockedAt, null);

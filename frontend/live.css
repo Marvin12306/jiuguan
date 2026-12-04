@@ -636,7 +636,6 @@ body.player-view .player-shell .tavern-mark {
   --achievement-ink:#3c2b52;
   --achievement-highlight:#9d7be041;
   background:
-    radial-gradient(circle at 85% 30%,#dbbaff24 0 1px,transparent 2px) 0 0/18px 16px,
     radial-gradient(ellipse at right top,var(--achievement-highlight),transparent 62%),
     linear-gradient(95deg,var(--achievement-ink),#282130 86%);
 }
@@ -769,23 +768,6 @@ body.player-view .player-shell .tavern-mark {
 
 .clipboard-field { position:fixed; inset:0 auto auto 0; width:1px; height:1px; padding:0; opacity:0; }
 .profile-id-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px; }
-.player-shell button.copy-game-id {
-  display:inline-flex; align-items:center; justify-content:center; gap:6px;
-  min-height:36px; padding:0 10px; border-radius:999px; font-size:.78rem;
-  white-space:nowrap; color:#f4d6a5; background:#33261f; border:1px solid #795a42;
-}
-.player-shell button.copy-game-id:hover,.player-shell button.copy-game-id:focus-visible {
-  color:#fff4db; background:#513928; border-color:#e1ad68;
-}
-.player-shell button.copy-game-id:focus-visible { outline:2px solid #f4cb8b; outline-offset:2px; }
-.player-shell button.copy-game-id:active { background:#66482e; }
-.copy-id-icon { position:relative; width:15px; height:15px; flex:none; }
-.copy-id-icon::before,.copy-id-icon::after {
-  content:""; position:absolute; width:9px; height:10px; border:1px solid currentColor; border-radius:2px;
-}
-.copy-id-icon::before { top:0; right:0; opacity:.65; }
-.copy-id-icon::after { bottom:0; left:0; background:#33261f; }
-@media (pointer:coarse) { .player-shell button.copy-game-id { min-height:44px; } }
 .event-hall-groups { display:grid; gap:26px; }
 .event-hall-group { min-width:0; }
 .event-hall-group h2 { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
@@ -872,43 +854,35 @@ body.player-view .player-shell .tavern-mark {
 }
 .achievement-emblem::before,.achievement-emblem::after { content:""; position:absolute; pointer-events:none; }
 .achievement-emblem::before { inset:13%; }
-.wins .achievement-emblem::before {
-  background:linear-gradient(#fff0b1 8%,#d89552 49%,#96502a);
-  clip-path:polygon(2% 28%,29% 48%,50% 11%,71% 48%,98% 28%,85% 78%,15% 78%,15% 88%,85% 88%,84% 96%,16% 96%);
+.eighths .achievement-emblem {
+  border-radius:32%;
+  background:radial-gradient(ellipse at 33% 24%,#55417f,#251834 72%);
 }
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem { border-radius:16% 16% 37% 37%; }
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::before {
-  background:linear-gradient(#fff6bd 6%,#f2c462 43%,#a96932);
-  clip-path:polygon(1% 27%,21% 44%,25% 13%,38% 31%,50% 0,62% 31%,75% 13%,79% 44%,99% 27%,86% 78%,76% 96%,24% 96%,14% 78%);
+.eighths .streak-star {
+  position:absolute;
+  width:19%;
+  height:19%;
+  background:#e5eeff;
+  clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);
+  animation:streak-star-twinkle 3.6s ease-in-out infinite both;
 }
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::after,
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::after {
-  width:16%; height:16%; top:48%; left:42%; transform:rotate(45deg); background:#fff7c9; border-radius:1px;
+.streak-star.star-1 { left:20%; top:23%; animation-delay:-.5s; }
+.streak-star.star-2 { left:59%; top:20%; background:#c4d8ff; width:15%; height:15%; animation-delay:-2.1s; }
+.streak-star.star-3 { left:47%; top:64%; background:#ffdaa8; width:16%; height:16%; animation-delay:-1.2s; }
+.streak-star.star-4 { left:14%; top:64%; animation-delay:-1.7s; }
+.streak-star.star-5 { left:72%; top:50%; animation-delay:-2.8s; }
+.streak-star.star-6 { left:39%; top:39%; background:#fff4de; width:22%; height:22%; animation-delay:-.2s; }
+.streak-star.star-7 { left:4%; top:42%; animation-delay:-2.4s; }
+.streak-star.star-8 { left:70%; top:74%; animation-delay:-.9s; }
+.streak-star.star-9 { left:43%; top:6%; animation-delay:-3.2s; }
+@keyframes streak-star-twinkle {
+  0%,100% { opacity:.48; transform:scale(.78); }
+  48% { opacity:1; transform:scale(1.09); }
 }
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem { border-radius:48%; border-color:#dcc178; }
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::before {
-  inset:8%; background:linear-gradient(155deg,#fffbd2 10%,#ffd178 49%,#b36b33 88%);
-  clip-path:polygon(0 14%,23% 35%,33% 33%,50% 3%,67% 33%,77% 35%,100% 14%,91% 46%,100% 40%,88% 65%,72% 68%,66% 90%,50% 100%,34% 90%,28% 68%,12% 65%,0 40%,9% 46%);
+@media (prefers-reduced-motion:reduce) {
+  .eighths .streak-star { animation:none; }
 }
-.eighths .achievement-emblem::before {
-  inset:18%; border-radius:50%;
-  box-shadow:inset 0.30em -0.12em #dfb5ff;
-}
-:is(.eighths[data-level="3"],.eighths [data-level="3"]) .achievement-emblem { border-radius:50%; }
-:is(.eighths[data-level="3"],.eighths [data-level="3"]) .achievement-emblem::before {
-  border:1px solid #e8ccff; box-shadow:none;
-  background:linear-gradient(90deg,#f3dcff,#9c75dc 49%,#34244f 51%,#191226);
-}
-:is(.eighths[data-level="3"],.eighths [data-level="3"]) .achievement-emblem::after {
-  width:17%; height:17%; top:21%; right:19%; background:#fff2ff;
-  clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%);
-}
-:is(.eighths[data-level="5"],.eighths [data-level="5"]) .achievement-emblem { border-radius:20%; border-color:#cba3f5; }
-:is(.eighths[data-level="5"],.eighths [data-level="5"]) .achievement-emblem::before {
-  inset:10%; box-shadow:none;
-  background:radial-gradient(circle,#2c1c46 0 26%,#e4c6ff 29% 38%,transparent 42%),
-    conic-gradient(from 22.5deg,#e4c6ff 0 8deg,transparent 8deg 82deg,#e4c6ff 82deg 98deg,transparent 98deg 172deg,#e4c6ff 172deg 188deg,transparent 188deg 262deg,#e4c6ff 262deg 278deg,transparent 278deg 352deg,#e4c6ff 352deg);
-}
+.achievement-track li[data-unlocked="false"] .streak-star { animation:none; }
 .driver .achievement-emblem { border-radius:50%; border-color:#c49357; }
 .driver .achievement-emblem::before {
   inset:14%; border:2px solid #f0bd69; border-radius:50%;
@@ -920,3 +894,694 @@ body.player-view .player-shell .tavern-mark {
 .profile-password form { margin-top:12px; max-width:480px; }
 
 .event-table-qualifiers { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; overflow-wrap:anywhere; }
+
+/* Shared keyboard and touch affordances for the two web surfaces. */
+:is(.player-view,.admin-view) :where(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
+  outline:2px solid #ffd594;
+  outline-offset:3px;
+}
+@media (pointer:coarse) {
+  :is(.player-shell,.admin-shell) :is(button,.btn,input,select,textarea) { min-height:44px; }
+  .player-view .mobile-nav a { min-height:44px; }
+}
+@media (forced-colors:active) {
+  :is(.player-view,.admin-view) :is(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
+    outline-color:Highlight;
+  }
+}
+
+.event-create-form {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+}
+.event-create-form > * { min-width:0; }
+.event-create-section-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 16px;
+  margin-bottom:16px;
+}
+.event-create-section-head h2 { margin:0; }
+.event-create-section-head > span { color:var(--muted); font-size:.875rem; }
+.event-create-form label { min-width:0; align-self:start; }
+.event-create-form :is(input,select,textarea) { min-width:0; }
+.event-create-form label small { color:var(--muted); line-height:1.4; }
+.event-create-form textarea { resize:vertical; }
+.event-create-sidebar .event-template-preview {
+  background:#251c2c;
+  border-color:#795a45;
+  overflow-wrap:anywhere;
+}
+.event-create-sidebar .event-template-path li { flex:1 1 125px; }
+.event-create-submit { display:flex; justify-content:flex-end; }
+.event-create-submit button { min-width:144px; }
+@media (min-width:900px) {
+  .event-create-form {
+    grid-template-columns:minmax(0,1fr) minmax(300px, .65fr);
+    grid-template-areas:"setup preview" "schedule preview" "details preview" "submit preview";
+    align-items:start;
+    gap:18px 22px;
+  }
+  .event-create-setup { grid-area:setup; }
+  .event-create-schedule { grid-area:schedule; }
+  .event-create-details { grid-area:details; }
+  .event-create-submit { grid-area:submit; }
+  .event-create-sidebar { grid-area:preview; align-self:stretch; }
+}
+@media (min-width:900px) and (min-height:760px) {
+  .event-create-sidebar .event-template-preview { position:sticky; top:20px; }
+}
+
+.event-time-picker {
+  min-width:0;
+  margin:0;
+  padding:0 12px 11px;
+  border:1px solid #614a5e;
+  border-radius:10px;
+  background:#201925;
+}
+.event-create-schedule .form-grid { grid-template-columns:minmax(0,1fr); }
+.event-time-picker legend { padding:0 5px; margin-bottom:4px; color:#f4d6a5; font-weight:600; }
+.event-time-controls {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.event-time-controls input { width:min(100%, 17rem); color-scheme:dark; }
+.event-time-controls input[readonly] { cursor:pointer; }
+.event-time-controls button { padding-inline:10px; }
+.event-time-zone { padding:3px 8px; border:1px solid #775a49; border-radius:999px; }
+.event-time-picker[data-invalid] { border-color:#b67169; }
+.event-time-picker small { display:block; margin-top:5px; color:var(--muted); }
+.event-time-picker[data-invalid] small { color:#ffb9ad; }
+
+.el-message-box.tavern-confirm-dialog {
+  width:min(420px,calc(100vw - 32px));
+  color:#f8ead8;
+  background:#292031;
+  border-color:#79617d;
+}
+.tavern-confirm-dialog .el-message-box__title,
+.tavern-confirm-dialog .el-message-box__content { color:inherit; }
+.tavern-confirm-dialog .el-button--primary {
+  color:#291d26;
+  border-color:#edba77;
+  background:#edba77;
+}
+.event-desktop-picker { display:grid; gap:10px; }
+.event-desktop-picker :is(.el-date-editor,.el-input) { width:100%; }
+
+.el-message-box.event-desktop-dialog { width:min(480px,calc(100vw - 32px)); }
+.event-desktop-dialog .el-message-box__content { padding-block:14px; }
+.event-desktop-date-row,.event-desktop-time-row { display:grid; gap:10px; }
+.event-desktop-date-row { grid-template-columns:minmax(0,1fr); gap:6px; }
+.event-desktop-date-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.event-desktop-time-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.event-desktop-field { display:grid; gap:5px; min-width:0; }
+.event-desktop-quick-days { display:flex; gap:6px; }
+.event-desktop-quick-days .el-button + .el-button { margin:0; }
+.event-desktop-dialog .el-input__inner {
+  background:#1d1623; border-color:#84667e; color:#fff2e0;
+}
+.event-desktop-dialog .el-input__inner:focus { border-color:#edba77; }
+.event-desktop-feedback { margin:2px 0 0; min-height:1.5em; color:#e1c5a3; }
+.event-desktop-feedback.is-error { color:#ffb9ad; }
+/* Element mounts the date and select popovers outside the message box. */
+:is(.event-desktop-dialog,.event-time-element-popup) {
+  color-scheme:dark;
+  --event-popover-bg:#2b2132;
+  --event-popover-border:#775b72;
+  --event-popover-text:#f8ead8;
+  --event-popover-muted:#d6bfd0;
+  --event-popover-accent:#edba77;
+  --event-popover-hover:#49364b;
+}
+.el-message-box.event-desktop-dialog,.el-popper.event-time-element-popup {
+  background:var(--event-popover-bg);
+  border-color:var(--event-popover-border);
+  color:var(--event-popover-text);
+  box-shadow:0 14px 36px #120b19a6;
+}
+.event-desktop-dialog .el-message-box__headerbtn .el-message-box__close,
+.event-time-element-popup :is(.el-picker-panel__icon-btn,.el-date-picker__header-label,.el-date-table th) {
+  color:var(--event-popover-muted);
+}
+.event-desktop-dialog .el-button:not(.el-button--primary) {
+  background:#382a3e;
+  border-color:var(--event-popover-border);
+  color:var(--event-popover-text);
+}
+.event-desktop-dialog .el-button:not(.el-button--primary):is(:hover,:focus-visible) {
+  background:var(--event-popover-hover);
+  border-color:var(--event-popover-accent);
+}
+.event-desktop-dialog .el-button--primary:is(:hover,:focus-visible) {
+  background:#ffd298;
+  border-color:#ffd298;
+}
+.event-time-element-popup :is(.el-date-table th,.el-date-picker__header--bordered) {
+  border-bottom-color:var(--event-popover-border);
+}
+.event-time-element-popup :is(.el-select-dropdown__item,.el-month-table td .cell,.el-year-table td .cell) {
+  color:var(--event-popover-text);
+}
+.event-time-element-popup .el-select-dropdown__item:is(.hover,:hover),
+.event-time-element-popup .el-date-table td.available:hover span {
+  background:var(--event-popover-hover);
+  color:#fff4e6;
+}
+.event-time-element-popup .el-select-dropdown__item.selected,
+.event-time-element-popup .el-date-table td.today span {
+  color:var(--event-popover-accent);
+}
+.event-time-element-popup .el-date-table td.current:not(.disabled) span {
+  background:var(--event-popover-accent);
+  color:#221725;
+}
+.event-time-element-popup .el-date-table td:is(.prev-month,.next-month) { color:#a58da4; }
+.event-time-element-popup .el-select-dropdown__empty { color:var(--event-popover-muted); }
+.event-time-element-popup.el-popper[x-placement^="bottom"] .popper__arrow {
+  border-bottom-color:var(--event-popover-border);
+}
+.event-time-element-popup.el-popper[x-placement^="bottom"] .popper__arrow::after {
+  border-bottom-color:var(--event-popover-bg);
+}
+.event-time-element-popup.el-popper[x-placement^="top"] .popper__arrow {
+  border-top-color:var(--event-popover-border);
+}
+.event-time-element-popup.el-popper[x-placement^="top"] .popper__arrow::after {
+  border-top-color:var(--event-popover-bg);
+}
+
+.event-desktop-dialog {
+  max-height:calc(100dvh - 24px);
+  overflow:auto;
+}
+.event-desktop-dialog .event-inline-calendar {
+  position:static !important;
+  transform:none !important;
+  width:100%;
+  max-width:none;
+  box-sizing:border-box;
+  margin:8px 0 0;
+}
+.event-inline-calendar .popper__arrow { display:none; }
+.event-inline-calendar .el-picker-panel__content {
+  width:auto;
+  margin:8px;
+}
+.event-inline-calendar .el-date-picker__header {
+  margin:8px;
+}
+.event-inline-calendar :is(.el-date-table,.el-month-table,.el-year-table) {
+  width:100%;
+  table-layout:fixed;
+}
+.event-inline-calendar .el-date-table td { padding:2px 0; }
+.event-inline-calendar .el-date-table td > div { width:auto; }
+.event-inline-calendar :is(.el-month-table,.el-year-table) td .cell { max-width:100%; }
+
+.event-desktop-dialog .event-desktop-date-row > .el-date-editor.el-input {
+  width:100%;
+  min-width:0;
+}
+.event-desktop-dialog .event-inline-calendar .el-picker-panel__content {
+  width:auto;
+}
+.event-desktop-dialog .event-inline-calendar table {
+  min-width:0;
+  max-width:100%;
+}
+
+/* Shared time picker corners, from the field through its nested popovers. */
+.event-time-picker { border-radius:16px; }
+.event-time-controls :is(input,button) { border-radius:12px; }
+.el-message-box.event-desktop-dialog { border-radius:20px; }
+.event-desktop-dialog :is(.el-input__inner,.el-button) { border-radius:10px; }
+.el-popper.event-time-element-popup { border-radius:14px; }
+.event-time-element-popup .el-select-dropdown__item {
+  margin-inline:5px;
+  border-radius:8px;
+}
+.event-time-element-popup .el-date-table td span { border-radius:9px; }
+
+.event-draw-round summary > .tag { margin-inline-start:8px; }
+.event-draws .event-draw-table { padding:12px; border:1px solid var(--edge); border-radius:13px; }
+.event-draws .event-draw-seat { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:9px; }
+.event-draw-player { min-width:0; }
+.event-draw-player > strong { display:block; }
+.event-draw-status { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.event-draw-status:has(> *) { margin-top:3px; }
+.event-draw-status .event-draw-replacement { color:#ffdba9; background:#4c3430; border-color:#986742; }
+.event-draw-seat .copy-game-id { margin:0; }
+
+/* Align event actions without tying their positions to player-name length. */
+.page-head:has(+ .event-detail-grid) > .actions {
+  justify-content:flex-end;
+  align-items:stretch;
+}
+.page-head:has(+ .event-detail-grid) > .actions :is(button,.btn),
+.event-detail-grid .actions > :is(button,.btn),
+.event-detail-grid form > button {
+  min-height:44px;
+}
+.event-detail-grid .actions { align-items:center; }
+.event-detail-grid :is(.reward-form,.score-actions) .actions,
+.event-detail-grid .score-actions { justify-content:flex-end; }
+.event-detail-grid .event-prize-pool .row > .actions {
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  text-align:right;
+}
+.event-detail-grid {
+  --event-roster-number-width:28px;
+  --event-roster-action-width:88px;
+}
+.event-detail-grid .event-draws .event-draw-grid,
+.event-detail-grid .registration-grid {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));
+}
+.event-detail-grid :is(.registration-grid li,.event-draws .event-draw-seat) {
+  display:grid;
+  grid-template-columns:var(--event-roster-number-width) minmax(0,1fr) var(--event-roster-action-width);
+  column-gap:8px;
+}
+.event-detail-grid :is(.registration-number,.event-draw-seat .seat-number) {
+  justify-self:center;
+  font-variant-numeric:tabular-nums;
+}
+.event-detail-grid :is(.registration-grid,.event-draw-seat) .copy-game-id {
+  margin:0;
+  width:100%;
+  justify-self:stretch;
+}
+.event-report .score-entry {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;
+}
+.event-report .score-entry .event-seat-name { grid-column:1; }
+.event-report .score-entry > [data-action^="event-replace:"] { grid-column:2; }
+.event-report .score-entry > :is(.rank-picker,.event-score-state) {
+  grid-column:3;
+  justify-self:end;
+}
+.event-report .score-entry:has(.rank-picker[open]) .event-seat-name { max-width:none; min-height:0; }
+.event-report .score-entry > .rank-picker[open] { grid-column:1/-1; justify-self:stretch; }
+.event-report .rank-picker[open] summary { position:static; width:max-content; margin-inline-start:auto; }
+@media (max-width:520px) {
+  .page-head:has(+ .event-detail-grid) > .actions { justify-content:stretch; }
+  .page-head:has(+ .event-detail-grid) > .actions :is(button,.btn) { flex:1 1 auto; }
+  .event-report .score-entry { grid-template-columns:minmax(0,1fr) auto; }
+  .event-report .score-entry > :is([data-action^="event-replace:"],.rank-picker,.event-score-state) { grid-column:2; }
+}
+
+.player-view .player-shell .event-draws li.event-draw-seat,
+.player-shell .event-report .score-entries > .score-entry { padding-inline:10px; }
+.player-view .player-shell .event-detail-grid .registration-grid li { padding-inline:10px; }
+
+/* Single-table rounds use the full roster width; multi-table rounds retain equal cards. */
+.event-draws .event-draw-grid > .event-draw-table:only-child { grid-column:1/-1; }
+.event-draws .event-draw-table > ol,
+.event-report .score-entries:not(:has(.rank-picker[open])) {
+  display:grid;
+  grid-auto-rows:1fr;
+  gap:4px;
+}
+.player-view .player-shell .event-draws li.event-draw-seat,
+.player-view .player-shell .event-report .score-entries > .score-entry {
+  min-height:56px;
+  margin-block:0;
+  padding-block:6px;
+}
+.event-draws .event-draw-table:only-child .event-draw-player {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 10px;
+}
+.event-draws .event-draw-table:only-child .event-draw-status { margin-top:0; }
+.event-draws .event-draw-seat:nth-child(even):not(:has(.achievement-badge)),
+.event-report .score-entry:nth-child(even):not(:has(.achievement-badge)) {
+  background:#ffffff06;
+  border-radius:8px;
+}
+
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths) {
+  --constellation-line:#dbc5ff;
+  --constellation-trails:
+    radial-gradient(circle at 108% -80%,transparent calc(29% - 1px),#a9baff32 29%,transparent calc(29% + 1px));
+  --sky-period:15s;
+  --meteor-origin:86% 16%;
+  --sky-delay:-2s;
+  --constellation-nebula-cool:#6c66c05c;
+  --constellation-nebula-warm:#a365b332;
+  --constellation-path:polygon(10% 66%,36% 28%,63% 56%,63% 58%,36% 30%,10% 68%);
+  --constellation-stars:
+    radial-gradient(circle at 10% 67%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 36% 29%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 63% 57%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px);
+  --constellation-sparks:
+    radial-gradient(circle at 3% 32%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 25% 77%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 47% 14%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 80% 55%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="3"]) {
+  --constellation-line:#e9d7ff;
+  --constellation-trails:
+    radial-gradient(circle at 108% -80%,transparent calc(23% - 1px),#a9baff32 23%,transparent calc(23% + 1px)),
+    radial-gradient(circle at 108% -80%,transparent calc(36% - 1px),#c8b0ee2b 36%,transparent calc(36% + 1px));
+  --sky-period:12s;
+  --meteor-origin:72% 12%;
+  --sky-delay:-5s;
+  --constellation-nebula-cool:#7468df65;
+  --constellation-nebula-warm:#c16cbe47;
+  --constellation-path:polygon(6% 66%,24% 28%,43% 49%,60% 22%,83% 61%,83% 63%,60% 24%,43% 51%,24% 30%,6% 68%);
+  --constellation-stars:
+    radial-gradient(circle at 6% 67%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 24% 29%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 43% 50%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 60% 23%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 83% 62%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px);
+  --constellation-sparks:
+    radial-gradient(circle at 7% 19%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 18% 74%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 31% 11%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 44% 84%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 57% 66%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 72% 34%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 92% 76%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="5"]) {
+  --constellation-line:#ffe1a2;
+  --constellation-trails:
+    radial-gradient(circle at 108% -80%,transparent calc(19% - 1px),#a9baff32 19%,transparent calc(19% + 1px)),
+    radial-gradient(circle at 108% -80%,transparent calc(29% - 1px),#c8b0ee2b 29%,transparent calc(29% + 1px)),
+    radial-gradient(circle at 108% -80%,transparent calc(42% - 1px),#f1ca9c39 42%,transparent calc(42% + 1px));
+  --sky-period:9s;
+  --meteor-origin:94% 8%;
+  --sky-delay:-3s;
+  --constellation-nebula-cool:#7266d96a;
+  --constellation-nebula-warm:#e6a66d57;
+  --constellation-path:polygon(4% 67%,20% 35%,35% 59%,53% 19%,68% 44%,82% 27%,96% 66%,96% 68%,82% 29%,68% 46%,53% 21%,35% 61%,20% 37%,4% 69%);
+  --constellation-stars:
+    radial-gradient(circle at 4% 68%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 20% 36%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 35% 60%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 53% 20%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 68% 45%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 82% 28%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
+    radial-gradient(circle at 96% 67%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px);
+  --constellation-sparks:
+    radial-gradient(circle at 5% 17%,#fff4da 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 12% 81%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 26% 55%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 31% 13%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 42% 78%,#fff4da 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 48% 45%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 62% 9%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
+    radial-gradient(circle at 71% 79%,#cbb9ff 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 86% 51%,#fff4da 0 .55px,transparent 1.7px),
+    radial-gradient(circle at 95% 22%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before {
+  left:1px; right:1px;
+  background:var(--constellation-line);
+  clip-path:var(--constellation-path);
+  animation:constellation-trace 7.4s ease-in-out infinite alternate;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:1px; bottom:1px; left:1px; right:1px;
+  border-radius:inherit;
+  pointer-events:none;
+  --stationary-stars:center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center;
+  background-image:
+    radial-gradient(circle at 7% 70%,#fffdf4 0 .65px,#fff3c8 1px,#ffc88791 1.9px,#cb9dff4d 3px,transparent 5px),
+    conic-gradient(from 69deg at 7% 70%,transparent 0deg,#91bbff50 8deg,#e5d9ffbd 12deg,#ffecc2e8 13deg,transparent 15deg),
+    radial-gradient(ellipse at 24% 58%,#d6a7ff42, #8d9fff22 28%,transparent 64%),
+    radial-gradient(ellipse at 22% 64%,var(--constellation-nebula-cool),transparent 76%),
+    radial-gradient(ellipse at 77% 28%,var(--constellation-nebula-warm),transparent 73%),
+    var(--constellation-stars),
+    var(--constellation-sparks),
+    var(--constellation-trails);
+  --sky-layer-sizes:124% 118%, 128% 116%, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto;
+  background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars);
+  background-repeat:no-repeat;
+  animation:constellation-twinkle 5.4s ease-in-out -2s infinite,
+    constellation-sky-flow var(--sky-period) linear var(--sky-delay) infinite;
+}
+@keyframes constellation-trace {
+  from { opacity:.14; }
+  to { opacity:.49; }
+}
+@keyframes constellation-twinkle {
+  0%,100% { opacity:.43; transform:translate(0,1px); }
+  31% { opacity:.76; transform:translate(-.5%,-1px); }
+  62% { opacity:.92; transform:translate(0,-1px); }
+}
+@keyframes constellation-sky-flow {
+  0% { background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars); }
+  66% { background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 66% 31%, 32% 60%, var(--stationary-stars); }
+  68% {
+    background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 68% 29%, 30% 62%, var(--stationary-stars);
+    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  }
+  69% {
+    background-size:21px 13px, 21px 13px, 32px 18px, var(--sky-layer-sizes);
+    animation-timing-function:cubic-bezier(.19,.64,.44,1);
+  }
+  72% { background-size:69px 17px, 69px 17px, 83px 25px, var(--sky-layer-sizes); }
+  74% {
+    background-position:26% 72%, 26% 72%, 28% 72%, 71% 27%, 26% 64%, var(--stationary-stars);
+    background-size:47px 13px, 47px 13px, 66px 18px, var(--sky-layer-sizes);
+  }
+  76% {
+    background-position:17% 81%, 17% 81%, 21% 80%, 72% 25%, 24% 65%, var(--stationary-stars);
+    background-size:0 0, 0 0, 41px 9px, var(--sky-layer-sizes);
+  }
+  80% {
+    background-position:var(--meteor-origin), var(--meteor-origin), 21% 80%, 72% 25%, 24% 65%, var(--stationary-stars);
+    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  }
+  100% {
+    background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars);
+    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::after { animation:none; opacity:.48; }
+}
+
+/* Championship light is warmer and more directional than the eighth-place sky. */
+.wins .achievement-emblem {
+  background:
+    radial-gradient(circle at 50% 50%,transparent 53%,#e9bb705c 57%,transparent 63%),
+    conic-gradient(from 14deg,#342236,#79504a,#2c2030,#623947,#342236);
+  box-shadow:inset 0 0 0 1px #171221,inset 0 0 9px #ed9e4f59;
+}
+/* The bright disc masks the inner ends of the corona rays. */
+.wins .achievement-emblem::before {
+  inset:8%;
+  border-radius:50%;
+  background:
+    radial-gradient(circle at 46% 42%,#fff7da 0 17%,#ffdb97 25%,#ed9a51 34%,#a3462b 39%,transparent 43%),
+    repeating-conic-gradient(from 0deg,#ffc877 0 9deg,transparent 12deg 45deg);
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths)) {
+  background:linear-gradient(104deg,#201c29 10%,#292031 59%,#372533);
+  --crown-glow:#e8a05158;
+  --crown-warmth:#ad483b36;
+  --solar-origin:80% 105%;
+  --solar-radius:17%;
+  --solar-loop:78% 74%;
+  --solar-edge:#ffd08d9e;
+  --crown-trails:
+    radial-gradient(circle at 106% -90%,transparent calc(28% - 1px),#a8bded36 28%,transparent calc(28% + 1px));
+  --crown-cycle:9s;
+  --crown-embers:
+    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="3"]):not(:has(.achievement-badge.eighths)) {
+  --crown-glow:#ffd06b74;
+  --crown-warmth:#b5573d55;
+  --solar-origin:73% 103%;
+  --solar-radius:23%;
+  --solar-loop:68% 62%;
+  --solar-edge:#ffe3a1c0;
+  --crown-trails:
+    radial-gradient(circle at 106% -90%,transparent calc(21% - 1px),#a8bded36 21%,transparent calc(21% + 1px)),
+    radial-gradient(circle at 106% -90%,transparent calc(35% - 1px),#e7b18f55 35%,transparent calc(35% + 1px));
+  --crown-cycle:7.8s;
+  --crown-embers:
+    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
+    radial-gradient(circle at 23% 25%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 57% 43%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 84% 25%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="5"]):not(:has(.achievement-badge.eighths)) {
+  --crown-glow:#ffe89791;
+  --crown-warmth:#e21e794a;
+  --solar-origin:69% 104%;
+  --solar-radius:28%;
+  --solar-loop:61% 44%;
+  --solar-edge:#fff1b8df;
+  --crown-trails:
+    radial-gradient(circle at 106% -90%,transparent calc(18% - 1px),#a8bded36 18%,transparent calc(18% + 1px)),
+    radial-gradient(circle at 106% -90%,transparent calc(29% - 1px),#e7b18f55 29%,transparent calc(29% + 1px)),
+    radial-gradient(circle at 106% -90%,transparent calc(42% - 1px),#f5d8a94a 42%,transparent calc(42% + 1px));
+  --crown-cycle:6.3s;
+  --crown-embers:
+    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
+    radial-gradient(circle at 23% 25%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 57% 43%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 84% 25%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
+    radial-gradient(circle at 33% 79%,#fff2bb 0 .9px,transparent 3px),
+    radial-gradient(circle at 79% 77%,#adcaff 0 .55px,transparent 1.6px),
+    radial-gradient(circle at 93% 51%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
+  background:
+    radial-gradient(ellipse at var(--solar-loop),transparent 14%,var(--crown-warmth) 15%, transparent 17%),
+    radial-gradient(circle at var(--solar-origin),#342029 var(--solar-radius),var(--solar-edge) calc(var(--solar-radius) + 1%),transparent calc(var(--solar-radius) + 3%)),
+    radial-gradient(ellipse at var(--solar-origin),var(--crown-glow),transparent 69%),
+    radial-gradient(ellipse at 91% 67%,var(--crown-warmth),transparent 54%);
+  background-size:112% 112%;
+  animation:crown-radiance var(--crown-cycle) ease-in-out infinite alternate;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:1px; bottom:1px; left:1px; right:1px;
+  pointer-events:none;
+  border-radius:inherit;
+  background-image:var(--crown-embers), var(--crown-trails);
+  background-repeat:no-repeat;
+  animation:crown-embers 5.6s ease-in-out -1.5s infinite;
+}
+@keyframes crown-radiance {
+  from { opacity:.48; background-position:8% 42%; }
+  to { opacity:.84; background-position:35% 55%; }
+}
+@keyframes crown-embers {
+  0%,100% { opacity:.3; transform:translateY(2px); }
+  46% { opacity:.88; transform:translateY(-2px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { animation:none; opacity:.47; }
+}
+
+:is(.wins[data-level="2"],.wins [data-level="2"]) .achievement-emblem { border-color:#bb7954; }
+:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem {
+  border-color:#ecc17a;
+  box-shadow:inset 0 0 0 2px #3b2430, inset 0 0 0 3px #eab56d70;
+}
+:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem {
+  border-color:#ffe3a3;
+  background:
+    radial-gradient(circle at 50% 50%,transparent 51%,#ffe7aa79 56%,transparent 67%),
+    conic-gradient(from 12deg,#50374e,#aa7352,#33283e,#78583f,#50374e);
+  box-shadow:inset 0 0 0 1px #7d493b,0 0 7px #f5bc617d;
+}
+:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::before {
+  background:
+    radial-gradient(circle at 46% 42%,#fff9de 0 19%,#ffe1a1 27%,#ffb85f 35%,#b54a36 41%,transparent 45%),
+    repeating-conic-gradient(from 7deg,#ffd992 0 7deg,transparent 10deg 30deg);
+}
+:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::after {
+  inset:24%;
+  border:1px solid #fff0b580;
+  border-radius:50%;
+}
+:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::before {
+  inset:5%;
+  background:
+    radial-gradient(circle,#fffbe2 0 19%,#ffe0a1 27%,#ff914e 34%,#bd4d45 40%,transparent 44%),
+    repeating-conic-gradient(from 4deg,#fff4b7 0 5deg,#ed9b58 6deg,transparent 9deg 22.5deg);
+}
+:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::after {
+  inset:17%;
+  border:1px solid #ffe7b59e;
+  border-radius:50%;
+  box-shadow:0 0 5px #ffbf6580;
+}
+
+/* Solar emblems use separate motion from the roster background. */
+.wins .achievement-emblem::before {
+  animation:solar-disc-breathe 4.8s ease-in-out infinite;
+}
+:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::before {
+  animation:solar-corona-turn 16s linear infinite;
+}
+:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::after {
+  animation:solar-ring-breathe 4.5s ease-in-out -1s infinite;
+}
+:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::before {
+  animation:solar-corona-turn 11s linear infinite;
+}
+:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::after {
+  animation:solar-ring-breathe 3.6s ease-in-out -.8s infinite;
+  box-shadow:0 0 5px #ffbf6580,inset 0 0 0 2px #ffdd8e45;
+}
+@keyframes solar-disc-breathe {
+  0%,100% { transform:scale(.91); opacity:.78; }
+  48% { transform:scale(1.04); opacity:1; }
+}
+@keyframes solar-corona-turn {
+  from { transform:rotate(0deg); }
+  to { transform:rotate(360deg); }
+}
+@keyframes solar-ring-breathe {
+  0%,100% { opacity:.35; transform:scale(.9); }
+  50% { opacity:.88; transform:scale(1.14); }
+}
+.wins .achievement-track li[data-unlocked="false"] .achievement-emblem::before,
+.wins .achievement-track li[data-unlocked="false"] .achievement-emblem::after { animation:none; }
+@media (prefers-reduced-motion:reduce) {
+  .wins .achievement-emblem::before,
+  .wins .achievement-emblem::after { animation:none !important; }
+}
+
+.car-roster-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin-bottom:12px;
+}
+.car-roster-heading span { color:#d8bfae; font-size:.82rem; font-variant-numeric:tabular-nums; }
+.car-roster-list { display:grid; gap:7px; }
+.player-view .player-shell .live-roster .row.car-roster-member {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:8px 12px;
+  min-height:68px;
+  margin:0;
+  padding:9px 11px;
+  border:1px solid #564653;
+  border-radius:12px;
+  overflow:hidden;
+}
+.car-roster-member:not(:has(.achievement-badge)) { background:#201924; }
+.car-roster-identity strong { display:block; line-height:1.3; }
+.car-roster-meta,.car-roster-achievements { display:flex; align-items:center; flex-wrap:wrap; gap:3px 7px; }
+.car-roster-meta { margin-top:4px; min-height:25px; }
+.car-roster-achievements .achievement-badge { margin:0; }
+.car-roster-actions { justify-content:flex-end; }
+.car-roster-actions .copy-game-id { min-width:84px; }
+.live-roster .car-roster-member::before,.live-roster .car-roster-member::after {
+  mask-image:linear-gradient(90deg,#000a,#000 55%);
+}

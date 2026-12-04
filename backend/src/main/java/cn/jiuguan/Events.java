@@ -42,7 +42,7 @@ class Events {
     record Event(String id,String organizerId,String organizer,String title,int capacity,int confirmed,int waiting,
                  Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen,
                  Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent) {}
-    record Seat(int number,String displayName,Boolean advanced,String playerId) {}
+    record Seat(int number,String displayName,Boolean advanced,String playerId,boolean replacement) {}
     record Table(int number,int advanceCount,List<Seat> seats) {}
     record DrawRound(int number,boolean complete,List<Table> tables) {}
     record Registrant(String displayName,String status,String playerId) {}
@@ -108,12 +108,13 @@ class Events {
                         long tableId,long registrationId,Integer gameLimit,boolean team) {}
         var rows=db.sql("""
             SELECT st.stage_no,st.status,t.table_no,t.advance_count,s.seat_no,u.display_name,q.advanced,r.user_id,
-                   t.id,r.id,st.game_limit,e.advance_by_team_score
+                   t.id,r.id,st.game_limit,e.advance_by_team_score,de.source='replacement'
             FROM event_stages st JOIN events e ON e.id=st.event_id
             JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
             JOIN event_tables t ON t.draw_id=d.id
             JOIN event_table_seats s ON s.table_id=t.id AND s.vacated_at IS NULL
             JOIN event_registrations r ON r.id=s.registration_id
+            JOIN event_draw_entries de ON de.draw_id=d.id AND de.registration_id=r.id
             JOIN app_users u ON u.id=r.user_id
             LEFT JOIN event_stage_standings q ON q.stage_id=st.id AND q.registration_id=r.id
                 AND q.score_revision=(SELECT MAX(v.score_revision) FROM event_stage_standings v
@@ -125,7 +126,7 @@ class Events {
                 boolean advanced=rs.getBoolean(7);
                 Boolean outcome=complete&&advanceCount>0&&!rs.wasNull()?advanced:null;
                 return new DrawSeat(rs.getInt(1),complete,rs.getInt(3),advanceCount,
-                    new Seat(rs.getInt(5),rs.getString(6),outcome,rs.getString(8)),
+                    new Seat(rs.getInt(5),rs.getString(6),outcome,rs.getString(8),rs.getBoolean(13)),
                     rs.getLong(9),rs.getLong(10),rs.getObject(11,Integer.class),rs.getBoolean(12));
             }).list();
         var rounds=new java.util.LinkedHashMap<Integer,DrawRound>();
@@ -140,7 +141,7 @@ class Events {
                 var qualified=qualifiers.computeIfAbsent(row.tableId(),
                     desk->scores.settledTableQualifiers(desk,row.advanceCount(),row.gameLimit()));
                 seat=new Seat(seat.number(),seat.displayName(),
-                    qualified.map(ids->ids.contains(row.registrationId())).orElse(null),seat.playerId());
+                    qualified.map(ids->ids.contains(row.registrationId())).orElse(null),seat.playerId(),seat.replacement());
             }
             tables.getLast().seats().add(seat);
         }
@@ -238,11 +239,16 @@ class Events {
     void withdraw(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
         long actor=accounts.requirePlayer(auth).id();
         var event=lock(id);
-        if (!event.registrationOpen()) throw conflict(event.registrationPending()?"报名尚未开始":"报名已截止");
+        if (!List.of("registration_open","drawn","running","draw_blocked").contains(event.status()))
+            throw conflict("当前赛事状态不可弃权");
         String previous=registration(id,actor);
         if (!"confirmed".equals(previous)&&!"waitlisted".equals(previous)) return;
+        if ("confirmed".equals(previous) && List.of("drawn","running").contains(event.status())) {
+            scores.withdrawFromDraw(id,actor);
+            return;
+        }
         db.sql("UPDATE event_registrations SET status='withdrawn',team_id=NULL WHERE event_id=? AND user_id=?").params(id,actor).update();
-        if ("confirmed".equals(previous)) {
+        if ("confirmed".equals(previous) && event.status().equals("registration_open")) {
             db.sql("""
                 UPDATE event_registrations SET status='confirmed',confirmed_at=UTC_TIMESTAMP(6)
                 WHERE event_id=? AND status='waitlisted' ORDER BY applied_at,id LIMIT 1

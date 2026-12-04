@@ -211,6 +211,19 @@ history=call(path+"/scores")["history"]
 assert len(history)==2 and all(table["stage"]==1 and table["advanceCount"]==4 for table in history)
 assert {row["name"] for table in history for row in table["standings"] if row["advanced"]}==expected
 assert all([row["advanced"] for row in table["standings"]]==[True]*4+[False]*4 for table in history)
+desk=final["desks"][0]
+assert desk["canReplace"]
+absent=desk["seats"][0]
+previous=next(table for table in history if any(row["name"]==absent["name"] for row in table["standings"]))
+next_candidate=next(row["name"] for row in previous["standings"] if row["advanced"] is False)
+replace_path=path+"/scores/desks/"+desk["id"]+"/seats/"+absent["id"]+"/replace"
+call(replace_path,"POST",token=qualifiers[1],expected=403)
+assert call(replace_path,"POST",token=qualifiers[0])["replacementName"]==next_candidate
+new_final=call(path)["rounds"][1]["tables"][0]["seats"]
+assert absent["name"] not in {seat["displayName"] for seat in new_final}
+assert any(seat["displayName"]==next_candidate and seat["replacement"] for seat in new_final)
+assert call(path+"/scores")["history"]==history
+print("PASS: promoted player replacement by prior-table rank and preserved history")
 print("PASS: two-table qualifiers, tie-break ranking, public confirmed game history and automatic next-stage draw")
 
 deadline = datetime.now(timezone.utc) + timedelta(seconds=4)
@@ -506,7 +519,12 @@ desk_path=pre_path+"/scores/desks/"+desk["id"]
 first,second=desk["seats"][:2]
 call(desk_path+"/seats/"+first["id"]+"/replace","POST",token=players[1],expected=403)
 call(desk_path+"/games/1/seats/"+first["id"],"PUT",{"rank":1},players[0],409)
-assert call(desk_path+"/seats/"+first["id"]+"/replace","POST",token=players[0])["replacementName"]
+tokens_by_name={call("/me",token=token)["gameId"]:token for token in players[1:]}
+first_token=tokens_by_name[first["name"]]
+call(pre_path+"/registration","DELETE",token=first_token,expected=204)
+assert call(pre_path,token=first_token)["myRegistration"]=="removed"
+replaced=call(pre_path)["tables"][0]["seats"]
+assert next(seat for seat in replaced if seat["number"]==1)["displayName"]!=first["name"]
 assert call(desk_path+"/seats/"+second["id"]+"/replace","POST",token=players[0])["replacementName"] is None
 detail=call(pre_path)
 assert detail["event"]["status"]=="drawn" and detail["event"]["confirmed"]==7
