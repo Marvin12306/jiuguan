@@ -27,7 +27,7 @@
       <view class="row card-title-row"><text class="heading">第 {{round.number}} 局</text><text class="status-pill">{{round.status === 'confirmed' ? '已确认' : '名次登记'}}</text></view>
       <template wx:if="{{canEditCar}}" is="scoreProgress" data="{{reported:carReported,total:carScores.length}}" />
       <view wx:for="{{carScores}}" wx:key="playerId" class="score-line {{achievementThemes[item.playerId]}}">
-        <view class="row"><view>{{item.displayName}} <text wx:if="{{item.leaving}}" class="tag">已下车</text><template is="achievementBadges" data="{{badges:achievementBadges[item.playerId]}}" /></view>
+        <view class="row"><view>{{item.displayName}}<template is="belowMaoFeather" data="{{earned:achievementBadges[item.playerId].belowMao}}" /> <text wx:if="{{item.leaving}}" class="tag">已下车</text><template is="achievementBadges" data="{{badges:achievementBadges[item.playerId]}}" /></view>
           <button wx:if="{{canEditCar}}" class="compact" data-row="car-{{item.playerId}}" bindtap="toggleRank">{{item.rank ? '第 ' + item.rank + ' 名' : '选名次'}}</button>
           <text wx:else class="muted">{{item.rank ? '第 ' + item.rank + ' 名' : '待登记'}}</text>
         </view>
@@ -40,7 +40,7 @@
     <view wx:if="{{members.length}}" class="card stack">
       <view class="row car-roster-mini-heading"><text class="heading">车队成员</text><text class="tag">{{members.length}} / {{record.capacity}} 人</text></view>
       <view wx:for="{{members}}" wx:key="id" class="row score-line car-roster-mini-member {{achievementThemes[item.id]}}">
-        <view class="car-roster-mini-identity"><view class="car-roster-mini-name"><template is="copyablePlayerName" data="{{name:item.displayName,gameId:item.displayName}}" /></view>
+        <view class="car-roster-mini-identity"><view class="car-roster-mini-name"><template is="copyablePlayerName" data="{{name:item.displayName,gameId:item.displayName}}" /><template is="belowMaoFeather" data="{{earned:achievementBadges[item.id].belowMao}}" /></view>
           <view class="car-roster-mini-meta"><text class="muted">{{item.captain ? '队长' : '成员'}}</text><template is="achievementBadges" data="{{badges:achievementBadges[item.id]}}" /></view>
         </view>
         <view class="profile-id-actions"><button wx:if="{{item.removable}}" class="compact danger" data-id="{{item.id}}" bindtap="removeMember" disabled="{{busy}}">移出</button></view>
@@ -61,7 +61,7 @@
       <block wx:if="{{showRoster}}">
         <view wx:for="{{registrations}}" wx:for-item="group" wx:key="title" class="score-line">
           <view class="tag">{{group.title}}（{{group.people.length}}）</view>
-          <view wx:for="{{group.people}}" wx:for-item="person" wx:key="displayName" class="score-line {{achievementThemes[person.playerId]}}">{{index + 1}}. <template is="copyablePlayerName" data="{{name:person.displayName,gameId:person.displayName}}" /><text wx:if="{{teamLabels[person.displayName]}}" class="team-tag tone-{{teamLabels[person.displayName].tone}}">{{teamLabels[person.displayName].name}}</text><template is="achievementBadges" data="{{badges:achievementBadges[person.playerId]}}" /></view>
+          <view wx:for="{{group.people}}" wx:for-item="person" wx:key="displayName" class="score-line {{achievementThemes[person.playerId]}}">{{index + 1}}. <template is="copyablePlayerName" data="{{name:person.displayName,gameId:person.displayName}}" /><template is="belowMaoFeather" data="{{earned:achievementBadges[person.playerId].belowMao}}" /><text wx:if="{{teamLabels[person.displayName]}}" class="team-tag tone-{{teamLabels[person.displayName].tone}}">{{teamLabels[person.displayName].name}}</text><template is="achievementBadges" data="{{badges:achievementBadges[person.playerId]}}" /></view>
           <text wx:if="{{!group.people.length}}" class="muted">暂无</text>
         </view>
       </block>
@@ -93,7 +93,7 @@
       <view class="row card-title-row"><text class="heading">第 {{desk.number}} 桌</text><text class="status-pill">{{desk.complete ? '已完成' : '第 ' + desk.nextGame + ' 局'}}</text></view>
       <template wx:if="{{desk.open && desk.seats.length}}" is="scoreProgress" data="{{reported:desk.reported,total:desk.seats.length}}" />
       <view wx:for="{{desk.seats}}" wx:for-item="seat" wx:key="id" class="score-line {{achievementThemes[seat.playerId]}}">
-        <view class="row"><view>{{seat.name}}<text wx:if="{{teamLabels[seat.name]}}" class="team-tag tone-{{teamLabels[seat.name].tone}}">{{teamLabels[seat.name].name}}</text> <text wx:if="{{seat.onCheck}}" class="tag">已听牌</text><template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" /></view>
+        <view class="row"><view>{{seat.name}}<template is="belowMaoFeather" data="{{earned:achievementBadges[seat.playerId].belowMao}}" /><text wx:if="{{teamLabels[seat.name]}}" class="team-tag tone-{{teamLabels[seat.name].tone}}">{{teamLabels[seat.name].name}}</text> <text wx:if="{{seat.onCheck}}" class="tag">已听牌</text><template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" /></view>
           <button wx:if="{{seat.editable}}" class="compact" data-row="{{desk.id}}-{{seat.id}}" bindtap="toggleRank">{{seat.rank ? '第 ' + seat.rank + ' 名' : '选名次'}}</button>
           <text wx:else class="muted">{{seat.rank ? '第 ' + seat.rank + ' 名' : ''}}</text>
         </view>
@@ -109,7 +109,7 @@
         <view wx:for="{{table.seats}}" wx:for-item="seat" wx:key="number" class="row event-draw-mini-seat {{achievementThemes[seat.playerId]}}">
           <text class="event-draw-mini-number">{{seat.number}}</text>
           <view class="event-draw-mini-player">
-            <template is="copyablePlayerName" data="{{name:seat.displayName,gameId:seat.displayName}}" />
+            <template is="copyablePlayerName" data="{{name:seat.displayName,gameId:seat.displayName}}" /><template is="belowMaoFeather" data="{{earned:achievementBadges[seat.playerId].belowMao}}" />
             <view class="event-draw-mini-status">
               <text wx:if="{{teamLabels[seat.displayName]}}" class="team-tag tone-{{teamLabels[seat.displayName].tone}}">{{teamLabels[seat.displayName].name}}</text>
               <template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" />
@@ -124,7 +124,7 @@
     </view>
     <view wx:if="{{results.length}}" class="card stack">
       <view class="heading">最终排名</view>
-      <view wx:for="{{results}}" wx:key="rank" class="row {{achievementThemes[item.playerId]}}"><view>{{item.rank}}. {{item.name}}<template is="achievementBadges" data="{{badges:achievementBadges[item.playerId]}}" /></view><text>{{item.points}} 分</text></view>
+      <view wx:for="{{results}}" wx:key="rank" class="row {{achievementThemes[item.playerId]}}"><view>{{item.rank}}. {{item.name}}<template is="belowMaoFeather" data="{{earned:achievementBadges[item.playerId].belowMao}}" /><template is="achievementBadges" data="{{badges:achievementBadges[item.playerId]}}" /></view><text>{{item.points}} 分</text></view>
     </view>
     <view wx:if="{{history.length}}" class="card stack">
       <view class="heading">各轮战绩与积分</view>

@@ -209,7 +209,12 @@ page {
 .achievement-emblem::before { inset:13%; }
 .eighths .achievement-emblem {
   border-radius:32%;
-  background:radial-gradient(ellipse at 33% 28%,#51467f,#21182e 76%);
+  background:
+    radial-gradient(ellipse at 18% 29%,#6377b563,transparent 57%),
+    radial-gradient(ellipse at 83% 70%,var(--emblem-warm),transparent 60%),
+    linear-gradient(145deg,#272947,#1c182e 70%,#24203a);
+  border-color:#bdade55e;
+  box-shadow:inset 0 0 0 1px #14112780;
 }
 .eighths .achievement-emblem::before {
   content:"";
@@ -219,6 +224,28 @@ page {
   background:var(--eighths-emblem-arcs);
   -webkit-mask-image:linear-gradient(118deg,transparent 6%,#000 29% 72%,transparent 94%);
   mask-image:linear-gradient(118deg,transparent 6%,#000 29% 72%,transparent 94%);
+  animation:eighths-emblem-orbit 5.8s ease-in-out infinite alternate;
+}
+.eighths .achievement-emblem::after {
+  content:"";
+  position:absolute;
+  inset:1px;
+  border-radius:inherit;
+  pointer-events:none;
+  background:linear-gradient(123deg,transparent 33%,#cadbff16 47%,#f4daff28 51%,transparent 66%) 100% / 250% 100%;
+  animation:eighths-emblem-sheen 7.4s ease-in-out infinite;
+}
+@keyframes eighths-emblem-orbit {
+  from { opacity:.48; transform:translate(-1%,1%) rotate(-5deg); }
+  to { opacity:.93; transform:translate(1%,-1%) rotate(5deg); }
+}
+@keyframes eighths-emblem-sheen {
+  0%,22% { opacity:0; background-position:100%; }
+  47% { opacity:.78; }
+  76%,100% { opacity:0; background-position:0%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .eighths .achievement-emblem::before,.eighths .achievement-emblem::after { animation:none; }
 }
 .eighths .streak-star {
   position:absolute;
@@ -267,15 +294,18 @@ page {
 }
 
 .eighths .star-map-2 {
+  --emblem-warm:#6966b663;
   --eighths-emblem-arcs:
     radial-gradient(ellipse 30% 38% at 48% 40%,transparent 93%,#8eacf34a 96%,#d1e0ffb8 98%,transparent 100%);
 }
 .eighths .star-map-3 {
+  --emblem-warm:#a46fa66a;
   --eighths-emblem-arcs:
     radial-gradient(ellipse 32% 30% at 43% 51%,transparent 93%,#79aef447 96%,#a9e1ffb8 98%,transparent 100%),
     radial-gradient(ellipse 29% 32% at 60% 49%,transparent 93%,#ae8ef350 96%,#e5cbffb8 98%,transparent 100%);
 }
 .eighths .star-map-5 {
+  --emblem-warm:#bc79666b;
   --eighths-emblem-arcs:
     radial-gradient(ellipse 39% 35% at 50% 48%,transparent 94%,#ac99ff54 96%,#e5d4ffa8 98%,transparent 100%),
     radial-gradient(ellipse 23% 26% at 40% 54%,transparent 93%,#a499f05c 96%,#d9cfffbc 98%,transparent 100%),
@@ -309,8 +339,7 @@ page {
   inset:8%;
   border-radius:50%;
   background:
-    radial-gradient(circle at 46% 42%,#fff7da 0 17%,#ffdb97 25%,#ed9a51 34%,#a3462b 39%,transparent 43%),
-    repeating-conic-gradient(from 0deg,#ffc877 0 9deg,transparent 12deg 45deg);
+    radial-gradient(circle at 46% 42%,#fff7da 0 17%,#ffdb97 25%,#ed9a51 34%,#a3462b 39%,transparent 43%);
 }
 .achievement-crown {
   background:linear-gradient(104deg,#201c29 10%,#292031 59%,#372533);
@@ -417,8 +446,7 @@ page {
 }
 .wins.level-3 .achievement-emblem::before,.wins .level-3 .achievement-emblem::before {
   background:
-    radial-gradient(circle at 46% 42%,#fff9de 0 19%,#ffe1a1 27%,#ffb85f 35%,#b54a36 41%,transparent 45%),
-    repeating-conic-gradient(from 7deg,#ffd992 0 7deg,transparent 10deg 30deg);
+    radial-gradient(circle at 46% 42%,#fff9de 0 19%,#ffe1a1 27%,#ffb85f 35%,#b54a36 41%,transparent 45%);
 }
 .wins.level-3 .achievement-emblem::after,.wins .level-3 .achievement-emblem::after {
   inset:24%;
@@ -428,8 +456,7 @@ page {
 .wins.level-5 .achievement-emblem::before,.wins .level-5 .achievement-emblem::before {
   inset:5%;
   background:
-    radial-gradient(circle,#fffbe2 0 19%,#ffe0a1 27%,#ff914e 34%,#bd4d45 40%,transparent 44%),
-    repeating-conic-gradient(from 4deg,#fff4b7 0 5deg,#ed9b58 6deg,transparent 9deg 22.5deg);
+    radial-gradient(circle,#fffbe2 0 19%,#ffe0a1 27%,#ff914e 34%,#bd4d45 40%,transparent 44%);
 }
 .wins.level-5 .achievement-emblem::after,.wins .level-5 .achievement-emblem::after {
   inset:17%;
@@ -541,42 +568,111 @@ page {
   .crown-background-art { display:none; }
 }
 
-/* Low curved flames stay on the rim and leave the emblem face clear. */
-.wins .achievement-emblem { isolation:isolate; }
-.crown-flames {
-  --flame-height:51%;
-  --flame-tip:#ffce79;
+
+.below-mao-feather {
+  position:relative;
+  display:inline-block;
+  flex:none;
+  width:.86em;
+  height:1.28em;
+  margin-left:.4em;
+  margin-right:.18em;
+  vertical-align:-.24em;
+  transform:rotate(31deg);
+  transform-origin:47% 90%;
+  filter:drop-shadow(0 0 2px #ffcf8270);
+  animation:below-mao-feather-sway 4.8s ease-in-out infinite;
+}
+.below-mao-feather::before,.below-mao-feather::after {
+  content:"";
   position:absolute;
-  z-index:-1;
-  inset:-10% -14% -5%;
   pointer-events:none;
-  -webkit-mask-image:radial-gradient(ellipse at center,transparent 52%,#000 68%);
-  mask-image:radial-gradient(ellipse at center,transparent 52%,#000 68%);
 }
-.crown-flames > .crown-flame {
-  position:absolute;
-  bottom:23%;
-  width:23%;
-  height:var(--flame-height);
-  border-radius:82% 18% 58% 42% / 76% 61% 39% 24%;
-  transform-origin:52% 94%;
+.below-mao-feather::before {
+  inset:0 0 13%;
   background:
-    radial-gradient(ellipse at 51% 85%,#ffab4990,transparent 69%),
-    radial-gradient(ellipse at 48% 53%,var(--flame-tip) 2%,#ec7b34af 34%,#c848233f 65%,transparent 79%);
-  animation:crown-flame-rise 1.15s ease-in-out infinite alternate;
+    linear-gradient(142deg,transparent 38%,#fff3b97d 46%,#fffbe9 49%,#ffc76590 52%,transparent 60%) 100% 80% / 240% 220% no-repeat,
+    linear-gradient(155deg,#fffef4 14%,#e5e6ec 39%,#b5bccb 49%,#fff5de 57%,#d5dbe5 79%);
+  animation:below-mao-feather-shine 5.6s ease-in-out infinite;
+  clip-path:polygon(48% 1%,62% 0,76% 5%,86% 15%,89% 24%,80% 35%,98% 27%,95% 41%,78% 56%,98% 48%,91% 64%,72% 77%,87% 72%,76% 85%,54% 100%,41% 99%,22% 91%,10% 77%,25% 82%,9% 66%,2% 50%,20% 60%,7% 42%,10% 24%,25% 35%,23% 19%,33% 9%);
 }
-.crown-flames > .crown-flame:nth-child(1) { left:1%; --flame-angle:-27deg; animation-delay:-.23s; }
-.crown-flames > .crown-flame:nth-child(2) { left:17%; bottom:36%; --flame-angle:-13deg; animation-delay:-.61s; }
-.crown-flames > .crown-flame:nth-child(3) { left:38%; bottom:43%; --flame-angle:4deg; animation-delay:-.36s; }
-.crown-flames > .crown-flame:nth-child(4) { left:59%; bottom:36%; --flame-angle:17deg; animation-delay:-.71s; }
-.crown-flames > .crown-flame:nth-child(5) { left:76%; --flame-angle:29deg; animation-delay:-.47s; }
-@keyframes crown-flame-rise {
-  from { opacity:.55; transform:rotate(var(--flame-angle)) scale(.85,.87); }
-  to { opacity:.94; transform:rotate(calc(var(--flame-angle) + 5deg)) scale(1,1.10); }
+.below-mao-feather::after {
+  top:13%; bottom:0; left:47%; width:10%;
+  border-radius:90% 25% 70% 50%;
+  background:linear-gradient(#775a48 12%,#a37a58 58%,#fff4d3 81%,#e8d8bc);
+  transform:rotate(5deg);
+}
+
+@keyframes below-mao-feather-sway {
+  0%,100% { transform:rotate(31deg); }
+  34% { transform:translateY(-.7px) rotate(23deg); }
+  70% { transform:translateY(-.25px) rotate(36deg); }
+}
+@keyframes below-mao-feather-shine {
+  0%,24% { background-position:100% 80%,center; }
+  63%,100% { background-position:0% 22%,center; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .crown-flames > .crown-flame { animation:none; transform:rotate(var(--flame-angle)) scale(.92); }
+  .below-mao-feather,.below-mao-feather::before { animation:none; }
 }
-.wins.level-2 .crown-flames,.wins .level-2 .crown-flames { --flame-height:44%; }
-.wins.level-5 .crown-flames,.wins .level-5 .crown-flames { --flame-height:59%; --flame-tip:#ffe0a2; }
-.achievement-step:not(.unlocked) .crown-flames { display:none; }
+
+.achievement-badge.wins,.achievement-badge.eighths {
+  gap:12rpx;
+  padding:6rpx 14rpx 6rpx 8rpx;
+  border-radius:18rpx;
+  font-size:23rpx;
+  line-height:1.25;
+}
+.achievement-badge.wins { --streak-edge:#9d7045; background:linear-gradient(125deg,#4a3026,#211a2a 74%); }
+.achievement-badge.eighths { --streak-edge:#8766a2; background:linear-gradient(125deg,#3b2952,#211a2a 74%); }
+.achievement-badge.wins.level-2,.achievement-badge.eighths.level-2 { box-shadow:none; }
+.achievement-badge.wins.level-3,.achievement-badge.eighths.level-3 { box-shadow:inset 0 1px #ffffff21; }
+.achievement-badge.wins.level-5,.achievement-badge.eighths.level-5 {
+  border-color:var(--streak-edge);
+  box-shadow:inset 0 0 0 1rpx #ffffff24,0 0 10rpx #e0a8c32e;
+}
+.achievement-badge.wins .achievement-emblem,.achievement-badge.eighths .achievement-emblem { width:44rpx; height:44rpx; }
+.achievement-tile.wins,.achievement-tile.eighths { border-radius:24rpx; }
+.achievement-tile.wins { background:linear-gradient(140deg,#4a3026,#231b2d 64%); }
+.achievement-tile.eighths { background:linear-gradient(140deg,#3b2952,#231b2d 64%); }
+.achievement-tile.wins .achievement-step,.achievement-tile.eighths .achievement-step { padding-block:12rpx; }
+.achievement-tile.eighths .achievement-step:not(.unlocked) .achievement-emblem::before,
+.achievement-tile.eighths .achievement-step:not(.unlocked) .achievement-emblem::after { animation:none; }
+
+/* Layered corona: narrow primary rays and a shorter, softer secondary halo. */
+.wins .achievement-emblem { isolation:isolate; }
+.solar-rays {
+  position:absolute;
+  inset:2%;
+  z-index:-1;
+  border-radius:50%;
+  pointer-events:none;
+  --sun-ray-color:#ffbf72;
+  --sun-ray-step:45deg;
+  --sun-ray-duration:18s;
+}
+.solar-rays::before,.solar-rays::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  pointer-events:none;
+}
+.solar-rays::before {
+  background:repeating-conic-gradient(from 3deg,transparent 0deg,#dd6e38 2deg,var(--sun-ray-color) 4deg,#e2773fa8 6deg,transparent 9deg var(--sun-ray-step));
+  -webkit-mask-image:radial-gradient(circle,transparent 26%,#000 34% 57%,transparent 72%);
+  mask-image:radial-gradient(circle,transparent 26%,#000 34% 57%,transparent 72%);
+  animation:solar-corona-turn var(--sun-ray-duration) linear infinite;
+}
+.solar-rays::after {
+  background:repeating-conic-gradient(from 18deg,#ffd18a 0deg,transparent 6deg 29deg);
+  -webkit-mask-image:radial-gradient(circle,transparent 28%,#0009 40%,#0003 55%,transparent 65%);
+  mask-image:radial-gradient(circle,transparent 28%,#0009 40%,#0003 55%,transparent 65%);
+  animation:solar-disc-breathe 5.2s ease-in-out infinite;
+}
+.wins.level-3 .solar-rays,.wins .level-3 .solar-rays { --sun-ray-step:36deg; --sun-ray-color:#ffe3a0; --sun-ray-duration:15s; }
+.wins.level-5 .solar-rays,.wins .level-5 .solar-rays { --sun-ray-step:30deg; --sun-ray-color:#fff0be; --sun-ray-duration:12s; }
+@media (prefers-reduced-motion:reduce) {
+  .solar-rays::before,.solar-rays::after { animation:none; }
+}
+.achievement-step:not(.unlocked) .solar-rays::before,.achievement-step:not(.unlocked) .solar-rays::after { animation:none; }

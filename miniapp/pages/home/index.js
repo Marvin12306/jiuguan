@@ -54,7 +54,7 @@ Page({
           return;
         }
         if (revision !== this.revision) return;
-        this.setData({ profile, stats:[
+        this.setData({ profile, belowMao:!!stats.achievements?.belowMao, stats:[
           { title:"日常车队", metrics:metrics(stats.casual,"发车次数",stats.carsHosted ?? "—","对局次数"),
             achievements:achievements(stats.achievements?.casual), goldenDriver:stats.achievements?.goldenDriver },
           { title:"赛事战绩", metrics:metrics(stats.competition,"参赛场次",stats.eventsPlayed), achievements:achievements(stats.achievements?.competition) }

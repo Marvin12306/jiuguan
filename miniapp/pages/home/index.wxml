@@ -53,7 +53,7 @@
   <block wx:elif="{{profile}}">
     <view class="card profile-identity">
       <view class="profile-mark">{{profileMark}}</view>
-      <view class="profile-name"><view class="heading"><template is="copyablePlayerName" data="{{name:profile.displayName,gameId:profile.gameId}}" /></view><text class="muted">国服战网 ID</text></view>
+      <view class="profile-name"><view class="heading"><template is="copyablePlayerName" data="{{name:profile.displayName,gameId:profile.gameId}}" /><template is="belowMaoFeather" data="{{earned:belowMao}}" /></view><text class="muted">国服战网 ID</text></view>
       <view class="profile-id-actions"><button class="compact" bindtap="toggleEditId">{{editingId ? '取消' : '修改'}}</button></view>
     </view>
     <form wx:if="{{editingId}}" class="card stack" bindsubmit="updateGameId">

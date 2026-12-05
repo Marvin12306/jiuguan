@@ -1,12 +1,13 @@
+<template name="belowMaoFeather">
+  <view wx:if="{{earned}}" class="below-mao-feather" role="img" aria-label="毛之下成就"></view>
+</template>
 <template name="driverEmblem"><view class="achievement-emblem" aria-hidden="true"><view class="driver-wheel"></view></view></template>
 <template name="streakEmblem">
   <view class="achievement-emblem {{kind === 'eighths' ? 'star-map-' + tier : ''}}" aria-hidden="true">
     <block wx:if="{{kind === 'eighths'}}">
       <view wx:for="{{tier === 5 ? [1,2,3,4,5,6,7,8,9] : tier === 3 ? [1,2,3,4,5,6] : [1,2,3]}}" wx:key="*this" class="streak-star star-{{item}}"></view>
     </block>
-    <view wx:elif="{{kind === 'wins'}}" class="crown-flames">
-      <view wx:for="{{[1,2,3,4,5]}}" wx:key="*this" class="crown-flame"></view>
-    </view>
+    <view wx:elif="{{kind === 'wins'}}" class="solar-rays"></view>
   </view>
 </template>
 <template name="achievementBadges">
