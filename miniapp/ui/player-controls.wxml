@@ -1,14 +1,22 @@
+<template name="driverEmblem"><view class="achievement-emblem" aria-hidden="true"><view class="driver-wheel"></view></view></template>
 <template name="streakEmblem">
-  <view class="achievement-emblem" aria-hidden="true">
+  <view class="achievement-emblem {{kind === 'eighths' ? 'star-map-' + tier : ''}}" aria-hidden="true">
     <block wx:if="{{kind === 'eighths'}}">
       <view wx:for="{{tier === 5 ? [1,2,3,4,5,6,7,8,9] : tier === 3 ? [1,2,3,4,5,6] : [1,2,3]}}" wx:key="*this" class="streak-star star-{{item}}"></view>
     </block>
+    <view wx:elif="{{kind === 'wins'}}" class="crown-flames">
+      <view wx:for="{{[1,2,3,4,5]}}" wx:key="*this" class="crown-flame"></view>
+    </view>
   </view>
 </template>
 <template name="achievementBadges">
-  <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><view class="achievement-emblem" aria-hidden="true"></view><text>{{badges.wins}}连冠</text></view>
+  <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><template is="streakEmblem" data="{{kind:'wins',tier:badges.wins}}" /><text>{{badges.wins}}连冠</text></view>
   <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><template is="streakEmblem" data="{{kind:'eighths',tier:badges.eighths}}" /><text>{{badges.eighths}}连八</text></view>
-  <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><view class="achievement-emblem" aria-hidden="true"></view><text>黄金车夫</text></view>
+  <image wx:if="{{badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5}}" class="eighths-background-art"
+    src="/assets/eighths-background-{{badges.eighths}}.png" mode="scaleToFill" aria-hidden="true" />
+  <image wx:if="{{(badges.wins === 2 || badges.wins === 3 || badges.wins === 5) && !badges.eighths}}" class="crown-background-art"
+    src="/assets/crown-background-{{badges.wins}}.png" mode="scaleToFill" aria-hidden="true" />
+  <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><template is="driverEmblem" /><text>黄金车夫</text></view>
 </template>
 <template name="ranks">
   <view class="rank-grid">
@@ -16,8 +24,9 @@
       data-desk="{{desk}}" data-player="{{player}}" data-rank="{{item.rank}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名{{item.blocked ? '，已占用' : ''}}">{{item.rank}}</button>
   </view>
 </template>
-<template name="copyGameId">
-  <button class="compact copy-game-id" data-game-id="{{gameId}}" bindtap="copyBattleTag"><view class="copy-id-icon" aria-hidden="true"></view><text>复制 ID</text></button>
+<template name="copyablePlayerName">
+  <text wx:if="{{gameId}}" class="copy-player-name" data-game-id="{{gameId}}" bindtap="copyBattleTag" role="button" aria-label="{{name}}，复制战网 ID">{{name}}</text>
+  <text wx:else>{{name}}</text>
 </template>
 <template name="scoreProgress">
   <view class="score-progress stack">

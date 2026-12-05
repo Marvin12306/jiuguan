@@ -5,8 +5,7 @@
 .team-tag.tone-3 { color:#b5d4ff; background:#293853; }
 
 .event-draw-mini-table { padding:0 14rpx; border:1rpx solid #664f65; border-radius:18rpx; }
-.event-draw-mini-seat { display:grid; grid-template-columns:40rpx minmax(0,1fr) 144rpx; align-items:center; gap:12rpx; }
-.event-draw-mini-seat button.copy-game-id { box-sizing:border-box; width:100%; margin:0; }
+.event-draw-mini-seat { display:grid; grid-template-columns:40rpx minmax(0,1fr); align-items:center; gap:12rpx; }
 .event-draw-mini-player { flex:1; min-width:0; overflow-wrap:anywhere; }
 .event-draw-mini-number { min-width:34rpx; text-align:center; color:#f4d6a5; }
 .event-draw-mini-status { display:flex; flex-wrap:wrap; align-items:center; gap:6rpx; }

@@ -61,10 +61,13 @@ Page({
         await request(this.path+"/wechat-reminder").catch(()=>null):null;
       const achievementBadges = detail.achievementBadges || {};
       const achievementThemes = Object.fromEntries(Object.entries(achievementBadges).map(([id, badges]) => {
-        const theme=(badges.wins || badges.goldenDriver) && badges.eighths ? "achievement-dual"
-          : badges.goldenDriver ? "achievement-driver" : badges.wins ? "achievement-gold" : "achievement-purple";
-        return [id,badges.eighths?`${theme} achievement-stars achievement-stars-${badges.eighths}`:
-          badges.wins?`${theme} achievement-crown achievement-crown-${badges.wins}`:theme];
+        const trim = badges.goldenDriver ? " achievement-driver-trim" : "";
+        if (badges.eighths) {
+          const theme = badges.wins || badges.goldenDriver ? "achievement-dual" : "achievement-purple";
+          return [id,`${theme} achievement-stars achievement-stars-${badges.eighths}${trim}`];
+        }
+        if (badges.wins) return [id,`achievement-gold achievement-crown achievement-crown-${badges.wins}${trim}`];
+        return [id,badges.goldenDriver ? "achievement-driver" : ""];
       }));
       this.setData({
         achievementBadges, achievementThemes, reminder,carScores,carActions,round,carScoring:detail.scoringEnabled,

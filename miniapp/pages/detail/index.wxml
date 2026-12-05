@@ -40,10 +40,10 @@
     <view wx:if="{{members.length}}" class="card stack">
       <view class="row car-roster-mini-heading"><text class="heading">车队成员</text><text class="tag">{{members.length}} / {{record.capacity}} 人</text></view>
       <view wx:for="{{members}}" wx:key="id" class="row score-line car-roster-mini-member {{achievementThemes[item.id]}}">
-        <view class="car-roster-mini-identity"><text class="car-roster-mini-name">{{item.displayName}}</text>
+        <view class="car-roster-mini-identity"><view class="car-roster-mini-name"><template is="copyablePlayerName" data="{{name:item.displayName,gameId:item.displayName}}" /></view>
           <view class="car-roster-mini-meta"><text class="muted">{{item.captain ? '队长' : '成员'}}</text><template is="achievementBadges" data="{{badges:achievementBadges[item.id]}}" /></view>
         </view>
-        <view class="profile-id-actions"><template is="copyGameId" data="{{gameId:item.displayName}}" /><button wx:if="{{item.removable}}" class="compact danger" data-id="{{item.id}}" bindtap="removeMember" disabled="{{busy}}">移出</button></view>
+        <view class="profile-id-actions"><button wx:if="{{item.removable}}" class="compact danger" data-id="{{item.id}}" bindtap="removeMember" disabled="{{busy}}">移出</button></view>
       </view>
     </view>
     <view wx:if="{{canInvite}}" class="card stack">
@@ -61,7 +61,7 @@
       <block wx:if="{{showRoster}}">
         <view wx:for="{{registrations}}" wx:for-item="group" wx:key="title" class="score-line">
           <view class="tag">{{group.title}}（{{group.people.length}}）</view>
-          <view wx:for="{{group.people}}" wx:for-item="person" wx:key="displayName" class="score-line {{achievementThemes[person.playerId]}}">{{index + 1}}. {{person.displayName}}<text wx:if="{{teamLabels[person.displayName]}}" class="team-tag tone-{{teamLabels[person.displayName].tone}}">{{teamLabels[person.displayName].name}}</text><template is="achievementBadges" data="{{badges:achievementBadges[person.playerId]}}" /><template is="copyGameId" data="{{gameId:person.displayName}}" /></view>
+          <view wx:for="{{group.people}}" wx:for-item="person" wx:key="displayName" class="score-line {{achievementThemes[person.playerId]}}">{{index + 1}}. <template is="copyablePlayerName" data="{{name:person.displayName,gameId:person.displayName}}" /><text wx:if="{{teamLabels[person.displayName]}}" class="team-tag tone-{{teamLabels[person.displayName].tone}}">{{teamLabels[person.displayName].name}}</text><template is="achievementBadges" data="{{badges:achievementBadges[person.playerId]}}" /></view>
           <text wx:if="{{!group.people.length}}" class="muted">暂无</text>
         </view>
       </block>
@@ -109,7 +109,7 @@
         <view wx:for="{{table.seats}}" wx:for-item="seat" wx:key="number" class="row event-draw-mini-seat {{achievementThemes[seat.playerId]}}">
           <text class="event-draw-mini-number">{{seat.number}}</text>
           <view class="event-draw-mini-player">
-            <text>{{seat.displayName}}</text>
+            <template is="copyablePlayerName" data="{{name:seat.displayName,gameId:seat.displayName}}" />
             <view class="event-draw-mini-status">
               <text wx:if="{{teamLabels[seat.displayName]}}" class="team-tag tone-{{teamLabels[seat.displayName].tone}}">{{teamLabels[seat.displayName].name}}</text>
               <template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" />
@@ -118,7 +118,7 @@
               <text class="tag muted" wx:elif="{{seat.advanced === false}}">未晋级</text>
             </view>
           </view>
-          <template is="copyGameId" data="{{gameId:seat.displayName}}" />
+
         </view>
       </view>
     </view>

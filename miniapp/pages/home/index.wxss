@@ -1,5 +1,13 @@
-.screen { padding-bottom:calc(132rpx + env(safe-area-inset-bottom)); }
-.mini-nav { position:fixed;z-index:10;bottom:0;left:0;right:0;display:block;--tabbar-background-color:transparent;--tabbar-height:104rpx;background:#302339;border-top:1px solid #624b67;padding:8rpx 16rpx calc(8rpx + env(safe-area-inset-bottom)); }
+.screen { padding-bottom:calc(152rpx + env(safe-area-inset-bottom)); }
+.mini-nav {
+  position:fixed; z-index:10; bottom:calc(14rpx + env(safe-area-inset-bottom)); left:24rpx; right:24rpx;
+  display:block; padding:10rpx; box-sizing:border-box;
+  --tabbar-background-color:transparent; --tabbar-height:100rpx;
+  --tabbar-item-font-size:24rpx; --tabbar-item-margin-bottom:6rpx;
+  background:#241c2d; border:1px solid #80665b; border-radius:36rpx;
+  box-shadow:0 12rpx 50rpx #140e1cb3,inset 0 1rpx #f4cc9b22;
+}
+
 .mini-login { margin-top:20rpx;padding:30rpx; }
 .wechat-button { background:#07a962;color:#fff;font-weight:700; }
 
@@ -22,16 +30,55 @@
 .profile-performance .metric { min-width:0; }
 .profile-logout { color:#ffb4a8; margin-top:12rpx; }
 
-.screen .mini-nav { gap:10rpx; background:linear-gradient(180deg,#35263e,#21182b); border-top-color:#8a646e; box-shadow:0 -12rpx 34rpx #10091c6e; }
-
 .mini-nav-indicator {
-  position:absolute; top:8rpx; left:16rpx; height:104rpx; width:calc((100% - 32rpx) / 3);
-  box-sizing:border-box; border:1px solid #9e7167; border-radius:18rpx; pointer-events:none;
-  background:linear-gradient(180deg,#674353,#463047); box-shadow:inset 0 1rpx #eabb8266;
+  position:absolute; top:10rpx; left:10rpx; height:100rpx; width:calc((100% - 20rpx) / 3);
+  border-radius:26rpx; pointer-events:none;
+  background:linear-gradient(160deg,#553c3a,#372736 80%);
+  box-shadow:inset 0 0 0 1px #edbb7669,inset 0 1px #ffda9366;
   transition:transform 260ms cubic-bezier(.22,.78,.28,1);
 }
 .mini-nav-indicator.tab-events { transform:translateX(100%); }
 .mini-nav-indicator.tab-me { transform:translateX(200%); }
 @media (prefers-reduced-motion:reduce) {
   .mini-nav-indicator { transition:none; }
+}
+
+.bottom-tab-icon {
+  position:relative;
+  display:block;
+  width:22px;
+  height:22px;
+  color:inherit;
+}
+.bottom-tab-icon::before,.bottom-tab-icon::after {
+  content:"";
+  position:absolute;
+  box-sizing:border-box;
+}
+.bottom-tab-team::before {
+  top:3px; left:4px; width:6px; height:6px;
+  border-radius:50%; background:currentColor;
+  box-shadow:8px 2px 0 -1px currentColor;
+}
+.bottom-tab-team::after {
+  top:11px; left:1px; width:12px; height:8px;
+  border:1.5px solid currentColor; border-radius:8px 8px 3px 3px;
+  box-shadow:7px 1px 0 -1px currentColor;
+}
+.bottom-tab-cup::before {
+  top:3px; left:3px; width:16px; height:11px;
+  border:1.6px solid currentColor; border-radius:2px 2px 7px 7px;
+}
+.bottom-tab-cup::after {
+  left:6px; top:13px; width:10px; height:6px;
+  background:linear-gradient(currentColor,currentColor) center top / 2px 4px no-repeat,
+    linear-gradient(currentColor,currentColor) center bottom / 10px 2px no-repeat;
+}
+.bottom-tab-profile::before {
+  top:2px; left:7px; width:8px; height:8px;
+  border:1.6px solid currentColor; border-radius:50%;
+}
+.bottom-tab-profile::after {
+  top:12px; left:3px; width:16px; height:8px;
+  border:1.6px solid currentColor; border-radius:9px 9px 4px 4px;
 }

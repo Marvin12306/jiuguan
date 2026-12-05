@@ -1,11 +1,6 @@
-.screen button.copy-game-id {
-  display:inline-flex; align-items:center; justify-content:center; gap:8rpx; min-width:0;
-  padding:0 16rpx; font-size:22rpx; vertical-align:middle; white-space:nowrap;
-  color:#f4d6a5; background:#33261f; border:1rpx solid #926d4b; border-radius:999rpx;
+.copy-player-name {
+  color:inherit;
+  text-decoration:underline;
+  text-underline-offset:5rpx;
+  overflow-wrap:anywhere;
 }
-.copy-id-icon { position:relative; width:24rpx; height:24rpx; flex:none; }
-.copy-id-icon::before,.copy-id-icon::after {
-  content:""; position:absolute; width:14rpx; height:16rpx; border:2rpx solid currentColor; border-radius:3rpx;
-}
-.copy-id-icon::before { top:0; right:0; opacity:.65; }
-.copy-id-icon::after { bottom:0; left:0; background:#33261f; }

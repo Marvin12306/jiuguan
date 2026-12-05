@@ -53,8 +53,8 @@
   <block wx:elif="{{profile}}">
     <view class="card profile-identity">
       <view class="profile-mark">{{profileMark}}</view>
-      <view class="profile-name"><view class="heading">{{profile.displayName}}</view><text class="muted">国服战网 ID</text></view>
-      <view class="profile-id-actions"><template wx:if="{{profile.gameId}}" is="copyGameId" data="{{gameId:profile.gameId}}" /><button class="compact" bindtap="toggleEditId">{{editingId ? '取消' : '修改'}}</button></view>
+      <view class="profile-name"><view class="heading"><template is="copyablePlayerName" data="{{name:profile.displayName,gameId:profile.gameId}}" /></view><text class="muted">国服战网 ID</text></view>
+      <view class="profile-id-actions"><button class="compact" bindtap="toggleEditId">{{editingId ? '取消' : '修改'}}</button></view>
     </view>
     <form wx:if="{{editingId}}" class="card stack" bindsubmit="updateGameId">
       <label class="field-label">新的战网 ID<input name="gameId" value="{{profile.gameId}}" placeholder="昵称#数字编号" maxlength="100" /></label>
@@ -109,7 +109,7 @@
         </view>
       </view>
       <view wx:if="{{stats[statsIndex].goldenDriver}}" class="achievement-tile driver">
-        <view class="achievement-head"><view class="achievement-emblem" aria-hidden="true"></view>
+        <view class="achievement-head"><template is="driverEmblem" />
           <view><text>黄金车夫</text><text class="muted achievement-description">隐藏成就已解锁 · 累计带队完成 10 次有效发车</text></view></view>
       </view>
     </view>
@@ -157,10 +157,22 @@
   </view>
   <view class="mini-nav">
     <view class="mini-nav-indicator tab-{{tab}}" aria-hidden="true"></view>
-    <van-tabbar active="{{tab}}" bind:change="selectTab" fixed="{{false}}" border="{{false}}" safe-area-inset-bottom="{{false}}" active-color="#ffe2ad" inactive-color="#dac7da">
-      <van-tabbar-item name="cars" icon="friends-o">组队</van-tabbar-item>
-      <van-tabbar-item name="events" icon="award-o">赛事</van-tabbar-item>
-      <van-tabbar-item name="me" icon="user-o">我的</van-tabbar-item>
+    <van-tabbar active="{{tab}}" bind:change="selectTab" fixed="{{false}}" border="{{false}}" safe-area-inset-bottom="{{false}}" active-color="#ffe4b5" inactive-color="#d7cbdc">
+      <van-tabbar-item name="cars">
+        <view slot="icon" class="bottom-tab-icon bottom-tab-team" aria-hidden="true" />
+        <view slot="icon-active" class="bottom-tab-icon bottom-tab-team" aria-hidden="true" />
+        组队
+      </van-tabbar-item>
+      <van-tabbar-item name="events">
+        <view slot="icon" class="bottom-tab-icon bottom-tab-cup" aria-hidden="true" />
+        <view slot="icon-active" class="bottom-tab-icon bottom-tab-cup" aria-hidden="true" />
+        赛事
+      </van-tabbar-item>
+      <van-tabbar-item name="me">
+        <view slot="icon" class="bottom-tab-icon bottom-tab-profile" aria-hidden="true" />
+        <view slot="icon-active" class="bottom-tab-icon bottom-tab-profile" aria-hidden="true" />
+        我的
+      </van-tabbar-item>
     </van-tabbar>
   </view>
 </view>
