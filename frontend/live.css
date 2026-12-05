@@ -421,16 +421,22 @@ body:not(.admin-view) .live-shell .hall-hero {
   }
   .player-shell .tavern-backdrop, .player-shell .live-header { display:none; }
   .mobile-nav {
-    position:fixed; z-index:7; inset:auto 0 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;
-    background:#261a31; border-top:1px solid #624b67;
-    padding:5px max(12px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    --nav-pad:5px;
+    --nav-gap:4px;
+    position:fixed; z-index:7;
+    inset:auto max(12px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--nav-gap);
+    padding:var(--nav-pad);
+    background:#241c2d; border:1px solid #80665b; border-radius:18px;
+    box-shadow:0 6px 25px #140e1cb3,inset 0 1px #f4cc9b22;
   }
   .mobile-nav a {
-    display:grid; place-content:center; justify-items:center; gap:1px; min-height:48px;
-    border-radius:9px; color:var(--muted); font-size:12px; line-height:1.3;
+    position:relative; display:grid; place-content:center; justify-items:center; gap:3px;
+    min-height:49px; border-radius:13px; color:#d7cbdc; font-size:12px;
+    font-weight:600; line-height:1.2;
   }
-  .mobile-nav a span { font-size:19px; line-height:1; }
-  .mobile-nav a[aria-current] { color:#ffdcab; font-weight:750; }
+  .mobile-nav a[aria-current] { color:#ffe4b5; font-weight:750; }
+  .mobile-nav a:active { opacity:.78; }
   #notice { bottom:calc(72px + env(safe-area-inset-bottom)); }
 
   body.player-view .player-shell .hall-hero, .player-shell .event-stage,
@@ -719,30 +725,58 @@ body.player-view .player-shell .tavern-mark {
   .player-shell .rank-choice:disabled:not([aria-pressed="true"]) { text-decoration:line-through; }
   .player-shell :is(button,.btn,.rank-picker summary):focus-visible { outline:2px solid var(--mobile-gold); outline-offset:2px; }
   .player-shell :is(button,.btn,.rank-picker summary):active { filter:brightness(.9); }
-  body.player-view .mobile-nav {
-    background:linear-gradient(180deg,#35263eea,#21182bef);
-    border-top:1px solid #8a646e;
-    box-shadow:0 -10px 26px #10091c6e;
-  }
-  body.player-view .mobile-nav a[aria-current] { color:#ffe2ad; }
   .player-shell .mobile-stat-switch label { background:linear-gradient(180deg,#513a56,#35283e); border:1px solid #805e78; }
   .player-shell .mobile-stat-switch label:has(:checked) { background:linear-gradient(180deg,#ffe0a5,#e8ae62); border-color:#edb876; }
 }
 
+
+.bottom-tab-icon {
+  position:relative;
+  display:block;
+  width:22px;
+  height:22px;
+  color:inherit;
+}
+.bottom-tab-icon::before,.bottom-tab-icon::after {
+  content:"";
+  position:absolute;
+  box-sizing:border-box;
+}
+.bottom-tab-team::before {
+  top:3px; left:4px; width:6px; height:6px;
+  border-radius:50%; background:currentColor;
+  box-shadow:8px 2px 0 -1px currentColor;
+}
+.bottom-tab-team::after {
+  top:11px; left:1px; width:12px; height:8px;
+  border:1.5px solid currentColor; border-radius:8px 8px 3px 3px;
+  box-shadow:7px 1px 0 -1px currentColor;
+}
+.bottom-tab-cup::before {
+  top:3px; left:3px; width:16px; height:11px;
+  border:1.6px solid currentColor; border-radius:2px 2px 7px 7px;
+}
+.bottom-tab-cup::after {
+  left:6px; top:13px; width:10px; height:6px;
+  background:linear-gradient(currentColor,currentColor) center top / 2px 4px no-repeat,
+    linear-gradient(currentColor,currentColor) center bottom / 10px 2px no-repeat;
+}
+.bottom-tab-profile::before {
+  top:2px; left:7px; width:8px; height:8px;
+  border:1.6px solid currentColor; border-radius:50%;
+}
+.bottom-tab-profile::after {
+  top:12px; left:3px; width:16px; height:8px;
+  border:1.6px solid currentColor; border-radius:9px 9px 4px 4px;
+}
+
 @media (max-width:760px) {
-  .mobile-nav {
-    --nav-left:max(12px,env(safe-area-inset-left));
-    --nav-right:max(12px,env(safe-area-inset-right));
-    --nav-gap:6px;
-    gap:var(--nav-gap);
-  }
-  .mobile-nav a { position:relative; }
   .mobile-nav-indicator {
-    position:absolute; top:5px; left:var(--nav-left); height:48px;
-    width:calc((100% - var(--nav-left) - var(--nav-right) - 2 * var(--nav-gap)) / 3);
-    border-radius:9px; pointer-events:none;
-    background:linear-gradient(180deg,#674353,#463047);
-    box-shadow:inset 0 1px #eabb8266,inset 0 -1px #d8946850;
+    position:absolute; top:var(--nav-pad); left:var(--nav-pad); height:49px;
+    width:calc((100% - 2 * var(--nav-pad) - 2 * var(--nav-gap)) / 3);
+    border-radius:13px; pointer-events:none;
+    background:linear-gradient(160deg,#553c3a,#372736 80%);
+    box-shadow:inset 0 0 0 1px #edbb7669,inset 0 1px #ffda9366;
     transition:transform 260ms cubic-bezier(.22,.78,.28,1);
   }
   .mobile-nav[data-active="events"] .mobile-nav-indicator { transform:translateX(calc(100% + var(--nav-gap))); }
@@ -773,9 +807,7 @@ body.player-view .player-shell .tavern-mark {
 .event-hall-group h2 { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
 .event-group-count { font:inherit; font-size:.75rem; color:#f4d6a5; border:1px solid #795a42; border-radius:999px; padding:3px 9px; }
 .event-group-empty { margin:0; padding:14px 16px; border:1px dashed #65505d; border-radius:12px; }
-.registration-name .copy-game-id,.event-draw-table .copy-game-id { margin:4px 0 0 5px; }
 @media (max-width:760px) {
-  .desktop-copy-id { display:none; }
   .live-roster .row > .actions { justify-content:flex-end; flex-shrink:0; }
 }
 .mobile-profile-id > .profile-id-actions { flex:none; }
@@ -856,38 +888,52 @@ body.player-view .player-shell .tavern-mark {
 .achievement-emblem::before { inset:13%; }
 .eighths .achievement-emblem {
   border-radius:32%;
-  background:radial-gradient(ellipse at 33% 24%,#55417f,#251834 72%);
+  background:radial-gradient(ellipse at 33% 28%,#51467f,#21182e 76%);
+}
+.eighths .achievement-emblem::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:var(--eighths-emblem-arcs);
+  -webkit-mask-image:linear-gradient(118deg,transparent 6%,#000 29% 72%,transparent 94%);
+  mask-image:linear-gradient(118deg,transparent 6%,#000 29% 72%,transparent 94%);
 }
 .eighths .streak-star {
   position:absolute;
-  width:19%;
-  height:19%;
-  background:#e5eeff;
-  clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);
-  animation:streak-star-twinkle 3.6s ease-in-out infinite both;
+  width:var(--star-size);
+  height:var(--star-size);
+  background:radial-gradient(circle,#fff 0 12%,var(--star-ink) 48%,#a8b7ec 100%);
+  transform:translate(-50%,-50%);
+  clip-path:polygon(50% 0,59% 39%,92% 50%,59% 61%,50% 100%,41% 61%,8% 50%,41% 39%);
+  animation:star-map-twinkle 4.8s ease-in-out infinite;
 }
-.streak-star.star-1 { left:20%; top:23%; animation-delay:-.5s; }
-.streak-star.star-2 { left:59%; top:20%; background:#c4d8ff; width:15%; height:15%; animation-delay:-2.1s; }
-.streak-star.star-3 { left:47%; top:64%; background:#ffdaa8; width:16%; height:16%; animation-delay:-1.2s; }
-.streak-star.star-4 { left:14%; top:64%; animation-delay:-1.7s; }
-.streak-star.star-5 { left:72%; top:50%; animation-delay:-2.8s; }
-.streak-star.star-6 { left:39%; top:39%; background:#fff4de; width:22%; height:22%; animation-delay:-.2s; }
-.streak-star.star-7 { left:4%; top:42%; animation-delay:-2.4s; }
-.streak-star.star-8 { left:70%; top:74%; animation-delay:-.9s; }
-.streak-star.star-9 { left:43%; top:6%; animation-delay:-3.2s; }
-@keyframes streak-star-twinkle {
-  0%,100% { opacity:.48; transform:scale(.78); }
-  48% { opacity:1; transform:scale(1.09); }
+@keyframes star-map-twinkle {
+  0%,100% { opacity:.55; transform:translate(-55%,-45%) scale(.8); }
+  49% { opacity:1; transform:translate(-42%,-58%) scale(1.08); }
 }
+.eighths .star-map-2 .star-1 { left:33%; top:61%; --star-size:21%; --star-ink:#dceaff; animation-delay:-0.6s; }
+.eighths .star-map-2 .star-2 { left:66%; top:37%; --star-size:21%; --star-ink:#dceaff; animation-delay:-1.2s; }
+.eighths .star-map-2 .star-3 { left:50%; top:73%; --star-size:21%; --star-ink:#dceaff; animation-delay:-1.8s; }
+.eighths .star-map-3 .star-1 { left:31%; top:34%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-0.6s; }
+.eighths .star-map-3 .star-2 { left:71%; top:62%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-1.2s; }
+.eighths .star-map-3 .star-3 { left:22%; top:56%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-1.8s; }
+.eighths .star-map-3 .star-4 { left:46%; top:74%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-2.4s; }
+.eighths .star-map-3 .star-5 { left:60%; top:25%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-3.0s; }
+.eighths .star-map-3 .star-6 { left:80%; top:39%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-3.6s; }
+.eighths .star-map-5 .star-1 { left:28%; top:51%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-0.6s; }
+.eighths .star-map-5 .star-2 { left:73%; top:48%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-1.2s; }
+.eighths .star-map-5 .star-3 { left:16%; top:65%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-1.8s; }
+.eighths .star-map-5 .star-4 { left:39%; top:26%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-2.4s; }
+.eighths .star-map-5 .star-5 { left:48%; top:72%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-3.0s; }
+.eighths .star-map-5 .star-6 { left:56%; top:17%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-3.6s; }
+.eighths .star-map-5 .star-7 { left:63%; top:76%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-4.2s; }
+.eighths .star-map-5 .star-8 { left:82%; top:33%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-4.8s; }
+.eighths .star-map-5 .star-9 { left:85%; top:70%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-5.4s; }
 @media (prefers-reduced-motion:reduce) {
   .eighths .streak-star { animation:none; }
 }
 .achievement-track li[data-unlocked="false"] .streak-star { animation:none; }
-.driver .achievement-emblem { border-radius:50%; border-color:#c49357; }
-.driver .achievement-emblem::before {
-  inset:14%; border:2px solid #f0bd69; border-radius:50%;
-  background:radial-gradient(circle,#ffe2a2 0 18%,transparent 23%),repeating-conic-gradient(#dba55e 0deg 13deg,transparent 13deg 60deg);
-}
 .achievement-track li[data-unlocked="false"] .achievement-emblem { filter:grayscale(1); opacity:.66; }
 
 .profile-password summary { font-weight:700; cursor:pointer; }
@@ -1130,13 +1176,12 @@ body.player-view .player-shell .tavern-mark {
 
 .event-draw-round summary > .tag { margin-inline-start:8px; }
 .event-draws .event-draw-table { padding:12px; border:1px solid var(--edge); border-radius:13px; }
-.event-draws .event-draw-seat { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:9px; }
+.event-draws .event-draw-seat { display:grid; grid-template-columns:auto minmax(0,1fr); gap:9px; }
 .event-draw-player { min-width:0; }
 .event-draw-player > strong { display:block; }
 .event-draw-status { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .event-draw-status:has(> *) { margin-top:3px; }
 .event-draw-status .event-draw-replacement { color:#ffdba9; background:#4c3430; border-color:#986742; }
-.event-draw-seat .copy-game-id { margin:0; }
 
 /* Align event actions without tying their positions to player-name length. */
 .page-head:has(+ .event-detail-grid) > .actions {
@@ -1158,7 +1203,6 @@ body.player-view .player-shell .tavern-mark {
 }
 .event-detail-grid {
   --event-roster-number-width:28px;
-  --event-roster-action-width:88px;
 }
 .event-detail-grid .event-draws .event-draw-grid,
 .event-detail-grid .registration-grid {
@@ -1166,17 +1210,12 @@ body.player-view .player-shell .tavern-mark {
 }
 .event-detail-grid :is(.registration-grid li,.event-draws .event-draw-seat) {
   display:grid;
-  grid-template-columns:var(--event-roster-number-width) minmax(0,1fr) var(--event-roster-action-width);
+  grid-template-columns:var(--event-roster-number-width) minmax(0,1fr);
   column-gap:8px;
 }
 .event-detail-grid :is(.registration-number,.event-draw-seat .seat-number) {
   justify-self:center;
   font-variant-numeric:tabular-nums;
-}
-.event-detail-grid :is(.registration-grid,.event-draw-seat) .copy-game-id {
-  margin:0;
-  width:100%;
-  justify-self:stretch;
 }
 .event-report .score-entry {
   display:grid;
@@ -1230,155 +1269,42 @@ body.player-view .player-shell .tavern-mark {
   border-radius:8px;
 }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths) {
-  --constellation-line:#dbc5ff;
-  --constellation-trails:
-    radial-gradient(circle at 108% -80%,transparent calc(29% - 1px),#a9baff32 29%,transparent calc(29% + 1px));
-  --sky-period:15s;
-  --meteor-origin:86% 16%;
-  --sky-delay:-2s;
-  --constellation-nebula-cool:#6c66c05c;
-  --constellation-nebula-warm:#a365b332;
-  --constellation-path:polygon(10% 66%,36% 28%,63% 56%,63% 58%,36% 30%,10% 68%);
-  --constellation-stars:
-    radial-gradient(circle at 10% 67%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 36% 29%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 63% 57%,#dbc5ff 0 1px,#b98bf87d 1.7px,transparent 4px);
-  --constellation-sparks:
-    radial-gradient(circle at 3% 32%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
-    radial-gradient(circle at 25% 77%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 47% 14%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 80% 55%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+.eighths .star-map-2 {
+  --eighths-emblem-arcs:
+    radial-gradient(ellipse 30% 38% at 48% 40%,transparent 93%,#8eacf34a 96%,#d1e0ffb8 98%,transparent 100%);
+}
+.eighths .star-map-3 {
+  --eighths-emblem-arcs:
+    radial-gradient(ellipse 32% 30% at 43% 51%,transparent 93%,#79aef447 96%,#a9e1ffb8 98%,transparent 100%),
+    radial-gradient(ellipse 29% 32% at 60% 49%,transparent 93%,#ae8ef350 96%,#e5cbffb8 98%,transparent 100%);
+}
+.eighths .star-map-5 {
+  --eighths-emblem-arcs:
+    radial-gradient(ellipse 39% 35% at 50% 48%,transparent 94%,#ac99ff54 96%,#e5d4ffa8 98%,transparent 100%),
+    radial-gradient(ellipse 23% 26% at 40% 54%,transparent 93%,#a499f05c 96%,#d9cfffbc 98%,transparent 100%),
+    radial-gradient(ellipse 25% 28% at 62% 45%,transparent 93%,#ffd19959 96%,#ffddaebd 98%,transparent 100%);
+}
+
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="2"]) {
+  --eighths-art:url("/eighths-background-2.png");
+  --eighths-poster:url("/eighths-poster-2.png");
 }
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="3"]) {
-  --constellation-line:#e9d7ff;
-  --constellation-trails:
-    radial-gradient(circle at 108% -80%,transparent calc(23% - 1px),#a9baff32 23%,transparent calc(23% + 1px)),
-    radial-gradient(circle at 108% -80%,transparent calc(36% - 1px),#c8b0ee2b 36%,transparent calc(36% + 1px));
-  --sky-period:12s;
-  --meteor-origin:72% 12%;
-  --sky-delay:-5s;
-  --constellation-nebula-cool:#7468df65;
-  --constellation-nebula-warm:#c16cbe47;
-  --constellation-path:polygon(6% 66%,24% 28%,43% 49%,60% 22%,83% 61%,83% 63%,60% 24%,43% 51%,24% 30%,6% 68%);
-  --constellation-stars:
-    radial-gradient(circle at 6% 67%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 24% 29%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 43% 50%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 60% 23%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 83% 62%,#e9d7ff 0 1px,#b98bf87d 1.7px,transparent 4px);
-  --constellation-sparks:
-    radial-gradient(circle at 7% 19%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
-    radial-gradient(circle at 18% 74%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 31% 11%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 44% 84%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
-    radial-gradient(circle at 57% 66%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 72% 34%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 92% 76%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+  --eighths-art:url("/eighths-background-3.png");
+  --eighths-poster:url("/eighths-poster-3.png");
 }
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="5"]) {
-  --constellation-line:#ffe1a2;
-  --constellation-trails:
-    radial-gradient(circle at 108% -80%,transparent calc(19% - 1px),#a9baff32 19%,transparent calc(19% + 1px)),
-    radial-gradient(circle at 108% -80%,transparent calc(29% - 1px),#c8b0ee2b 29%,transparent calc(29% + 1px)),
-    radial-gradient(circle at 108% -80%,transparent calc(42% - 1px),#f1ca9c39 42%,transparent calc(42% + 1px));
-  --sky-period:9s;
-  --meteor-origin:94% 8%;
-  --sky-delay:-3s;
-  --constellation-nebula-cool:#7266d96a;
-  --constellation-nebula-warm:#e6a66d57;
-  --constellation-path:polygon(4% 67%,20% 35%,35% 59%,53% 19%,68% 44%,82% 27%,96% 66%,96% 68%,82% 29%,68% 46%,53% 21%,35% 61%,20% 37%,4% 69%);
-  --constellation-stars:
-    radial-gradient(circle at 4% 68%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 20% 36%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 35% 60%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 53% 20%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 68% 45%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 82% 28%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px),
-    radial-gradient(circle at 96% 67%,#ffe1a2 0 1px,#b98bf87d 1.7px,transparent 4px);
-  --constellation-sparks:
-    radial-gradient(circle at 5% 17%,#fff4da 0 1px,#d2a8ff48 2px,transparent 3.5px),
-    radial-gradient(circle at 12% 81%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 26% 55%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 31% 13%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
-    radial-gradient(circle at 42% 78%,#fff4da 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 48% 45%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 62% 9%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px),
-    radial-gradient(circle at 71% 79%,#cbb9ff 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 86% 51%,#fff4da 0 .55px,transparent 1.7px),
-    radial-gradient(circle at 95% 22%,#f2dcff 0 1px,#d2a8ff48 2px,transparent 3.5px);
+  --eighths-art:url("/eighths-background-5.png");
+  --eighths-poster:url("/eighths-poster-5.png");
 }
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before {
-  left:1px; right:1px;
-  background:var(--constellation-line);
-  clip-path:var(--constellation-path);
-  animation:constellation-trace 7.4s ease-in-out infinite alternate;
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::after {
-  content:"";
-  position:absolute;
-  z-index:-1;
-  top:1px; bottom:1px; left:1px; right:1px;
-  border-radius:inherit;
-  pointer-events:none;
-  --stationary-stars:center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center;
-  background-image:
-    radial-gradient(circle at 7% 70%,#fffdf4 0 .65px,#fff3c8 1px,#ffc88791 1.9px,#cb9dff4d 3px,transparent 5px),
-    conic-gradient(from 69deg at 7% 70%,transparent 0deg,#91bbff50 8deg,#e5d9ffbd 12deg,#ffecc2e8 13deg,transparent 15deg),
-    radial-gradient(ellipse at 24% 58%,#d6a7ff42, #8d9fff22 28%,transparent 64%),
-    radial-gradient(ellipse at 22% 64%,var(--constellation-nebula-cool),transparent 76%),
-    radial-gradient(ellipse at 77% 28%,var(--constellation-nebula-warm),transparent 73%),
-    var(--constellation-stars),
-    var(--constellation-sparks),
-    var(--constellation-trails);
-  --sky-layer-sizes:124% 118%, 128% 116%, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto;
-  background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
-  background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars);
-  background-repeat:no-repeat;
-  animation:constellation-twinkle 5.4s ease-in-out -2s infinite,
-    constellation-sky-flow var(--sky-period) linear var(--sky-delay) infinite;
-}
-@keyframes constellation-trace {
-  from { opacity:.14; }
-  to { opacity:.49; }
-}
-@keyframes constellation-twinkle {
-  0%,100% { opacity:.43; transform:translate(0,1px); }
-  31% { opacity:.76; transform:translate(-.5%,-1px); }
-  62% { opacity:.92; transform:translate(0,-1px); }
-}
-@keyframes constellation-sky-flow {
-  0% { background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars); }
-  66% { background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 66% 31%, 32% 60%, var(--stationary-stars); }
-  68% {
-    background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 68% 29%, 30% 62%, var(--stationary-stars);
-    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
-  }
-  69% {
-    background-size:21px 13px, 21px 13px, 32px 18px, var(--sky-layer-sizes);
-    animation-timing-function:cubic-bezier(.19,.64,.44,1);
-  }
-  72% { background-size:69px 17px, 69px 17px, 83px 25px, var(--sky-layer-sizes); }
-  74% {
-    background-position:26% 72%, 26% 72%, 28% 72%, 71% 27%, 26% 64%, var(--stationary-stars);
-    background-size:47px 13px, 47px 13px, 66px 18px, var(--sky-layer-sizes);
-  }
-  76% {
-    background-position:17% 81%, 17% 81%, 21% 80%, 72% 25%, 24% 65%, var(--stationary-stars);
-    background-size:0 0, 0 0, 41px 9px, var(--sky-layer-sizes);
-  }
-  80% {
-    background-position:var(--meteor-origin), var(--meteor-origin), 21% 80%, 72% 25%, 24% 65%, var(--stationary-stars);
-    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
-  }
-  100% {
-    background-position:var(--meteor-origin), var(--meteor-origin), var(--meteor-origin), 28% 65%, 70% 28%, var(--stationary-stars);
-    background-size:0 0, 0 0, 0 0, var(--sky-layer-sizes);
-  }
+  background:var(--eighths-art) center / 100% 100% no-repeat;
+  animation:none;
 }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before,
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::after { animation:none; opacity:.48; }
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before {
+    background-image:var(--eighths-poster);
+  }
 }
 
 /* Championship light is warmer and more directional than the eighth-place sky. */
@@ -1581,7 +1507,118 @@ body.player-view .player-shell .tavern-mark {
 .car-roster-meta { margin-top:4px; min-height:25px; }
 .car-roster-achievements .achievement-badge { margin:0; }
 .car-roster-actions { justify-content:flex-end; }
-.car-roster-actions .copy-game-id { min-width:84px; }
 .live-roster .car-roster-member::before,.live-roster .car-roster-member::after {
   mask-image:linear-gradient(90deg,#000a,#000 55%);
 }
+
+/* The wheel moves inside its brass mount. The lantern trail stays behind the row. */
+:is(.achievement-badge,.achievement-tile).driver {
+  --crest:#ffe9b1;
+  --crest-edge:#c59957;
+  --crest-bg:#272128;
+}
+.driver .achievement-emblem {
+  border-radius:27%;
+  border-color:#dfb66e;
+  background:linear-gradient(145deg,#664321,#231a24 55%,#422d20);
+  box-shadow:inset 0 0 0 1px #1b1321,0 0 8px #f7ad4140;
+}
+.driver .achievement-emblem::before { content:none; }
+.driver-wheel {
+  position:absolute;
+  inset:15%;
+  border:1px solid #ffe6a6;
+  border-radius:50%;
+  background:
+    radial-gradient(circle,#fff4c4 0 14%,#a95b2d 16% 26%,transparent 29%),
+    repeating-conic-gradient(from 9deg,#ffdb88 0 12deg,transparent 12deg 60deg);
+  box-shadow:0 0 0 1px #84572e,inset 0 0 0 1px #87582f;
+  animation:driver-wheel-turn 15s linear infinite;
+}
+@keyframes driver-wheel-turn { to { transform:rotate(1turn); } }
+
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver) {
+  box-shadow:inset 3px 0 #d4a15f,inset 0 0 0 1px #c592564d;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),
+.profile-driver {
+  background:linear-gradient(105deg,#423020,#28202d 55%,#191728);
+}
+:is(.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),.player-shell .profile-driver)::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:1px;
+  border-radius:inherit;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse at 74% 83%,#e4984140,transparent 45%),
+    radial-gradient(ellipse at 75% 154%,transparent 44%,#e6a65269 45%,transparent 46%),
+    radial-gradient(ellipse at 83% 170%,transparent 47%,#ffdd9359 48%,transparent 49%);
+  background-size:140% 100%;
+  animation:driver-lantern-flow 7s ease-in-out infinite alternate;
+}
+.profile-driver { position:relative; isolation:isolate; }
+@keyframes driver-lantern-flow {
+  from { background-position:14% 0; opacity:.58; }
+  to { background-position:100% 0; opacity:1; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .player-shell .driver-wheel,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths)))::before,
+  .player-shell .profile-driver::before { animation:none; }
+}
+
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="2"]) { --crown-background-art:url("/crown-background-2.png"); }
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="3"]) { --crown-background-art:url("/crown-background-3.png"); }
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="5"]) { --crown-background-art:url("/crown-background-5.png"); }
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
+  inset:1px;
+  background:#281c28 var(--crown-background-art) center / 100% 100% no-repeat;
+  opacity:1;
+  animation:none;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { content:none; }
+@media (prefers-reduced-motion:reduce) {
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before { background-image:none; }
+}
+
+/* Low curved flames stay on the rim and leave the emblem face clear. */
+.wins .achievement-emblem { isolation:isolate; }
+.crown-flames {
+  --flame-height:51%;
+  --flame-tip:#ffce79;
+  position:absolute;
+  z-index:-1;
+  inset:-10% -14% -5%;
+  pointer-events:none;
+  -webkit-mask-image:radial-gradient(ellipse at center,transparent 52%,#000 68%);
+  mask-image:radial-gradient(ellipse at center,transparent 52%,#000 68%);
+}
+.crown-flames > i {
+  position:absolute;
+  bottom:23%;
+  width:23%;
+  height:var(--flame-height);
+  border-radius:82% 18% 58% 42% / 76% 61% 39% 24%;
+  transform-origin:52% 94%;
+  background:
+    radial-gradient(ellipse at 51% 85%,#ffab4990,transparent 69%),
+    radial-gradient(ellipse at 48% 53%,var(--flame-tip) 2%,#ec7b34af 34%,#c848233f 65%,transparent 79%);
+  animation:crown-flame-rise 1.15s ease-in-out infinite alternate;
+}
+.crown-flames > i:nth-child(1) { left:1%; --flame-angle:-27deg; animation-delay:-.23s; }
+.crown-flames > i:nth-child(2) { left:17%; bottom:36%; --flame-angle:-13deg; animation-delay:-.61s; }
+.crown-flames > i:nth-child(3) { left:38%; bottom:43%; --flame-angle:4deg; animation-delay:-.36s; }
+.crown-flames > i:nth-child(4) { left:59%; bottom:36%; --flame-angle:17deg; animation-delay:-.71s; }
+.crown-flames > i:nth-child(5) { left:76%; --flame-angle:29deg; animation-delay:-.47s; }
+@keyframes crown-flame-rise {
+  from { opacity:.55; transform:rotate(var(--flame-angle)) scale(.85,.87); }
+  to { opacity:.94; transform:rotate(calc(var(--flame-angle) + 5deg)) scale(1,1.10); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .crown-flames > i { animation:none; transform:rotate(var(--flame-angle)) scale(.92); }
+}
+.wins[data-level="2"] .crown-flames,.wins [data-level="2"] .crown-flames { --flame-height:44%; }
+.wins[data-level="5"] .crown-flames,.wins [data-level="5"] .crown-flames { --flame-height:59%; --flame-tip:#ffe0a2; }
+.achievement-track li[data-unlocked="false"] .crown-flames { display:none; }

@@ -1,4 +1,4 @@
-import { escape, nav, action, copyGameIdButton, badge, pageHead, scoreProgress } from "./player-ui.js";
+import { escape, nav, action, copyablePlayerName, badge, pageHead, scoreProgress } from "./player-ui.js";
 
 import { confirmAction } from "./dialog-ui.js";
 import { bindDateTimeFields, dateTimeField, dateTimeValue, validateDateTimeFields } from "./date-time-ui.js";
@@ -149,12 +149,13 @@ function profileStatCard(title,metrics) {
 }
 
 const achievementLevels = [2,3,5];
-const driverEmblem = '<span class="achievement-emblem" aria-hidden="true"></span>';
+const crownFlames = '<span class="crown-flames"><i></i><i></i><i></i><i></i><i></i></span>';
+const driverEmblem = '<span class="achievement-emblem" aria-hidden="true"><span class="driver-wheel"></span></span>';
 
 function achievementEmblem(type,level) {
   const count=level===5?9:level===3?6:3;
   const stars=type==="eighths"?Array.from({length:count},(_,i)=>`<span class="streak-star star-${i+1}"></span>`).join(""):"";
-  return `<span class="achievement-emblem" aria-hidden="true">${stars}</span>`;
+  return `<span class="achievement-emblem${type==="eighths"?` star-map-${level}`:""}" aria-hidden="true">${type==="wins"?crownFlames:stars}</span>`;
 }
 
 function achievementTags(badges) {
@@ -206,8 +207,8 @@ async function profile() {
   return `<div class="desktop-profile-head">${pageHead("我的资料", "", links+action("logout","退出登录"))}</div>
     <section class="mobile-profile-banner"><span>国服酒馆战棋</span><h1>我的酒馆</h1></section>
     <div class="mobile-profile-id panel"><span class="profile-mark" aria-hidden="true">${escape(Array.from(me.displayName || "酒")[0])}</span>
-      <div><strong>${escape(me.displayName)}</strong><small>国服战网 ID</small></div>
-      <div class="profile-id-actions">${copyGameIdButton(me.gameId)}<button type="button" class="quiet" data-action="edit-profile-id" aria-expanded="false" aria-controls="profile-edit">修改</button></div></div>` +
+      <div><strong>${copyablePlayerName(me.displayName,me.gameId)}</strong><small>国服战网 ID · 点击名称复制</small></div>
+      <div class="profile-id-actions"><button type="button" class="quiet" data-action="edit-profile-id" aria-expanded="false" aria-controls="profile-edit">修改</button></div></div>` +
     `<div class="stack profile-layout">
       <div class="profile-stat-grid">
         <fieldset class="mobile-stat-switch"><legend>战绩概览</legend>
@@ -225,10 +226,10 @@ async function profile() {
           <div class="actions"><button class="primary" type="submit">保存设置</button>${nav("leaderboard","查看排行榜","quiet")}</div>
         </form>
       </section>
-      <section class="panel live-form profile-edit" id="profile-edit"><h2>战网 ID</h2><p>战网 ID 同时用作社群昵称。</p>
+      <section class="panel live-form profile-edit" id="profile-edit"><h2>战网 ID</h2><p>战网 ID 同时用作社群昵称。</p>${me.gameId?`<p class="desktop-profile-copy">${copyablePlayerName(me.displayName,me.gameId)}</p>`:""}
         <form data-form="game-id" class="stack"><label>国服游戏 ID<input name="gameId" value="${escape(me.gameId)}" maxlength="100" placeholder="麦芽#2026" aria-describedby="game-id-error" required></label>
         <p id="game-id-error" class="auth-error" role="alert" hidden></p>
-        <div class="actions"><button type="submit" class="primary" data-idle="保存" data-busy="正在保存…">保存</button><span class="desktop-copy-id">${copyGameIdButton(me.gameId)}</span></div></form>
+        <div class="actions"><button type="submit" class="primary" data-idle="保存" data-busy="正在保存…">保存</button></div></form>
       </section>
       ${me.platformAdmin?"":`<details class="panel profile-password">
         <summary>修改网页登录密码</summary>
@@ -538,13 +539,12 @@ function eventDraws(detail) {
         <header><h3>第 ${table.number} 桌 ${myTable(table)?badge("我的桌","good"):""}</h3>${badge(table.advanceCount?(detail.event.advanceByTeamScore?"按团队总分晋级":`前 ${table.advanceCount} 晋级`):"决赛")}</header>
         <ol>${table.seats.map(seat=>`<li class="event-draw-seat">
           <span class="seat-number" aria-label="座位 ${seat.number}">${seat.number}</span>
-          <div class="event-draw-player"><strong>${escape(seat.displayName)}</strong>
+          <div class="event-draw-player"><strong>${copyablePlayerName(seat.displayName)}</strong>
             <div class="event-draw-status">${teammateTag(detail,seat.displayName)}${achievementTags(detail.achievementBadges?.[seat.playerId])}
               ${seat.replacement?badge("递补","event-draw-replacement"):""}
               ${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}
             </div>
           </div>
-          ${copyGameIdButton(seat.displayName)}
         </li>`).join("")}</ol>
       </section>`).join("")}</div>
     </details>`).join(""):detail.drawIssue?"":"<p>报名截止后自动公布抽签结果。</p>"}
@@ -569,7 +569,7 @@ function eventRegistrationRoster(detail) {
           ${status==="confirmed"?`<progress class="tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="正式报名进度"></progress>`:""}
         </div>
         ${names.length?`<ol class="registration-grid" role="list">${names.map((person,index)=>`<li>
-          <span class="registration-number" aria-hidden="true">${index+1}</span><span class="registration-name">${escape(person.displayName)}${teammateTag(detail,person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</span>${copyGameIdButton(person.displayName)}
+          <span class="registration-number" aria-hidden="true">${index+1}</span><span class="registration-name">${copyablePlayerName(person.displayName)}${teammateTag(detail,person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</span>
         </li>`).join("")}</ol>`:"<p class='muted'>暂无正式报名。</p>"}
       </section>`;
     }).join("")}</div>
@@ -764,14 +764,36 @@ async function carDetail(id, scoreOnly=false) {
       ${active&&captain?`<div class="actions score-actions">${confirmed?action("next","开始下一局","primary")+action("disband","解散车队","danger"):`<button data-action="confirm" class="primary" ${canConfirm?"":"disabled"}>确认本局成绩</button>`}</div>`:""}</section>`:`<section class="panel"><h2>${car.status==="locked"?"日常约车":"成绩登记"}</h2><p>${!active?(autoConfirmedAndDisbanded?"系统已自动确认成绩并解散车队。":automaticallyDisbanded?"招募未满且连续 30 分钟无成员变动，车队已自动解散。":"车队已结束。"):car.status==="locked"?"锁车时未满 8 人，无需登记成绩。":"满 8 人并锁车后才开放成绩登记。"}</p></section>`}
       ${scoringEnabled||history.length?`<section class="panel"><h2>历史积分</h2>${history.length?history.map(score=>`<div class="row"><strong>${escape(score.displayName)}</strong><small>第 ${score.roundNo} 局 · 第 ${score.rank} 名 · +${score.points} 分</small></div>`).join(""):"<p>暂无已确认战绩。</p>"}</section>`:""}</div>
       <div class="stack"><aside class="panel live-roster"><header class="car-roster-heading"><h2>本车阵容</h2><span>${members.length} / ${car.capacity} 人</span></header>
-      <div class="car-roster-list">${members.map(person=>`<div class="row car-roster-member">
-        <div class="car-roster-identity"><strong>${escape(person.displayName)}</strong><div class="car-roster-meta">
-          <small>${person.id===car.captainId?"队长":"成员"}</small>
-          <span class="car-roster-achievements" data-member-achievements="${person.id}">${achievementTags(achievementBadges?.[person.id])}</span>
-        </div></div>
-        <div class="actions car-roster-actions">${copyGameIdButton(person.displayName)}${active&&captain&&!hasDepartures&&person.id!==me.id?action("remove:"+person.id,"移出","danger"):""}</div>
-      </div>`).join("")}</div></aside>${captain?invitationPanel(invitations,car.status==="recruiting"):""}${me?submitCase("car",id):""}</div>
+      <div class="car-roster-list">${members.map(person=>carRosterMember(person,car.captainId,
+        achievementBadges?.[person.id],active&&captain&&!hasDepartures&&person.id!==me.id)).join("")}</div></aside>${captain?invitationPanel(invitations,car.status==="recruiting"):""}${me?submitCase("car",id):""}</div>
     </div>`;
+}
+
+function carRosterMember(person,captainId,badges,canRemove) {
+  return `<div class="row car-roster-member">
+        <div class="car-roster-identity"><strong>${copyablePlayerName(person.displayName)}</strong><div class="car-roster-meta">
+          <small>${person.id===captainId?"队长":"成员"}</small>
+          <span class="car-roster-achievements" data-member-achievements="${person.id}">${achievementTags(badges)}</span>
+        </div></div>
+        ${canRemove?`<div class="actions car-roster-actions">${action("remove:"+person.id,"移出","danger")}</div>`:""}
+      </div>`;
+}
+
+function driverDemo() {
+  const samples = [
+    ["橡木马车#12001",{goldenDriver:true}],
+    ["炉火领航#12002",{goldenDriver:true,wins:5}],
+    ["夜路灯匠#12003",{goldenDriver:true,eighths:5}],
+    ["金辔旅人#12004",{goldenDriver:true,wins:3,eighths:3}],
+    ["星河旅客#12005",{eighths:5}],
+    ["晨曦棋手#12006",{wins:3}],
+    ["麦芽掌柜#12007",{eighths:2}],
+    ["风铃客#12008",{wins:2}]
+  ];
+  return pageHead("连冠、连八与黄金车夫 · 成就演示","本地演示阵容 · 8 人",nav("cars","返回大厅","quiet"))+
+    `<aside class="panel live-roster"><header class="car-roster-heading"><h2>本车阵容</h2><span>8 / 8 人</span></header>
+      <div class="car-roster-list">${samples.map(([displayName,badges],index)=>
+        carRosterMember({id:index+1,displayName},1,badges,false)).join("")}</div></aside>`;
 }
 
 function requireGameId() {
@@ -793,6 +815,10 @@ async function render() {
   root.dataset.page = route.split("/")[0];
   shell('<p class="muted" role="status">加载中…</p>');
   try {
+    if (route === "cars/driver-demo" && ["localhost","127.0.0.1","[::1]"].includes(location.hostname)) {
+      shell(driverDemo());
+      return;
+    }
     if (token && !me) {
       try { me = await api("/me"); } catch (error) { if (token) throw error; }
     }
