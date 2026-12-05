@@ -1,20 +1,24 @@
-.player-shell button.copy-game-id {
-  display:inline-flex; align-items:center; justify-content:center; gap:6px;
-  min-height:36px; padding:0 10px; border-radius:999px; font-size:.78rem;
-  white-space:nowrap; color:#f4d6a5; background:#33261f; border:1px solid #795a42;
+.player-shell button.copy-player-name {
+  appearance:none;
+  min-height:0;
+  max-width:100%;
+  padding:0;
+  border:0;
+  border-radius:3px;
+  box-shadow:none;
+  background:none;
+  color:inherit;
+  font:inherit;
+  text-align:left;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-decoration:underline dotted;
+  text-underline-offset:.22em;
+  cursor:pointer;
 }
-.player-shell button.copy-game-id:hover,.player-shell button.copy-game-id:focus-visible {
-  color:#fff4db; background:#513928; border-color:#e1ad68;
-}
-.player-shell button.copy-game-id:focus-visible { outline:2px solid #f4cb8b; outline-offset:2px; }
-.player-shell button.copy-game-id:active { background:#66482e; }
-.copy-id-icon { position:relative; width:15px; height:15px; flex:none; }
-.copy-id-icon::before,.copy-id-icon::after {
-  content:""; position:absolute; width:9px; height:10px; border:1px solid currentColor; border-radius:2px;
-}
-.copy-id-icon::before { top:0; right:0; opacity:.65; }
-.copy-id-icon::after { bottom:0; left:0; background:#33261f; }
-@media (pointer:coarse) { .player-shell button.copy-game-id { min-height:44px; } }
+.player-shell button.copy-player-name:hover { color:#ffe1ac; }
+.player-shell button.copy-player-name:focus-visible { outline:2px solid #f4cb8b; outline-offset:3px; }
+@media (max-width:760px) { .desktop-profile-copy { display:none; } }
 
 .player-shell :is(.page-head h1,.event-card h3,.event-seat-name,.registration-name) {
   overflow-wrap:anywhere;
