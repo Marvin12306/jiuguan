@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Isolation;
@@ -27,12 +28,14 @@ class PlayerStatistics {
     record Streak(long current, long best, int unlockedAt, Integer nextGoal) {}
     record Achievements(Streak wins, Streak eighths) {}
     record PlayerAchievements(Achievements casual, Achievements competition,
-                              @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean goldenDriver) {}
+                              @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean goldenDriver,
+                              @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean belowMao) {}
     record Statistics(long carsJoined, long eventsPlayed, long carsHosted, Performance casual, Performance competition,
                       PlayerAchievements achievements) {}
 
     private static final int[] STREAK_GOALS = {2, 3, 5};
     private static final int GOLDEN_DRIVER_GOAL = 10;
+    private static final String MAO_GAME_ID = "小毛大王#51469";
 
     private static class StreakCounter {
         private long current;
@@ -74,7 +77,8 @@ class PlayerStatistics {
         String playerId = Long.toString(player);
         long carsHosted = completedCarsByCaptain(List.of(playerId)).getOrDefault(playerId, 0L);
         var achievements = new PlayerAchievements(achievements(List.of(playerId), false).get(playerId),
-            achievements(List.of(playerId), true).get(playerId), carsHosted >= GOLDEN_DRIVER_GOAL);
+            achievements(List.of(playerId), true).get(playerId), carsHosted >= GOLDEN_DRIVER_GOAL,
+            belowMao(List.of(playerId)).contains(playerId));
         return db.sql("""
             SELECT (SELECT COUNT(DISTINCT car_id) FROM car_members WHERE user_id=:player) AS cars_joined,
                    casual.games,casual.points,casual.wins,casual.top_four,
@@ -100,18 +104,51 @@ class PlayerStatistics {
     }
 
     record Badges(int wins, int eighths,
-                  @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean goldenDriver) {}
+                  @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean goldenDriver,
+                              @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean belowMao) {}
 
     Map<String, Badges> publicBadges(List<String> ids, boolean competition) {
         Map<String, Badges> badges = new HashMap<>();
         Map<String, Long> hosted = competition ? Map.of() : completedCarsByCaptain(ids);
+        Set<String> belowMao = belowMao(ids);
         achievements(ids, competition).forEach((id, achievements) -> {
             int wins = achievements.wins().unlockedAt();
             int eighths = achievements.eighths().unlockedAt();
             boolean goldenDriver = hosted.getOrDefault(id, 0L) >= GOLDEN_DRIVER_GOAL;
-            if (wins > 0 || eighths > 0 || goldenDriver) badges.put(id, new Badges(wins, eighths, goldenDriver));
+            boolean earnedBelowMao = belowMao.contains(id);
+            if (wins > 0 || eighths > 0 || goldenDriver || earnedBelowMao) {
+                badges.put(id, new Badges(wins, eighths, goldenDriver, earnedBelowMao));
+            }
         });
         return badges;
+    }
+
+    private Set<String> belowMao(List<String> ids) {
+        if (ids.isEmpty()) return Set.of();
+        return Set.copyOf(db.sql("""
+            SELECT player.user_id
+            FROM confirmed_car_history mao
+            JOIN confirmed_car_history player
+              ON player.car_id=mao.car_id AND player.round_no=mao.round_no
+             AND player.user_id<>mao.user_id AND player.`rank`>mao.`rank`
+            WHERE mao.game_id_snapshot=:mao AND player.user_id IN (:players)
+            UNION
+            SELECT player_registration.user_id
+            FROM event_draw_entries mao_entry
+            JOIN event_registrations mao_registration ON mao_registration.id=mao_entry.registration_id
+            JOIN event_table_seats mao_seat ON mao_seat.registration_id=mao_entry.registration_id
+              AND mao_seat.draw_id=mao_entry.draw_id
+            JOIN event_game_results mao ON mao.seat_id=mao_seat.id AND mao.state='confirmed'
+            JOIN event_games game ON game.id=mao.game_id AND game.status='confirmed'
+            JOIN event_game_results player ON player.game_id=game.id AND player.state='confirmed'
+              AND player.`rank`>mao.`rank`
+            JOIN event_table_seats player_seat ON player_seat.id=player.seat_id
+            JOIN event_registrations player_registration ON player_registration.id=player_seat.registration_id
+            WHERE mao_entry.game_id_snapshot=:mao
+              AND player_registration.user_id<>mao_registration.user_id
+              AND player_registration.user_id IN (:players)
+            """).param("players", ids.stream().map(Long::valueOf).toList())
+            .param("mao", MAO_GAME_ID).query(String.class).list());
     }
 
     private Map<String, Long> completedCarsByCaptain(List<String> ids) {
