@@ -94,3 +94,5 @@
 .admin-player-fields dd { margin:4px 0 0; overflow-wrap:anywhere; }
 .admin-player-login { display:grid; gap:4px; }
 .admin-player-login .tag,.admin-player-fields .tag { margin:2px 4px 2px 0; }
+
+.event-team-prefix { margin-right:7px; color:#b6e8da; background:#263b3b; }

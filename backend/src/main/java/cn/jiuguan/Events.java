@@ -3,8 +3,10 @@ package cn.jiuguan;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.*;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,14 +44,14 @@ class Events {
     record Event(String id,String organizerId,String organizer,String title,int capacity,int confirmed,int waiting,
                  Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen,
                  Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent,String champion) {}
-    record Seat(int number,String displayName,Boolean advanced,String playerId,boolean replacement) {}
+    record Seat(int number,String displayName,Boolean advanced,String playerId,boolean replacement,String teamName) {}
     record Table(int number,int advanceCount,List<Seat> seats) {}
     record DrawRound(int number,boolean complete,List<Table> tables) {}
     record Registrant(String displayName,String status,String playerId) {}
     record TeamStanding(int round,String name,long points,boolean advanced) {}
     record Detail(Event event,String myRegistration,String drawIssue,String cancellationReason,List<Table> tables,
                   List<DrawRound> rounds,List<Registrant> registrants,
-                  Map<String, PlayerStatistics.Badges> achievementBadges,List<EventTeams.Team> teams,List<TeamStanding> teamStandings,boolean canEdit) {}
+                  Map<String, PlayerStatistics.Badges> achievementBadges,List<EventTeams.Team> teams,List<TeamStanding> teamStandings,boolean canEdit,String editVersion) {}
     record Registration(String status) {}
     record SponsorRequest(@NotNull @Min(1) @Max(100000000) Long amountFen,Boolean anonymous,
                           @Size(max=500) String note,@NotBlank @Size(max=100) String requestKey) {}
@@ -119,7 +121,7 @@ class Events {
                 JOIN event_stage_standings q ON q.stage_id=st.id AND q.registration_id=r.id AND q.score_revision=1
                 WHERE st.event_id=? AND st.kind='qualifier'
                 GROUP BY st.stage_no,team.id,team.name ORDER BY st.stage_no DESC,team_points DESC,%s,team.id
-                """.formatted(EventScores.TEAM_RANK_ORDER)).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list(),canEdit);
+                """.formatted(EventScores.TEAM_RANK_ORDER)).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list(),canEdit,editVersion(event));
     }
 
     private List<DrawRound> drawRounds(long event) {
@@ -127,7 +129,7 @@ class Events {
                         long tableId,long registrationId,Integer gameLimit,boolean team) {}
         var rows=db.sql("""
             SELECT st.stage_no,st.status,t.table_no,t.advance_count,s.seat_no,u.display_name,q.advanced,r.user_id,
-                   t.id,r.id,st.game_limit,e.advance_by_team_score,de.source='replacement'
+                   t.id,r.id,st.game_limit,e.advance_by_team_score,de.source='replacement',team.name
             FROM event_stages st JOIN events e ON e.id=st.event_id
             JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
             JOIN event_tables t ON t.draw_id=d.id
@@ -135,17 +137,18 @@ class Events {
             JOIN event_registrations r ON r.id=s.registration_id
             JOIN event_draw_entries de ON de.draw_id=d.id AND de.registration_id=r.id
             JOIN app_users u ON u.id=r.user_id
+            LEFT JOIN event_teams team ON team.id=r.team_id
             LEFT JOIN event_stage_standings q ON q.stage_id=st.id AND q.registration_id=r.id
                 AND q.score_revision=(SELECT MAX(v.score_revision) FROM event_stage_standings v
                                       WHERE v.stage_id=st.id AND v.registration_id=r.id)
-            WHERE st.event_id=? ORDER BY st.stage_no,t.table_no,s.seat_no
+            WHERE st.event_id=? ORDER BY st.stage_no,t.table_no,(r.team_id IS NULL),r.team_id,s.seat_no
             """).param(event).query((rs,row)->{
                 boolean complete="completed".equals(rs.getString(2));
                 int advanceCount=rs.getInt(4);
                 boolean advanced=rs.getBoolean(7);
                 Boolean outcome=complete&&advanceCount>0&&!rs.wasNull()?advanced:null;
                 return new DrawSeat(rs.getInt(1),complete,rs.getInt(3),advanceCount,
-                    new Seat(rs.getInt(5),rs.getString(6),outcome,rs.getString(8),rs.getBoolean(13)),
+                    new Seat(rs.getInt(5),rs.getString(6),outcome,rs.getString(8),rs.getBoolean(13),rs.getString(14)),
                     rs.getLong(9),rs.getLong(10),rs.getObject(11,Integer.class),rs.getBoolean(12));
             }).list();
         var rounds=new java.util.LinkedHashMap<Integer,DrawRound>();
@@ -160,7 +163,7 @@ class Events {
                 var qualified=qualifiers.computeIfAbsent(row.tableId(),
                     desk->scores.settledTableQualifiers(desk,row.advanceCount(),row.gameLimit()));
                 seat=new Seat(seat.number(),seat.displayName(),
-                    qualified.map(ids->ids.contains(row.registrationId())).orElse(null),seat.playerId(),seat.replacement());
+                    qualified.map(ids->ids.contains(row.registrationId())).orElse(null),seat.playerId(),seat.replacement(),seat.teamName());
             }
             tables.getLast().seats().add(seat);
         }
@@ -219,7 +222,8 @@ class Events {
     }
 
     record Edit(@NotBlank @Size(max=160) String title, @NotBlank @Size(max=8000) String instructions,
-                Instant signupClosesAt, Instant startsAt, @NotBlank @Size(max=500) String reason) {}
+                Instant signupClosesAt, Instant startsAt, @NotBlank @Size(max=500) String reason,
+                @Pattern(regexp="[0-9a-f-]{36}") String expectedVersion) {}
 
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -235,6 +239,8 @@ class Events {
         var event=detail(id,null).event();
         if (!editableEventStatus(event.status()) || !administrator && !beforeOrganizerEditDeadline(event))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可修改尚未开赛的赛事");
+        if (input.expectedVersion()!=null && !input.expectedVersion().equals(editVersion(event)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"赛事已被更新，请刷新详情后再修改");
 
         boolean changeCutoff = input.signupClosesAt()!=null && !input.signupClosesAt().equals(event.signupClosesAt());
         boolean changeStart = input.startsAt()!=null && !input.startsAt().equals(event.startsAt());
@@ -248,24 +254,36 @@ class Events {
                 || (changeStart && !start.isAfter(now)) || !start.isAfter(cutoff))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"新截止时间须晚于当前时间和报名开始，开赛须晚于截止");
 
+        String title=input.title().strip();
+        String instructions=input.instructions().strip();
+        if (!changeCutoff && !changeStart && title.equals(event.title()) && instructions.equals(event.instructions())) return;
         String status = changeCutoff && canRescheduleSignup ? "registration_open" : event.status();
         db.sql("""
             UPDATE events SET title=?,signup_closes_at=?,starts_at=?,status=?,
                 signup_locked_at=IF(?='registration_open',NULL,signup_locked_at) WHERE id=?
-            """).params(input.title().strip(),utc(cutoff),
+            """).params(title,utc(cutoff),
                 utc(start),status,status,id).update();
         db.sql("""
             UPDATE event_rule_versions v JOIN events e ON e.active_rule_version_id=v.id
             SET v.instructions=? WHERE e.id=?
-            """).params(input.instructions().strip(),id).update();
+            """).params(instructions,id).update();
         db.sql("""
             INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
             VALUES (?,?,'event.details_updated','event',?,?,
                     JSON_OBJECT('status',?,'title',?,'instructions',?,'signupClosesAt',?,'startsAt',?),
                     JSON_OBJECT('status',?,'title',?,'instructions',?,'signupClosesAt',?,'startsAt',?))
             """).params(actor,id,Long.toString(id),input.reason().strip(),event.status(),event.title(),event.instructions(),
-                event.signupClosesAt().toString(),event.startsAt().toString(),status,input.title().strip(),
-                input.instructions().strip(),cutoff.toString(),start.toString()).update();
+                event.signupClosesAt().toString(),event.startsAt().toString(),status,title,
+                instructions,cutoff.toString(),start.toString()).update();
+    }
+
+    private static String editVersion(Event event) {
+        String title=event.title();
+        String instructions=event.instructions();
+        String snapshot=String.join("|",event.id(),event.status(),event.organizerId(),
+            event.signupClosesAt().toString(),event.startsAt().toString(),
+            title.length()+":"+title,instructions.length()+":"+instructions);
+        return UUID.nameUUIDFromBytes(snapshot.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     private static boolean editableEventStatus(String status) {

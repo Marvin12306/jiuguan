@@ -24,7 +24,7 @@ class EventScores {
     }
 
     record Report(@NotNull @Min(1) @Max(8) Integer rank) {}
-    record Seat(String id,String name,String playerId,Integer rank,boolean editable,boolean mine,boolean onCheck,List<Integer> occupiedRanks) {}
+    record Seat(String id,String name,String playerId,Integer rank,boolean editable,boolean mine,boolean onCheck,List<Integer> occupiedRanks,String teamName) {}
     private record RankClaim(String seatId,int rank) {}
     record Desk(String id,int number,int nextGame,boolean complete,boolean open,boolean myTable,boolean canReplace,List<Seat> seats) {}
     record Result(String name,int rank,int points,String playerId) {}
@@ -62,17 +62,18 @@ class EventScores {
             var onCheck=threshold==null?Set.<Long>of():standings(desk).stream()
                 .filter(row->row.points()>=threshold).map(Standing::registration).collect(java.util.stream.Collectors.toSet());
             var seats=db.sql("""
-                SELECT s.id,u.display_name,r.user_id,gr.`rank`,r.id
+                SELECT s.id,u.display_name,r.user_id,gr.`rank`,r.id,team.name
                 FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id JOIN app_users u ON u.id=r.user_id
+                LEFT JOIN event_teams team ON team.id=r.team_id
                 LEFT JOIN event_games g ON g.table_id=s.table_id AND g.game_no=? AND g.status='open'
                 LEFT JOIN event_game_results gr ON gr.game_id=g.id AND gr.seat_id=s.id
-                WHERE s.table_id=? AND s.vacated_at IS NULL ORDER BY s.seat_no
+                WHERE s.table_id=? AND s.vacated_at IS NULL ORDER BY (r.team_id IS NULL),r.team_id,s.seat_no
                 """).params(next,desk).query((rs,row)->{
                 boolean canEdit=organizer||rs.getLong(3)==actor;
                 String seat=rs.getString(1);
                 var occupied=editing&&canEdit?claims.stream().filter(claim->!claim.seatId().equals(seat))
                     .map(RankClaim::rank).distinct().toList():List.<Integer>of();
-                return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied);
+                return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied,rs.getString(6));
             }).list();
             boolean canReplace=organizer&&List.of("drawn","running").contains(event.state())&&!complete
                 &&roundReplacement&&!hasStartedReporting(desk);

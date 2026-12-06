@@ -490,7 +490,7 @@ function eventScores(board, detail) {
           :detail.event.advanceByTeamScore?`<p class="muted">团队晋级名单将在本轮全部桌结算后公布。</p>`:""):`<div class="event-report-body">
           ${!desk.open?"<p>开赛后可登记本局名次。</p>":desk.myTable||board.organizer?scoreProgress(`第 ${current} 局登记进度`,registered,seats.length,"本局登记进度"):""}
           <div class="score-entries">${seats.map(seat=>`<div class="score-entry ${seat.mine?"event-own-seat":""}">
-            <div class="event-seat-name"><strong>${escape(seat.name)}${belowMaoFeather(badges?.[seat.playerId])}</strong>${teammateTag(detail,seat.name)}${seat.mine?badge("我","good"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</div>
+            <div class="event-seat-name">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.name)}${belowMaoFeather(badges?.[seat.playerId])}</strong>${seat.mine?badge("我","good"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</div>
             ${desk.canReplace?action("event-replace:"+desk.id+":"+seat.id,desk.open?"弃权并补位":"移除选手","danger"):""}
             ${seat.editable?scoreInput({playerId:seat.id,displayName:seat.name,rank:seat.rank},seat.occupiedRanks,{desk:desk.id,game:current}):seat.rank?`<small class="event-score-state">第 ${seat.rank} 名</small>`:desk.open&&(desk.myTable||board.organizer)?"<small class=\"event-score-state\">待登记</small>":""}
           </div>`).join("")}</div>
@@ -546,13 +546,19 @@ function eventDraws(detail) {
   return `<section class="panel event-draws"><h2>各轮分桌</h2>
     ${detail.drawIssue?`<p class="note">${escape(detail.drawIssue)}</p>`:""}
     ${rounds.length?[...rounds].reverse().map((round,index)=>`<details class="event-draw-round" data-draw-round="${round.number}" ${index===0?"open":""}>
-      <summary><strong>第 ${round.number} 轮</strong> <small>${round.tables.length} 桌 · ${round.tables.reduce((sum,table)=>sum+table.seats.length,0)} 人</small>${badge(round.complete?"已结算":"已分桌",round.complete?"good":"dim")}</summary>
-      <div class="event-draw-grid">${[...round.tables].sort((a,b)=>Number(myTable(b))-Number(myTable(a))).map(table=>`<section class="event-draw-table">
-        <header><h3>第 ${table.number} 桌 ${myTable(table)?badge("我的桌","good"):""}</h3>${badge(table.advanceCount?(detail.event.advanceByTeamScore?"按团队总分晋级":`前 ${table.advanceCount} 晋级`):"决赛")}</header>
-        <ol>${table.seats.map(seat=>`<li class="event-draw-seat">
+      <summary class="draw-round-summary">
+        <span class="draw-round-title"><strong>第 ${round.number} 轮</strong><small>${round.tables.length} 桌 · ${round.tables.reduce((sum,table)=>sum+table.seats.length,0)} 人</small></span>
+        ${round.tables.some(myTable)?'<span class="draw-own-round">有我的桌</span>':""}
+        ${badge(round.complete?"已结算":"已分桌",round.complete?"good":"dim")}
+        <span class="draw-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="event-draw-grid">${[...round.tables].sort((a,b)=>Number(myTable(b))-Number(myTable(a))).map(table=>`<section class="event-draw-table ${myTable(table)?"draw-my-table":""}">
+        <header><div class="draw-table-title"><h3>第 ${table.number} 桌</h3>${myTable(table)?badge("我的桌","good"):""}</div>
+          <small>${table.seats.length} 人 · ${table.advanceCount?(detail.event.advanceByTeamScore?"按团队总分晋级":`前 ${table.advanceCount} 晋级`):"决赛"}</small></header>
+        <ol>${table.seats.map((seat,seatIndex)=>`<li class="event-draw-seat${seat.teamName&&seatIndex>0&&seat.teamName!==table.seats[seatIndex-1].teamName?" draw-team-start":""}">
           <span class="seat-number" aria-label="座位 ${seat.number}">${seat.number}</span>
-          <div class="event-draw-player"><strong>${copyablePlayerName(seat.displayName)}${belowMaoFeather(detail.achievementBadges?.[seat.playerId])}</strong>
-            <div class="event-draw-status">${teammateTag(detail,seat.displayName)}${achievementTags(detail.achievementBadges?.[seat.playerId])}
+          <div class="event-draw-player"><strong>${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}${copyablePlayerName(seat.displayName)}${belowMaoFeather(detail.achievementBadges?.[seat.playerId])}</strong>
+            <div class="event-draw-status">${achievementTags(detail.achievementBadges?.[seat.playerId])}
               ${seat.replacement?badge("递补","event-draw-replacement"):""}
               ${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}
             </div>
@@ -625,19 +631,40 @@ function reserveInviteForm() {
     <button class="primary">发送替补邀请</button></form></details>`;
 }
 
-function organizerEditForm(event) {
+function organizerEditForm(event,editVersion) {
   const beijingTime=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16).replace("T"," ");
   return `<details class="panel event-edit" id="event-edit-panel"><summary>修改赛事</summary>
-    <form class="stack" data-form="event-edit">
+    <form class="stack" data-form="event-edit" data-edit-version="${escape(editVersion)}" data-cutoff="${escape(event.signupClosesAt)}" data-start="${escape(event.startsAt)}" data-signup-open="${escape(event.signupOpensAt||"")}">
       <label>赛事名称<input name="title" value="${escape(event.title)}" maxlength="160" required></label>
       <label>赛事说明<textarea name="instructions" maxlength="8000" rows="4" required>${escape(event.instructions)}</textarea></label>
       ${!event.instantEvent&&event.status!=="drawn"?dateTimeField("signupClosesAt","报名截止","北京时间。修改截止时间后将按新时间分桌。",true,beijingTime(event.signupClosesAt)):""}
       ${!event.instantEvent?dateTimeField("startsAt","开赛时间","北京时间",true,beijingTime(event.startsAt)):""}
       <label>修改原因<textarea name="reason" maxlength="500" rows="2" required></textarea></label>
       <p class="auth-error" role="alert" hidden></p>
-      <button class="primary">保存赛事修改</button>
+      <button type="submit" class="primary" data-busy="正在保存…">保存赛事修改</button>
     </form>
   </details>`;
+}
+
+function eventEditPayload(form,data) {
+  const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim(),
+    expectedVersion:form.dataset.editVersion||undefined};
+  if(!payload.title || !payload.instructions || !payload.reason)
+    throw new Error("请填写赛事名称、说明和修改原因");
+  for(const name of ["signupClosesAt","startsAt"]) {
+    const input=form.elements.namedItem(name);
+    if(!input || input.value===input.defaultValue) continue;
+    const value=dateTimeValue(data,name);
+    if(!value) throw new Error("请选择有效时间，分钟须为 5 的倍数");
+    if(value.getTime()<=Date.now()) throw new Error(name==="signupClosesAt"?"报名截止须晚于当前时间":"开赛时间须晚于当前时间");
+    payload[name]=value.toISOString();
+  }
+  const cutoff=Date.parse(payload.signupClosesAt||form.dataset.cutoff);
+  const start=Date.parse(payload.startsAt||form.dataset.start);
+  if(payload.signupClosesAt&&form.dataset.signupOpen&&cutoff<=Date.parse(form.dataset.signupOpen))
+    throw new Error("报名截止须晚于报名开始");
+  if(start<=cutoff) throw new Error("开赛时间须晚于报名截止");
+  return payload;
 }
 
 async function eventDetail(id) {
@@ -677,7 +704,7 @@ async function eventDetail(id) {
             ${joined||detail.myRegistration==="removed"?`<div><dt>我的报名</dt><dd>${detail.myRegistration==="removed"?badge("已判弃权","dim"):badge(detail.myRegistration==="confirmed"?"已报名":"候补中","good")}</dd></div>`:""}
           </dl>
         </section>
-      ${canEdit?organizerEditForm(event):""}
+      ${canEdit?organizerEditForm(event,detail.editVersion):""}
       ${rewards.organizer&&(detail.rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)
         &&Date.now()>=Date.parse(event.startsAt)?reserveInviteForm():""}
       <section class="panel event-prize-pool"><div class="event-pool-total"><h2>${cancelled?"待登记退款":"人民币奖金池"}</h2><strong>${yuan(cancelled?refundable:event.poolFen)}</strong></div>
@@ -756,16 +783,22 @@ async function templates() {
 }
 
 function scoreInput(score,occupied,event) {
-  return `<details class="rank-picker" name="${event?"event":"car"}-rank-picker" data-player="${score.playerId}" ${event?`data-desk="${event.desk}" data-game="${event.game}"`:""}>
+  return `<details class="rank-picker" data-registered="${Boolean(score.rank)}" name="${event?"event":"car"}-rank-picker" data-player="${score.playerId}" ${event?`data-desk="${event.desk}" data-game="${event.game}"`:""}>
     <summary aria-label="${escape(score.displayName)}的名次，${score.rank?`当前第 ${score.rank} 名`:"待登记"}">
       <span>${score.rank?`第 ${score.rank} 名`:"选名次"}</span><span class="rank-chevron" aria-hidden="true"></span>
     </summary>
+    <div class="rank-picker-panel">
+    <div class="rank-picker-caption"><strong>选择名次</strong><small>${score.rank?"再次点击已选名次可取消":"选中后自动保存"}</small></div>
     <div class="rank-choices" role="group" aria-label="${escape(score.displayName)}的可选名次">
       ${Array.from({length:8},(_,index)=>{
         const rank=index+1;
         const taken=occupied.includes(rank)&&score.rank!==rank;
-        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":score.rank===rank?"，再次点击取消":""}" aria-pressed="${score.rank===rank}" ${taken?"disabled":""}>${rank}</button>`;
+        const selected=score.rank===rank;
+        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":selected?"，再次点击取消":""}" aria-pressed="${selected}" ${taken?"disabled":""}>
+          <span class="rank-choice-value">${rank}</span><span class="rank-choice-state" aria-hidden="true">${taken?"已占用":selected?"已选":"可选"}</span>
+        </button>`;
       }).join("")}
+    </div>
     </div>
   </details>`;
 }
@@ -818,6 +851,25 @@ function carRosterMember(person,captainId,badges,canRemove) {
       </div>`;
 }
 
+const demoRanks=[1,null,3,null,5,null,7,null];
+const demoRankNames=["橡木马车#12001","炉火领航#12002","夜路灯匠#12003","金辔旅人#12004",
+  "星河旅客#12005","晨曦棋手#12006","麦芽掌柜#12007","风铃客#12008"];
+
+function rankDemo(openPlayer=2) {
+  return `<section class="panel current-score" data-rank-demo>
+    <div class="score-title"><h2>名次登记演示</h2>${badge("本地样例","dim")}</div>
+    ${scoreProgress("名次登记进度",demoRanks.filter(Boolean).length,demoRanks.length)}
+    <div class="score-entries">${demoRankNames.map((displayName,playerId)=>{
+      const rank=demoRanks[playerId];
+      const occupied=demoRanks.filter((other,index)=>index!==playerId&&other!==null);
+      const picker=scoreInput({displayName,playerId,rank},occupied);
+      return `<div class="score-entry"><div class="score-player">
+        <span class="rank-medal" data-rank="${rank??""}" aria-hidden="true">${rank??"–"}</span>
+        <div><strong>${escape(displayName)}</strong><small>${rank?"已登记":"待登记"}</small></div>
+      </div>${playerId===openPlayer?picker.replace("<details ","<details open "):picker}</div>`;
+    }).join("")}</div></section>`;
+}
+
 function driverDemo() {
   const samples = [
     ["橡木马车#12001",{goldenDriver:true}],
@@ -830,6 +882,7 @@ function driverDemo() {
     ["风铃客#12008",{wins:2,belowMao:true}]
   ];
   return pageHead("连冠、连八与黄金车夫 · 成就演示","本地演示阵容 · 8 人",nav("cars","返回大厅","quiet"))+
+    rankDemo()+
     `<aside class="panel live-roster"><header class="car-roster-heading"><h2>本车阵容</h2><span>8 / 8 人</span></header>
       <div class="car-roster-list">${samples.map(([displayName,badges],index)=>
         carRosterMember({id:index+1,displayName},1,badges,false)).join("")}</div></aside>`;
@@ -889,13 +942,16 @@ async function perform(work, form) {
   loading = true;
   root.setAttribute("aria-busy", "true");
   const errorBox = form?.querySelector(".auth-error");
-  const submit = errorBox ? form.querySelector("[type=submit]") : null;
-  if (errorBox) {
-    errorBox.hidden = true;
-    submit.disabled = true;
-    submit.textContent = submit.dataset.busy || (form.dataset.form === "register" ? "正在注册…" : "正在登录…");
+  const submit = errorBox ? form.querySelector('button[type="submit"], button:not([type])') : null;
+  const idleLabel = submit?.textContent;
+  if (errorBox) errorBox.hidden = true;
+  try {
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = submit.dataset.busy || "正在处理…";
+    }
+    await work();
   }
-  try { await work(); }
   catch (error) {
     if (error.carId) {
       showNotice(error.message+"，已返回所在车队");
@@ -906,7 +962,7 @@ async function perform(work, form) {
   finally {
     loading = false;
     root.removeAttribute("aria-busy");
-    if (submit) { submit.disabled = false; submit.textContent = submit.dataset.idle; }
+    if (submit) { submit.disabled = false; submit.textContent = idleLabel; }
   }
 }
 
@@ -996,14 +1052,7 @@ root.addEventListener("submit", event => {
       location.hash = "events/" + result.event.id;
     } else if (type === "event-edit") {
       const eventId=form.closest("[data-event]").dataset.event;
-      const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim()};
-      for (const name of ["signupClosesAt","startsAt"]) {
-        const input=form.elements.namedItem(name);
-        if (!input||input.value===input.defaultValue) continue;
-        const value=dateTimeValue(data,name);
-        if (!value) throw new Error("请选择有效时间，分钟须为 5 的倍数");
-        payload[name]=value.toISOString();
-      }
+      const payload=eventEditPayload(form,data);
       await api("/events/"+eventId,"PUT",payload);
       showNotice("赛事修改已保存");
       await render();
@@ -1046,6 +1095,17 @@ root.addEventListener("click", event => {
     const picker = choice.closest(".rank-picker");
     const selected=choice.getAttribute("aria-pressed")==="true";
     if (loading) return;
+    const preview=picker.closest("[data-rank-demo]");
+    if (preview) {
+      const player=Number(picker.dataset.player);
+      const rank=Number(choice.dataset.pickRank);
+      if (!choice.disabled) {
+        demoRanks[player]=selected?null:rank;
+        preview.outerHTML=rankDemo(player);
+        root.querySelector(`[data-rank-demo] [data-player="${player}"] [data-pick-rank="${rank}"]`)?.focus({preventScroll:true});
+      }
+      return;
+    }
     const {player,desk,game}=picker.dataset;
     const event=picker.closest("[data-event]")?.dataset.event;
     const car=picker.closest("[data-car]")?.dataset;
@@ -1200,8 +1260,10 @@ async function syncScores(force=false) {
       if(current===root.querySelector("[data-score-sync]") &&
           (root.querySelector("[data-event]").dataset.signupOpen!==String(eventRegistrationOpen(detail.event)) ||
            root.querySelector("[data-event]").dataset.rewardPhase!==eventRewardPhase(detail.event))) {
-        await render();
-        return;
+        if(!loading&&!root.querySelector("#event-edit-panel[open]")) {
+          await render();
+          return;
+        }
       }
       fragment.innerHTML=eventScoreSections(detail,board);
     } else {
@@ -1303,8 +1365,15 @@ root.addEventListener("input",event=>{
     updateEventTemplatePreview(event.target.form);
 });
 bindDateTimeFields(root,{
-  onChange:form=>form.dataset.form==="create-event"?validateEventTimes(form):
-    validateDateTimeFields(form,Object.fromEntries(new FormData(form)),{},false),
+  onChange:form=>{
+    if(form.dataset.form==="create-event") return validateEventTimes(form);
+    if(form.dataset.form==="event-edit") {
+      const error=form.querySelector(".auth-error");
+      error.hidden=true;
+      return;
+    }
+    return validateDateTimeFields(form,Object.fromEntries(new FormData(form)),{},false);
+  },
   onError:message=>showNotice(message,true)
 });
 
