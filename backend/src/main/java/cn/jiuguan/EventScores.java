@@ -161,14 +161,15 @@ class EventScores {
             WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL AND r.status='confirmed'
             """).params(seat,desk).query((rs,row)->new VacantSeat(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getString(4)))
             .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"该桌位已变更，请刷新后重试"));
-        var candidate=afterAdvancement?nextQualifier(id,current.number()-1,absent):db.sql("""
+        var qualifier=afterAdvancement?nextQualifier(id,current.number()-1,absent):null;
+        var candidate=qualifier!=null?qualifier:db.sql("""
             SELECT r.id,u.game_id,u.display_name FROM event_registrations r JOIN app_users u ON u.id=r.user_id
             WHERE r.event_id=? AND r.status='waitlisted' AND u.status='active' AND u.game_id IS NOT NULL
             ORDER BY r.applied_at,r.id LIMIT 1 FOR UPDATE
             """).param(id).query((rs,row)->new Candidate(rs.getLong(1),rs.getString(2),rs.getString(3)))
             .optional().orElse(null);
         if (candidate==null) {
-            if (afterAdvancement) throw problem(HttpStatus.CONFLICT,"上一轮同桌暂无可递补选手，桌位未变更");
+            if (afterAdvancement) throw problem(HttpStatus.CONFLICT,"暂无符合条件的晋级递补或候补选手，桌位未变更");
             if (event.started()) throw problem(HttpStatus.CONFLICT,"暂无有效候补，未执行弃权补位");
             boolean canVacate=db.sql("""
                 SELECT e.team_mode='individual' AND t.expected_players>GREATEST(2,t.advance_count+1)
@@ -187,7 +188,7 @@ class EventScores {
                 """).params(actor,id,Long.toString(id),self?"选手自行弃权":"开赛前确认无法参赛",absent.registration(),absent.number()).update();
             return new Replacement(absent.name(),null,absent.number());
         }
-        if (!afterAdvancement) db.sql("""
+        if (qualifier==null) db.sql("""
             UPDATE event_registrations candidate JOIN event_registrations absent ON absent.id=?
             SET candidate.status='confirmed',candidate.confirmed_at=UTC_TIMESTAMP(6),candidate.team_id=absent.team_id
             WHERE candidate.id=?
@@ -338,7 +339,7 @@ class EventScores {
                 db.sql("""
                     INSERT INTO event_stage_standings(event_id,stage_id,registration_id,score_revision,table_place,
                     stage_points,ordered_ranks,last_game_rank,tie_break_note,advanced) VALUES (?,?,?,1,?,?,?,?,?,?)
-                    """).params(event,stage.id(),s.registration(),i+1,s.points(),s.ranks().toString(),s.last(),teamRound?"团队总分 → 战队编号":stage.checkThreshold()==null?"总分 → 各局最佳名次 → 最后一局":"听牌后第一 → 总分 → 各局最佳名次 → 最后一局",advanced).update();
+                    """).params(event,stage.id(),s.registration(),i+1,s.points(),s.ranks().toString(),s.last(),teamRound?"团队总分 → 全队名次逐项比较 → 首次取得各档名次的局次逐项比较（越晚越优先） → 战队编号":stage.checkThreshold()==null?"总分 → 各局最佳名次 → 最后一局":"听牌后第一 → 总分 → 各局最佳名次 → 最后一局",advanced).update();
                 if(table[2]==0) {
                     db.sql("""
                         INSERT INTO event_final_results(event_id,registration_id,result_revision,final_rank,points,outcome,confirmed_by)
@@ -356,6 +357,20 @@ class EventScores {
         else draws.drawNext(event,stage.version(),stage.number()+1,advancing);
     }
 
+    // Counting each rank is equivalent to comparing the merged sorted placements.
+    static final String TEAM_RANK_ORDER = """
+        SUM(gr.`rank`=1) DESC,SUM(gr.`rank`=2) DESC,SUM(gr.`rank`=3) DESC,SUM(gr.`rank`=4) DESC,
+        SUM(gr.`rank`=5) DESC,SUM(gr.`rank`=6) DESC,SUM(gr.`rank`=7) DESC,SUM(gr.`rank`=8) DESC,
+        MIN(CASE WHEN gr.`rank`=1 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank`=2 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank`=3 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank`=4 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank`=5 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank`=6 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank`=7 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank`=8 THEN g.game_no END) DESC
+        """;
+
     private Set<Long> teamQualifiers(long event,Stage stage,List<long[]> tables) {
         int members=db.sql("SELECT team_size FROM events WHERE id=?").param(event).query(Integer.class).single();
         long quota=tables.stream().mapToLong(table->table[2]).sum()/members;
@@ -368,11 +383,11 @@ class EventScores {
                 JOIN event_table_seats s ON s.id=gr.seat_id
                 JOIN event_registrations r ON r.id=s.registration_id
                 WHERE d.stage_id=? AND d.status='published' AND g.status='confirmed' AND r.team_id IS NOT NULL
-                GROUP BY r.team_id ORDER BY total DESC,r.team_id LIMIT ?
+                GROUP BY r.team_id ORDER BY total DESC,%s,r.team_id LIMIT ?
             )
             SELECT r.id FROM event_registrations r JOIN ranked_teams q ON q.team_id=r.team_id
             WHERE r.event_id=? AND r.status='confirmed'
-            """).params(stage.id(),quota,event).query(Long.class).list());
+            """.formatted(TEAM_RANK_ORDER)).params(stage.id(),quota,event).query(Long.class).list());
     }
 
     private List<Standing> standings(long desk) {

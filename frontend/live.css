@@ -1328,12 +1328,14 @@ body.player-view .player-shell .tavern-mark {
   --eighths-poster:url("/eighths-poster-5.png");
 }
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before {
-  background:var(--eighths-art) center / 100% 100% no-repeat;
+  background:
+    linear-gradient(90deg,#181320df 0%,#18132070 34%,transparent 66%),
+    var(--eighths-art) center / 100% 100% no-repeat;
   animation:none;
 }
 @media (prefers-reduced-motion:reduce) {
   .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before {
-    background-image:var(--eighths-poster);
+    background-image:linear-gradient(90deg,#181320df 0%,#18132070 34%,transparent 66%),var(--eighths-poster);
   }
 }
 
@@ -1601,7 +1603,9 @@ body.player-view .player-shell .tavern-mark {
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="5"]) { --crown-background-art:url("/crown-background-5.png"); }
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
   inset:1px;
-  background:#281c28 var(--crown-background-art) center / 100% 100% no-repeat;
+  background:
+    linear-gradient(90deg,#1d1520d9 0%,#1d15204d 39%,transparent 69%),
+    var(--crown-background-art) center / 100% 100% no-repeat #281c28;
   opacity:1;
   animation:none;
 }
@@ -1709,15 +1713,15 @@ body.player-view .player-shell .tavern-mark {
   pointer-events:none;
 }
 .solar-rays::before {
-  background:repeating-conic-gradient(from 3deg,transparent 0deg,#dd6e38 2deg,var(--sun-ray-color) 4deg,#e2773fa8 6deg,transparent 9deg var(--sun-ray-step));
-  -webkit-mask-image:radial-gradient(circle,transparent 26%,#000 34% 57%,transparent 72%);
-  mask-image:radial-gradient(circle,transparent 26%,#000 34% 57%,transparent 72%);
+  background:repeating-conic-gradient(from 3deg,transparent 0deg,#e38d4e55 2deg,var(--sun-ray-color) 3.5deg,#ffe5b1b8 4.6deg,#d7824c55 6deg,transparent 8deg var(--sun-ray-step));
+  -webkit-mask-image:radial-gradient(circle,transparent 27%,#000b 34%,#000 41%,#000a 54%,#0004 65%,transparent 73%);
+  mask-image:radial-gradient(circle,transparent 27%,#000b 34%,#000 41%,#000a 54%,#0004 65%,transparent 73%);
   animation:solar-corona-turn var(--sun-ray-duration) linear infinite;
 }
 .solar-rays::after {
-  background:repeating-conic-gradient(from 18deg,#ffd18a 0deg,transparent 6deg 29deg);
-  -webkit-mask-image:radial-gradient(circle,transparent 28%,#0009 40%,#0003 55%,transparent 65%);
-  mask-image:radial-gradient(circle,transparent 28%,#0009 40%,#0003 55%,transparent 65%);
+  background:repeating-conic-gradient(from 17deg,transparent 0deg,#ffca8769 3deg,#ffe6a1b8 5deg,#eea16460 7deg,transparent 10deg var(--sun-ray-step));
+  -webkit-mask-image:radial-gradient(circle,transparent 29%,#000b 38%,#0006 47%,#0002 54%,transparent 60%);
+  mask-image:radial-gradient(circle,transparent 29%,#000b 38%,#0006 47%,#0002 54%,transparent 60%);
   animation:solar-disc-breathe 5.2s ease-in-out infinite;
 }
 .wins[data-level="3"] .solar-rays,.wins [data-level="3"] .solar-rays { --sun-ray-step:36deg; --sun-ray-color:#ffe3a0; --sun-ray-duration:15s; }
@@ -1726,3 +1730,40 @@ body.player-view .player-shell .tavern-mark {
   .solar-rays::before,.solar-rays::after { animation:none; }
 }
 .achievement-track li[data-unlocked="false"] .solar-rays::before,.achievement-track li[data-unlocked="false"] .solar-rays::after { animation:none; }
+
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
+  box-shadow:inset 2px 0 #dfad6d,inset -2px 0 #b6a1ef,inset 0 0 0 1px #d8b9df42;
+}
+
+/* Material contrast keeps the sun and the star field legible at badge size. */
+.achievement-badge.wins .achievement-emblem {
+  border-color:#e5ad718c;
+  background:
+    radial-gradient(circle at 38% 33%,#9a614d75,transparent 69%),
+    linear-gradient(155deg,#4b2e31,#241d29 78%);
+  box-shadow:inset 0 0 0 1px #1c1626,0 0 4px #f4a35742;
+}
+.achievement-badge.eighths .achievement-emblem {
+  border-color:#b5b4ec94;
+  box-shadow:inset 0 0 0 1px #18182e,0 0 4px #ac9ef34a;
+}
+.achievement-badge.wins .solar-rays {
+  filter:drop-shadow(0 0 1px #f4bd7570);
+}
+.achievement-badge.eighths .streak-star {
+  background:radial-gradient(circle,#fffefa 0 20%,var(--star-ink) 53%,#9ba9e2 94%);
+}
+
+.event-card-champion {
+  grid-column:1 / -1;
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  padding:7px 10px;
+  border-left:2px solid #e6b367;
+  border-radius:6px;
+  background:#bd82321e;
+  color:#ffe3ad;
+}
+.event-card-champion > span { flex:none; font-size:.78rem; }
+.event-card-champion > strong { min-width:0; overflow-wrap:anywhere; }

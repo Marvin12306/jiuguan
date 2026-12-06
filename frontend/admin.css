@@ -78,3 +78,19 @@
 @media (max-width:380px) {
   .admin-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+.admin-player-fields {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));
+  gap:12px;
+}
+.admin-player-fields > div {
+  min-width:0;
+  padding:12px;
+  border:1px solid var(--edge);
+  border-radius:10px;
+}
+.admin-player-fields dt { color:var(--muted); font-size:.82rem; }
+.admin-player-fields dd { margin:4px 0 0; overflow-wrap:anywhere; }
+.admin-player-login { display:grid; gap:4px; }
+.admin-player-login .tag,.admin-player-fields .tag { margin:2px 4px 2px 0; }

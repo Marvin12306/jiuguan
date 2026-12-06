@@ -100,20 +100,39 @@ class EventDraws {
             teamIssue="有效选手人数不是 8 的倍数，无法安排同队选手同桌";
         boolean blocked=teamIssue!=null || (finalStage?count!=8||(rule.custom()&&!rule.single()&&stageNo==1)
             :count/tables<=rule.advance()||rule.custom()&&!EventTemplates.canReachFinal(count,rule.advance()));
-        long stage=Ids.insert(db.sql("""
-            INSERT INTO event_stages(event_id,rule_version_id,stage_no,kind,game_limit,points_threshold,status)
-            VALUES (?,?,?,?,?,?,?)
-            """).param(event).param(rule.version()).param(stageNo).param(finalStage?"final":"qualifier")
-            .param(5,finalStage?rule.finalGames():Integer.valueOf(rule.regular()),java.sql.Types.SMALLINT)
-            .param(6,finalStage?rule.threshold():null,java.sql.Types.SMALLINT).param(7,blocked?"pending":"drawn"));
+        Integer gameLimit=finalStage?rule.finalGames():Integer.valueOf(rule.regular());
+        Integer threshold=finalStage?rule.threshold():null;
+        String kind=finalStage?"final":"qualifier";
+        String stageStatus=blocked?"pending":"drawn";
+        var pendingStage=db.sql("SELECT id FROM event_stages WHERE event_id=? AND stage_no=? AND status='pending'")
+            .params(event,stageNo).query(Long.class).optional();
+        long stage;
+        int revision;
+        if (pendingStage.isPresent()) {
+            stage=pendingStage.get();
+            revision=db.sql("SELECT COALESCE(MAX(revision),0)+1 FROM event_draws WHERE stage_id=?")
+                .param(stage).query(Integer.class).single();
+            db.sql("UPDATE event_stages SET kind=?,game_limit=?,points_threshold=?,status=? WHERE id=?")
+                .param(1,kind).param(2,gameLimit,java.sql.Types.SMALLINT)
+                .param(3,threshold,java.sql.Types.SMALLINT).param(4,stageStatus).param(5,stage).update();
+        } else {
+            revision=1;
+            stage=Ids.insert(db.sql("""
+                INSERT INTO event_stages(event_id,rule_version_id,stage_no,kind,game_limit,points_threshold,status)
+                VALUES (?,?,?,?,?,?,?)
+                """).param(event).param(rule.version()).param(stageNo).param(kind)
+                .param(5,gameLimit,java.sql.Types.SMALLINT).param(6,threshold,java.sql.Types.SMALLINT).param(7,stageStatus));
+        }
         long seed=random.nextLong();
-        String reason=teamIssue!=null?teamIssue:blocked?"有效报名人数不足以按已公示赛制完成分桌":null;
+        String reason=teamIssue!=null?teamIssue:blocked?"有效报名人数不足以按已公示赛制完成分桌":
+            revision>1?"报名延期后重新分桌":null;
+        String requestKey="stage:"+stageNo+(revision==1?"":":"+revision);
         long draw=Ids.insert(db.sql("""
             INSERT INTO event_draws(event_id,stage_id,rule_version_id,revision,status,request_key,algorithm_version,
                                    random_seed,reason,published_at)
-            VALUES (?,?,?,1,?,?,'shuffle-v1',?,?,IF(?='published',UTC_TIMESTAMP(6),NULL))
-            """).param(event).param(stage).param(rule.version()).param(blocked?"blocked":"published")
-            .param("stage:"+stageNo).param(Long.toString(seed)).param(7,reason,java.sql.Types.VARCHAR).param(8,blocked?"blocked":"published"));
+            VALUES (?,?,?,?,?,?,'shuffle-v1',?,?,IF(?='published',UTC_TIMESTAMP(6),NULL))
+            """).param(event).param(stage).param(rule.version()).param(revision).param(blocked?"blocked":"published")
+            .param(requestKey).param(Long.toString(seed)).param(8,reason,java.sql.Types.VARCHAR).param(9,blocked?"blocked":"published"));
         for(Entry entry:entries) {
             db.sql("""
                 INSERT INTO event_draw_entries(draw_id,event_id,registration_id,game_id_snapshot,source)

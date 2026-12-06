@@ -127,9 +127,16 @@ function inviteRows(records,received) {
 }
 async function invitationInbox() {
   if(!me) return identityForm();
-  const records=await api("/cars/invitations/mine");
-  return pageHead("我的邀请","接受邀请后，将加入车队并进入当前局名单。",nav("me","返回个人资料","quiet"))+
-    `<section class="panel">${inviteRows(records,true)}</section>`;
+  const [records,reserves]=await Promise.all([api("/cars/invitations/mine"),api("/events/reserve-invitations/mine")]);
+  return pageHead("我的邀请","",nav("me","返回个人资料","quiet"))+
+    `<div class="stack"><section class="panel"><h2>车队邀请</h2>${inviteRows(records,true)}</section>
+    <section class="panel"><h2>赛事替补邀请</h2>${reserves.length?reserves.map(invite=>`
+      <div class="row"><div><strong>${escape(invite.title)}</strong><br><small>${escape(invite.inviter)} 邀请你担任替补</small></div>
+      <div class="actions">${nav("events/"+invite.eventId,"查看赛事","quiet")}
+      ${invite.status==="pending"&&invite.available?`<form class="actions" data-form="reply-event-reserve" data-event-id="${invite.eventId}">
+        <button class="primary" name="reply" value="accept">接受</button><button class="quiet" name="reply" value="decline">拒绝</button>
+      </form>`:badge(invite.status==="pending"?"已失效":inviteStatus[invite.status],"dim")}</div></div>`).join(""):"<p>暂无赛事替补邀请。</p>"}
+    </section></div>`;
 }
 function invitationPanel(records,canSend) {
   return `<section class="panel"><h2>定向邀请</h2>${canSend?`<form class="stack reward-form" data-form="send-invite">
@@ -318,6 +325,7 @@ async function eventHall() {
   const card = event => `<a class="card event-card" href="#events/${event.id}">
     <div class="event-card-top"><span class="card-emblem" aria-hidden="true">♜</span>${badge(eventStatusText(event),event.status==="registration_open"&&!eventRegistrationPending(event)?"good":"dim")}</div>
     <div><h3>${escape(event.title)}</h3><p>${escape(event.template)}</p></div><div class="card-dates"><span><small>开赛</small><strong>${eventStartLabel(event)}</strong></span><span><small>报名截止</small><strong>${date(event.signupClosesAt)}</strong></span></div>
+    ${event.champion?`<div class="event-card-champion"><span>冠军</span><strong>${escape(event.champion)}</strong></div>`:""}
     <div class="cardfoot"><span class="amount">${yuan(event.poolFen)}</span><small>${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting}</small></div>
     <progress class="mobile-event-progress tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="报名人数"></progress></a>`;
   return `<section class="event-stage"><div class="event-stage-copy"><span class="mobile-stage-label eyebrow">国服酒馆战棋</span><h1>赛事大厅</h1><p>玩家自建单排赛事，报名截止后系统自动分桌。</p>
@@ -387,7 +395,7 @@ function eventTemplatePreview(rule,capacity) {
       <span>${stage.count} 人 · ${stage.tables} 桌${stage.next?(rule.advanceByTeamScore?` · ${stage.next/rule.teamSize} 队晋级`:` · ${stage.next} 人晋级`):""}</span>
       </li>`).join("")}</ol>`:`<p class="note">当前人数无法按此模板产生 8 人决赛。${hint}</p>`}
     ${checkFormatPreview(rule)}
-    <p class="muted">以上按满员预估。积分依次为 9、7、6、5、4、3、2、1 分。同分逐项比较各局最佳名次，再比较最后一局名次。</p>`;
+    <p class="muted">以上按满员预估。积分依次为 9、7、6、5、4、3、2、1 分。${rule.advanceByTeamScore?"团队同分逐项比较全队各局名次，全部名次相同，再从最佳名次开始逐项比较首次取得的局次，较晚者优先；仍相同再按战队编号。":"同分逐项比较各局最佳名次，再比较最后一局名次。"}</p>`;
 }
 
 function validateEventTimes(form, showErrors = false) {
@@ -584,7 +592,7 @@ function eventTeamPanel(detail) {
   const {event,teams}=detail;
   if (!event.teamSize) return "";
   return `<section class="panel"><h2>战队名单</h2>
-    <p>${eventTeamMode[event.teamMode]} · 每队 ${event.teamSize} 人。${event.teammatesTogether?(event.advanceByTeamScore?"同队必须同桌。":"首轮同队同桌，后续轮次随机分桌。"):"队友可分桌。"}${event.advanceByTeamScore?"常规轮按全场战队总分整队晋级，同分按战队编号顺序。":"常规轮按各桌个人积分晋级。"}</p>
+    <p>${eventTeamMode[event.teamMode]} · 每队 ${event.teamSize} 人。${event.teammatesTogether?(event.advanceByTeamScore?"同队必须同桌。":"首轮同队同桌，后续轮次随机分桌。"):"队友可分桌。"}${event.advanceByTeamScore?"常规轮按全场战队总分整队晋级。同分时将全队各局名次从好到差排列并逐项比较，全部名次相同，再从最佳名次开始逐项比较首次取得的局次，较晚者优先；仍相同再按战队编号。":"常规轮按各桌个人积分晋级。"}</p>
     ${(detail.teamStandings||[]).map(row=>`<div class="row"><strong>第 ${row.round} 轮 · ${escape(row.name)}</strong><small>${row.points} 分 · ${row.advanced?"已晋级":"未晋级"}</small></div>`).join("")}
     ${teams.length?`<div class="event-draw-grid">${teams.map(team=>`<section class="event-draw-table">
       <header><h3>${escape(team.name)}</h3><small>${team.members.length} / ${event.teamSize} 人</small></header>
@@ -610,6 +618,28 @@ function eventScoreSections(detail,board) {
   return eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
 }
 
+function reserveInviteForm() {
+  return `<details class="panel"><summary>邀请赛事替补</summary><form class="stack reward-form" data-form="send-event-reserve">
+    <p>玩家接受邀请后进入候补名单，按接受时间排队。</p>
+    <label>受邀玩家的战网 ID<input name="gameId" maxlength="100" placeholder="昵称#数字编号" required></label>
+    <button class="primary">发送替补邀请</button></form></details>`;
+}
+
+function organizerEditForm(event) {
+  const beijingTime=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16).replace("T"," ");
+  return `<details class="panel event-edit" id="event-edit-panel"><summary>修改赛事</summary>
+    <form class="stack" data-form="event-edit">
+      <label>赛事名称<input name="title" value="${escape(event.title)}" maxlength="160" required></label>
+      <label>赛事说明<textarea name="instructions" maxlength="8000" rows="4" required>${escape(event.instructions)}</textarea></label>
+      ${!event.instantEvent&&event.status!=="drawn"?dateTimeField("signupClosesAt","报名截止","北京时间。修改截止时间后将按新时间分桌。",true,beijingTime(event.signupClosesAt)):""}
+      ${!event.instantEvent?dateTimeField("startsAt","开赛时间","北京时间",true,beijingTime(event.startsAt)):""}
+      <label>修改原因<textarea name="reason" maxlength="500" rows="2" required></textarea></label>
+      <p class="auth-error" role="alert" hidden></p>
+      <button class="primary">保存赛事修改</button>
+    </form>
+  </details>`;
+}
+
 async function eventDetail(id) {
   const path="/events/"+id;
   const [detail,sponsors,board,rewards]=await Promise.all([api(path),api(path+"/sponsors"),api(path+"/scores"),api(path+"/rewards")]);
@@ -622,10 +652,12 @@ async function eventDetail(id) {
   const refundable=sponsors.filter(item=>item.kind==="additional"&&item.status==="confirmed")
     .reduce((sum,item)=>sum+item.amountFen,0);
   const cancellation=cancellationPanel(event,detail,rewards.organizer);
+  const canEdit=detail.canEdit===true;
   const canAppeal=me&&["running","results_public","completed"].includes(event.status)&&detail.myRegistration==="confirmed";
   return pageHead(event.title,`${event.template} · ${eventStatusText(event)} · ${eventStartLabel(event)}`,
     (canWithdraw?action("event-withdraw",open?"取消报名":"弃权","danger"):open&&event.teamMode!=="free"?action("event-join",event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
     (open?action("copy-invite-link","复制参赛邀请链接","quiet"):"")+
+    (canEdit?action("open-event-edit","修改赛事","quiet"):"")+
     action("retry","刷新","quiet")+nav("events","返回大厅","quiet"))+
     `<div class="grid event-detail-grid" data-event="${id}" data-signup-open="${open}" data-reward-phase="${eventRewardPhase(event)}">
       <div class="stack event-main-column">
@@ -645,6 +677,9 @@ async function eventDetail(id) {
             ${joined||detail.myRegistration==="removed"?`<div><dt>我的报名</dt><dd>${detail.myRegistration==="removed"?badge("已判弃权","dim"):badge(detail.myRegistration==="confirmed"?"已报名":"候补中","good")}</dd></div>`:""}
           </dl>
         </section>
+      ${canEdit?organizerEditForm(event):""}
+      ${rewards.organizer&&(detail.rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)
+        &&Date.now()>=Date.parse(event.startsAt)?reserveInviteForm():""}
       <section class="panel event-prize-pool"><div class="event-pool-total"><h2>${cancelled?"待登记退款":"人民币奖金池"}</h2><strong>${yuan(cancelled?refundable:event.poolFen)}</strong></div>
       <details class="event-pool-details"><summary>${cancelled?"查看退款记录":"查看赞助与登记"}</summary>
       <p>${cancelled?"上方为尚未登记退款的追加赞助总额。主办方完成线下退款后登记。":"赞助只做登记，主办方确认到账后计入奖金池。"}</p>
@@ -909,6 +944,16 @@ root.addEventListener("submit", event => {
       if (!validateDateTimeFields(form,data,{},true)) return;
       const result = await api("/cars","POST",{...data,startsAt:dateTimeValue(data,"startsAt")?.toISOString()??null});
       location.hash = "cars/" + result.car.id;
+    } else if (type === "send-event-reserve") {
+      const id=form.closest("[data-event]").dataset.event;
+      await api(`/events/${id}/reserve-invitations`,"POST",{gameId:data.gameId.trim()});
+      showNotice("替补邀请已发送");
+      await render();
+    } else if (type === "reply-event-reserve") {
+      const accept=event.submitter?.value!=="decline";
+      await api(`/events/${form.dataset.eventId}/reserve-invitations/mine`,"PUT",{accept});
+      showNotice(accept?"已加入赛事候补名单":"已拒绝替补邀请");
+      await render();
     } else if (type === "send-invite") {
       const car=form.closest("[data-car]").dataset.car;
       await api("/cars/"+car+"/invitations","POST",{gameId:data.gameId.trim()});
@@ -949,6 +994,19 @@ root.addEventListener("submit", event => {
         startsAt:dateTimeValue(data,"startsAt")?.toISOString()??null,
         signupClosesAt:dateTimeValue(data,"signupClosesAt").toISOString()});
       location.hash = "events/" + result.event.id;
+    } else if (type === "event-edit") {
+      const eventId=form.closest("[data-event]").dataset.event;
+      const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim()};
+      for (const name of ["signupClosesAt","startsAt"]) {
+        const input=form.elements.namedItem(name);
+        if (!input||input.value===input.defaultValue) continue;
+        const value=dateTimeValue(data,name);
+        if (!value) throw new Error("请选择有效时间，分钟须为 5 的倍数");
+        payload[name]=value.toISOString();
+      }
+      await api("/events/"+eventId,"PUT",payload);
+      showNotice("赛事修改已保存");
+      await render();
     } else if (type === "sponsor") {
       const event = form.closest("[data-event]").dataset.event;
       form.dataset.requestKey ||= crypto.randomUUID();
@@ -974,6 +1032,15 @@ root.addEventListener("submit", event => {
 });
 
 root.addEventListener("click", event => {
+  if (event.target.closest('[data-action="open-event-edit"]')) {
+    const panel=root.querySelector("#event-edit-panel");
+    if (panel) {
+      panel.open=true;
+      panel.scrollIntoView({block:"nearest"});
+      panel.querySelector('input[name="title"]').focus({preventScroll:true});
+    }
+    return;
+  }
   const choice = event.target.closest("[data-pick-rank]");
   if (choice) {
     const picker = choice.closest(".rank-picker");

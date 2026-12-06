@@ -1,10 +1,10 @@
 import { chooseDateTime } from "./dialog-ui.js";
 
-export function dateTimeField(name, label, hint = "", required = false) {
+export function dateTimeField(name, label, hint = "", required = false, value = "") {
   return `<fieldset class="event-time-picker" data-event-time="${name}">
     <legend>${label}</legend>
     <div class="event-time-controls">
-      <input type="text" readonly data-pick-event-time name="${name}" placeholder="选择日期与时间" aria-label="${label}" aria-describedby="${name}Message" ${required?"data-required":""}>
+      <input type="text" readonly data-pick-event-time name="${name}" value="${value}" placeholder="选择日期与时间" aria-label="${label}" aria-describedby="${name}Message" ${required?"data-required":""}>
       ${required?"":`<button type="button" class="quiet" data-clear-event-time="${name}" aria-label="清除${label}">清除</button>`}
     </div>
     <small id="${name}Message" data-time-message aria-live="polite">${hint}</small>

@@ -41,7 +41,7 @@ class Events {
     record Join(@Pattern(regexp="[1-9][0-9]{0,17}") String teamId, @Size(max=40) String teamName) {}
     record Event(String id,String organizerId,String organizer,String title,int capacity,int confirmed,int waiting,
                  Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen,
-                 Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent) {}
+                 Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent,String champion) {}
     record Seat(int number,String displayName,Boolean advanced,String playerId,boolean replacement) {}
     record Table(int number,int advanceCount,List<Seat> seats) {}
     record DrawRound(int number,boolean complete,List<Table> tables) {}
@@ -49,7 +49,7 @@ class Events {
     record TeamStanding(int round,String name,long points,boolean advanced) {}
     record Detail(Event event,String myRegistration,String drawIssue,String cancellationReason,List<Table> tables,
                   List<DrawRound> rounds,List<Registrant> registrants,
-                  Map<String, PlayerStatistics.Badges> achievementBadges,List<EventTeams.Team> teams,List<TeamStanding> teamStandings) {}
+                  Map<String, PlayerStatistics.Badges> achievementBadges,List<EventTeams.Team> teams,List<TeamStanding> teamStandings,boolean canEdit) {}
     record Registration(String status) {}
     record SponsorRequest(@NotNull @Min(1) @Max(100000000) Long amountFen,Boolean anonymous,
                           @Size(max=500) String note,@NotBlank @Size(max=100) String requestKey) {}
@@ -63,7 +63,17 @@ class Events {
         SELECT e.id,e.organizer_id,u.display_name,e.title,e.capacity,e.signup_closes_at,e.starts_at,e.status,
                t.title template,v.instructions,b.pool_fen,e.signup_opens_at,e.team_mode,e.team_size,e.teammates_together,e.advance_by_team_score,e.instant_event,
                (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='confirmed') confirmed,
-               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='waitlisted') waiting
+               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='waitlisted') waiting,
+               CASE WHEN e.status IN ('results_public','completed') THEN (
+                   SELECT winner.display_name
+                   FROM event_final_results final_result
+                   JOIN event_registrations registration ON registration.id=final_result.registration_id
+                   JOIN app_users winner ON winner.id=registration.user_id
+                   WHERE final_result.event_id=e.id AND final_result.final_rank=1
+                     AND final_result.result_revision=(SELECT MAX(latest.result_revision)
+                         FROM event_final_results latest WHERE latest.event_id=e.id)
+                   LIMIT 1
+               ) END AS champion
         FROM events e JOIN app_users u ON u.id=e.organizer_id JOIN event_rule_versions v ON v.id=e.active_rule_version_id
         JOIN event_rule_templates t ON t.id=v.template_id JOIN event_prize_balances b ON b.event_id=e.id
         """;
@@ -78,9 +88,11 @@ class Events {
     Detail detail(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
         Event event = db.sql(SUMMARY+" WHERE e.id=?").param(id).query(Events::map).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
-        String mine=auth==null?null:registration(id,accounts.requirePlayer(auth).id());
-        String issue=db.sql("SELECT reason FROM event_draws WHERE event_id=? AND status='blocked' ORDER BY id DESC LIMIT 1")
-            .param(id).query(String.class).optional().orElse(null);
+        Long actor=auth==null?null:accounts.requirePlayer(auth).id();
+        String mine=actor==null?null:registration(id,actor);
+        boolean canEdit=actor!=null && Long.toString(actor).equals(event.organizerId()) && beforeOrganizerEditDeadline(event);
+        String issue=event.status().equals("draw_blocked")?db.sql("SELECT reason FROM event_draws WHERE event_id=? AND status='blocked' ORDER BY id DESC LIMIT 1")
+            .param(id).query(String.class).optional().orElse(null):null;
         var rounds=drawRounds(id);
         List<Table> tables=rounds.isEmpty()?List.of():rounds.getFirst().tables();
         String cancellation=event.status().equals("cancelled")?db.sql("""
@@ -95,12 +107,19 @@ class Events {
         return new Detail(event,mine,issue,cancellation,tables,rounds,registrants,
             statistics.publicBadges(registrants.stream().map(Registrant::playerId).toList(), true),
             event.teamSize()==null?List.of():teams.list(id),!event.advanceByTeamScore()?List.of():db.sql("""
-                SELECT s.stage_no,t.name,SUM(q.stage_points) AS team_points,MAX(q.advanced) AS qualified
-                FROM event_stage_standings q JOIN event_stages s ON s.id=q.stage_id
-                JOIN event_registrations r ON r.id=q.registration_id JOIN event_teams t ON t.id=r.team_id
-                WHERE s.event_id=? AND s.kind='qualifier' AND q.score_revision=1
-                GROUP BY s.stage_no,t.id,t.name ORDER BY s.stage_no DESC,team_points DESC,t.id
-                """).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list());
+                SELECT st.stage_no,team.name,SUM(gr.points) AS team_points,MAX(q.advanced) AS qualified
+                FROM event_stages st
+                JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
+                JOIN event_tables t ON t.draw_id=d.id
+                JOIN event_games g ON g.table_id=t.id AND g.status='confirmed'
+                JOIN event_game_results gr ON gr.game_id=g.id AND gr.state='confirmed'
+                JOIN event_table_seats s ON s.id=gr.seat_id
+                JOIN event_registrations r ON r.id=s.registration_id
+                JOIN event_teams team ON team.id=r.team_id
+                JOIN event_stage_standings q ON q.stage_id=st.id AND q.registration_id=r.id AND q.score_revision=1
+                WHERE st.event_id=? AND st.kind='qualifier'
+                GROUP BY st.stage_no,team.id,team.name ORDER BY st.stage_no DESC,team_points DESC,%s,team.id
+                """.formatted(EventScores.TEAM_RANK_ORDER)).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list(),canEdit);
     }
 
     private List<DrawRound> drawRounds(long event) {
@@ -197,6 +216,150 @@ class Events {
         }
         audit(id,actor,"event.published",id);
         return detail(id,auth);
+    }
+
+    record Edit(@NotBlank @Size(max=160) String title, @NotBlank @Size(max=8000) String instructions,
+                Instant signupClosesAt, Instant startsAt, @NotBlank @Size(max=500) String reason) {}
+
+    @PutMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void editOwnEvent(@PathVariable long id, @Valid @RequestBody Edit input,
+                      @RequestHeader(value="Authorization", required=false) String auth) {
+        edit(id,input,accounts.requirePlayer(auth).id(),false);
+    }
+
+    void edit(long id, Edit input, long actor, boolean administrator) {
+        var locked=lock(id);
+        if (!administrator) requireOrganizer(locked,actor);
+        var event=detail(id,null).event();
+        if (!editableEventStatus(event.status()) || !administrator && !beforeOrganizerEditDeadline(event))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可修改尚未开赛的赛事");
+
+        boolean changeCutoff = input.signupClosesAt()!=null && !input.signupClosesAt().equals(event.signupClosesAt());
+        boolean changeStart = input.startsAt()!=null && !input.startsAt().equals(event.startsAt());
+        boolean canRescheduleSignup = List.of("registration_open","draw_pending","draw_blocked").contains(event.status());
+        if ((changeCutoff && !canRescheduleSignup) || (event.instantEvent() && (changeCutoff || changeStart)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"当前赛事状态不支持修改所选时间");
+        Instant cutoff = changeCutoff ? input.signupClosesAt() : event.signupClosesAt();
+        Instant start = changeStart ? input.startsAt() : event.startsAt();
+        Instant now = Instant.now();
+        if ((changeCutoff && (!cutoff.isAfter(now) || (event.signupOpensAt()!=null && !cutoff.isAfter(event.signupOpensAt()))))
+                || (changeStart && !start.isAfter(now)) || !start.isAfter(cutoff))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"新截止时间须晚于当前时间和报名开始，开赛须晚于截止");
+
+        String status = changeCutoff && canRescheduleSignup ? "registration_open" : event.status();
+        db.sql("""
+            UPDATE events SET title=?,signup_closes_at=?,starts_at=?,status=?,
+                signup_locked_at=IF(?='registration_open',NULL,signup_locked_at) WHERE id=?
+            """).params(input.title().strip(),utc(cutoff),
+                utc(start),status,status,id).update();
+        db.sql("""
+            UPDATE event_rule_versions v JOIN events e ON e.active_rule_version_id=v.id
+            SET v.instructions=? WHERE e.id=?
+            """).params(input.instructions().strip(),id).update();
+        db.sql("""
+            INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
+            VALUES (?,?,'event.details_updated','event',?,?,
+                    JSON_OBJECT('status',?,'title',?,'instructions',?,'signupClosesAt',?,'startsAt',?),
+                    JSON_OBJECT('status',?,'title',?,'instructions',?,'signupClosesAt',?,'startsAt',?))
+            """).params(actor,id,Long.toString(id),input.reason().strip(),event.status(),event.title(),event.instructions(),
+                event.signupClosesAt().toString(),event.startsAt().toString(),status,input.title().strip(),
+                input.instructions().strip(),cutoff.toString(),start.toString()).update();
+    }
+
+    private static boolean editableEventStatus(String status) {
+        return List.of("registration_open","draw_pending","draw_blocked","drawn").contains(status);
+    }
+
+    private static boolean beforeOrganizerEditDeadline(Event event) {
+        return editableEventStatus(event.status()) && event.startsAt().isAfter(Instant.now());
+    }
+
+    record ReserveInvite(@NotBlank @Size(max=100) String gameId) {}
+    record InviteReply(@NotNull Boolean accept) {}
+    record ReserveInvitation(String eventId,String title,String inviter,String status,boolean available) {}
+
+    @PostMapping("/{id}/reserve-invitations")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void inviteReserve(@PathVariable long id,@Valid @RequestBody ReserveInvite input,
+                       @RequestHeader(value="Authorization",required=false) String auth) {
+        inviteReserve(id,input,accounts.requirePlayer(auth).id(),false);
+    }
+
+    void inviteReserve(long id,ReserveInvite input,long actor,boolean administrator) {
+        var locked=lock(id);
+        if (!administrator) requireOrganizer(locked,actor);
+        requireReserveWindow(id,locked);
+        long target=db.sql("SELECT id FROM app_users WHERE active_game_id=LOWER(?) AND status='active'")
+            .param(input.gameId().strip()).query(Long.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"未找到可参赛的战网 ID"));
+        if (actor==target || locked.organizer()==target)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不能邀请自己或赛事主办方");
+        requireNewReserve(id,target);
+        if (db.sql("SELECT EXISTS(SELECT 1 FROM event_reserve_invitations WHERE event_id=? AND user_id=? AND status='pending')")
+                .params(id,target).query(Boolean.class).single()) return;
+        db.sql("""
+            INSERT INTO event_reserve_invitations(event_id,user_id,invited_by) VALUES (?,?,?)
+            ON DUPLICATE KEY UPDATE invited_by=?,status='pending',created_at=UTC_TIMESTAMP(6)
+            """).params(id,target,actor,actor).update();
+        audit(id,actor,"event.reserve_invited",id);
+    }
+
+    @GetMapping("/reserve-invitations/mine")
+    List<ReserveInvitation> reserveInvitations(@RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requirePlayer(auth).id();
+        return db.sql("""
+            SELECT e.id,e.title,u.display_name,i.status,
+              (e.status='running' OR (e.status='drawn' AND e.starts_at<=UTC_TIMESTAMP(6)))
+              AND (NOT e.advance_by_team_score OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id=e.id)=1)
+            FROM event_reserve_invitations i JOIN events e ON e.id=i.event_id
+            JOIN app_users u ON u.id=i.invited_by WHERE i.user_id=?
+            ORDER BY i.created_at DESC,i.id DESC
+            """).param(actor).query((rs,row)->new ReserveInvitation(rs.getString(1),rs.getString(2),rs.getString(3),
+                rs.getString(4),rs.getBoolean(5))).list();
+    }
+
+    @PutMapping("/{id}/reserve-invitations/mine")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void replyReserve(@PathVariable long id,@Valid @RequestBody InviteReply reply,
+                      @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireGameId(auth).id();
+        var locked=lock(id);
+        String state=db.sql("SELECT status FROM event_reserve_invitations WHERE event_id=? AND user_id=?")
+            .params(id,actor).query(String.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"没有该赛事的替补邀请"));
+        String result=reply.accept()?"accepted":"declined";
+        if (state.equals(result)) return;
+        if (!state.equals("pending")) throw new ResponseStatusException(HttpStatus.CONFLICT,"邀请已处理");
+        if (reply.accept()) {
+            requireReserveWindow(id,locked);
+            requireNewReserve(id,actor);
+            db.sql("""
+                INSERT INTO event_registrations(event_id,user_id,status) VALUES (?,?,'waitlisted')
+                ON DUPLICATE KEY UPDATE status='waitlisted',applied_at=UTC_TIMESTAMP(6),confirmed_at=NULL,team_id=NULL
+                """).params(id,actor).update();
+        }
+        db.sql("UPDATE event_reserve_invitations SET status=? WHERE event_id=? AND user_id=?")
+            .params(result,id,actor).update();
+        audit(id,actor,reply.accept()?"event.reserve_accepted":"event.reserve_declined",id);
+    }
+
+    private void requireNewReserve(long event,long player) {
+        String current=registration(event,player);
+        if (current!=null && !current.equals("withdrawn"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"该玩家已参赛、在候补名单中或已被移除");
+    }
+
+    private void requireReserveWindow(long id,Locked event) {
+        if (!(event.status().equals("running") || event.status().equals("drawn") && event.prizeClosed())
+                || !db.sql("""
+                    SELECT NOT advance_by_team_score OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id=events.id)=1
+                    FROM events WHERE id=?
+                    """).param(id).query(Boolean.class).single())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可在赛事进行中邀请候补。按团队总分晋级的赛事后续轮次需要整队递补");
     }
 
     @PostMapping("/{id}/registration")
@@ -408,7 +571,7 @@ class Events {
             rs.getObject("signup_closes_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
             rs.getObject("starts_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
             rs.getString("status"),rs.getString("template"),rs.getString("instructions"),rs.getBigDecimal("pool_fen").longValueExact(),
-            signupOpensAt==null?null:signupOpensAt.toInstant(ZoneOffset.UTC),rs.getString("team_mode"),rs.getObject("team_size",Integer.class),rs.getObject("teammates_together",Boolean.class),rs.getBoolean("advance_by_team_score"),rs.getBoolean("instant_event"));
+            signupOpensAt==null?null:signupOpensAt.toInstant(ZoneOffset.UTC),rs.getString("team_mode"),rs.getObject("team_size",Integer.class),rs.getObject("teammates_together",Boolean.class),rs.getBoolean("advance_by_team_score"),rs.getBoolean("instant_event"),rs.getString("champion"));
     }
     private static ResponseStatusException conflict(String reason) {
         return new ResponseStatusException(HttpStatus.CONFLICT,reason);

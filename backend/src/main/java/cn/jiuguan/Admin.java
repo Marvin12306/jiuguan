@@ -34,7 +34,8 @@ class Admin {
     }
 
     record Overview(long players, long activeCars, long activeEvents, long openCases) {}
-    record Entry(String id, String name, String relatedName, String status, Instant createdAt) {}
+    record Entry(String id, String name, String relatedName, String status, Instant createdAt, String username,
+                 boolean webPassword, boolean wechatBound) {}
     record Directory(List<Entry> entries, boolean hasNext) {}
 
     @GetMapping("/overview")
@@ -64,7 +65,8 @@ class Admin {
         return new EventRecord(events.detail(id,null),scores.view(id,null).results());
     }
 
-    record PlayerRecord(String id,String displayName,String gameId,String status,boolean administrator) {}
+    record PlayerRecord(String id,String displayName,String gameId,String status,boolean administrator,
+                        String username,boolean webPassword,boolean wechatBound,Instant createdAt) {}
     record StatusChange(@NotBlank @Pattern(regexp="active|restricted") String status,
                         @NotBlank @Size(max=500) String reason) {}
     record Reason(@NotBlank @Size(max=500) String reason) {}
@@ -129,9 +131,35 @@ class Admin {
         events.cancelForModeration(id,accounts.requireAdministrator(auth).id(),input.reason().strip());
     }
 
+    @PutMapping("/events/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void editEvent(@PathVariable long id, @Valid @RequestBody Events.Edit input,
+                   @RequestHeader(value="Authorization", required=false) String auth) {
+        events.edit(id,input,accounts.requireAdministrator(auth).id(),true);
+    }
+
+    @PostMapping("/events/{id}/reserve-invitations")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void inviteReserve(@PathVariable long id,@Valid @RequestBody Events.ReserveInvite input,
+                       @RequestHeader(value="Authorization",required=false) String auth) {
+        events.inviteReserve(id,input,accounts.requireAdministrator(auth).id(),true);
+    }
+
     private PlayerRecord player(long id,boolean lock) {
-        return db.sql("SELECT id,display_name,game_id,status,is_platform_admin FROM app_users WHERE id=?"+(lock?" FOR UPDATE":""))
-            .param(id).query((rs,row)->new PlayerRecord(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getBoolean(5)))
+        return db.sql("""
+            SELECT u.id,u.display_name,u.game_id,u.status,u.is_platform_admin,i.provider_subject AS username,
+                   EXISTS(SELECT 1 FROM web_credentials w WHERE w.user_id=u.id),
+                   EXISTS(SELECT 1 FROM auth_identities wi WHERE wi.user_id=u.id AND wi.provider='wechat_mini'),
+                   u.created_at
+            FROM app_users u LEFT JOIN auth_identities i
+              ON i.user_id=u.id AND i.provider='web' AND i.provider_scope='local'
+            WHERE u.id=?
+            """+(lock?" FOR UPDATE OF u":""))
+            .param(id).query((rs,row)->new PlayerRecord(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
+                rs.getBoolean(5),rs.getString(6),rs.getBoolean(7),rs.getBoolean(8),
+                rs.getObject(9,LocalDateTime.class).toInstant(ZoneOffset.UTC)))
             .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"玩家不存在"));
     }
 
@@ -140,20 +168,24 @@ class Admin {
     record AuditPage(List<AuditEntry> entries, boolean hasNext) {}
 
     private static final List<String> AUDIT_ACTIONS=List.of("player.status_updated","car.moderation_cancelled",
-        "car.idle_disbanded","event.absent_removed","event.absent_replaced","event.cancelled","event.organizer_changed","moderation.case_updated","admin.password_reset",
+        "car.idle_disbanded","event.absent_removed","event.absent_replaced","event.cancelled","event.organizer_changed","event.details_updated","event.reserve_invited","event.reserve_accepted","event.reserve_declined","moderation.case_updated","admin.password_reset",
         "admin.password_changed");
 
     @GetMapping("/audit")
     AuditPage audit(@RequestParam(defaultValue="") String kind,@RequestParam(defaultValue="") String action,
-                    @RequestParam(defaultValue="") String q,@RequestParam(defaultValue="1") int page,
+                    @RequestParam(defaultValue="") String q,@RequestParam(defaultValue="") String target,
+                    @RequestParam(defaultValue="1") int page,
                     @RequestParam(defaultValue="20") int limit,
                     @RequestHeader(value="Authorization", required=false) String auth) {
         accounts.requireAdministrator(auth);
         if (page<1 || limit<1 || limit>PAGE_SIZE || !List.of("","player","car","event","moderation_case").contains(kind)
-            || (!action.isEmpty()&&!AUDIT_ACTIONS.contains(action)) || q.length()>160)
+            || (!action.isEmpty()&&!AUDIT_ACTIONS.contains(action)) || q.length()>160
+            || (!target.isEmpty() && (!target.matches("[1-9][0-9]{0,18}") || kind.isEmpty())))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"筛选条件无效");
         var entries=db.sql("""
-            SELECT a.action,a.object_type,a.object_key,
+            SELECT a.action,a.object_type,
+                CASE a.object_type WHEN 'event' THEN COALESCE(CAST(a.event_id AS CHAR),a.object_key)
+                    WHEN 'car' THEN COALESCE(CAST(a.car_id AS CHAR),a.object_key) ELSE a.object_key END,
                 COALESCE(player.display_name,c.title,e.title,CONCAT('编号 #',a.object_key)),u.display_name,a.reason,
                 JSON_UNQUOTE(JSON_EXTRACT(a.before_data,'$.status')),
                 JSON_UNQUOTE(JSON_EXTRACT(a.after_data,'$.status')),a.occurred_at
@@ -164,10 +196,14 @@ class Admin {
             WHERE a.action IN (:actions)
               AND (:kind='' OR a.object_type=:kind)
               AND (:action='' OR a.action=:action)
+              AND (:target='' OR CASE a.object_type
+                WHEN 'event' THEN COALESCE(CAST(a.event_id AS CHAR),a.object_key)
+                WHEN 'car' THEN COALESCE(CAST(a.car_id AS CHAR),a.object_key)
+                ELSE a.object_key END=:target)
               AND (:search='' OR LOCATE(LOWER(:search),LOWER(CONCAT_WS(' ',a.object_key,
                    player.display_name,c.title,e.title,u.display_name,a.reason)))>0)
             ORDER BY a.id DESC LIMIT :limit OFFSET :offset
-            """).param("actions",AUDIT_ACTIONS).param("kind",kind).param("action",action).param("search",q.strip())
+            """).param("actions",AUDIT_ACTIONS).param("kind",kind).param("action",action).param("target",target).param("search",q.strip())
             .param("limit",limit+1).param("offset",(page-1L)*limit).query((rs,row)->new AuditEntry(rs.getString(1),
                 rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
                 rs.getString(8),rs.getObject(9,LocalDateTime.class).toInstant(ZoneOffset.UTC))).list();
@@ -178,20 +214,27 @@ class Admin {
     Directory directory(@PathVariable String resource, @RequestParam(defaultValue="") String q,
                         @RequestParam(defaultValue="1") int page,
                         @RequestParam(defaultValue="") String status,
+                        @RequestParam(defaultValue="") String login,
                         @RequestHeader(value="Authorization", required=false) String auth) {
         accounts.requireAdministrator(auth);
-        if (page < 1 || q.length() > 160)
+        if (page < 1 || q.length() > 160 || !List.of("","web","wechat","wechat_only").contains(login)
+                || (!login.isEmpty()&&!resource.equals("players")))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "查询参数无效");
         String source = switch (resource) {
             case "players" -> """
-                SELECT id,display_name AS name,game_id AS related_name,status,created_at FROM app_users
+                SELECT u.id,u.display_name AS name,u.game_id AS related_name,u.status,u.created_at,
+                       i.provider_subject AS username,
+                       EXISTS(SELECT 1 FROM web_credentials w WHERE w.user_id=u.id) AS web_password,
+                       EXISTS(SELECT 1 FROM auth_identities wi WHERE wi.user_id=u.id AND wi.provider='wechat_mini') AS wechat_bound
+                FROM app_users u LEFT JOIN auth_identities i
+                  ON i.user_id=u.id AND i.provider='web' AND i.provider_scope='local'
                 """;
             case "cars" -> """
-                SELECT c.id,c.title AS name,u.display_name AS related_name,c.status,c.created_at
+                SELECT c.id,c.title AS name,u.display_name AS related_name,c.status,c.created_at,NULL AS username,FALSE AS web_password,FALSE AS wechat_bound
                 FROM car_sessions c JOIN app_users u ON u.id=c.captain_id
                 """;
             case "events" -> """
-                SELECT e.id,e.title AS name,u.display_name AS related_name,e.status,e.created_at
+                SELECT e.id,e.title AS name,u.display_name AS related_name,e.status,e.created_at,NULL AS username,FALSE AS web_password,FALSE AS wechat_bound
                 FROM events e JOIN app_users u ON u.id=e.organizer_id
                 """;
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "管理目录不存在");
@@ -206,12 +249,18 @@ class Admin {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"状态筛选无效");
         String search = q.strip();
         var entries = db.sql("""
-            SELECT id,name,related_name,status,created_at FROM (%s) records
-            WHERE (?='' OR status=?) AND (LOCATE(?,name)>0 OR LOCATE(?,related_name)>0 OR CAST(id AS CHAR)=?)
-            ORDER BY id DESC LIMIT ? OFFSET ?
-            """.formatted(source)).params(status,status,search,search,search,PAGE_SIZE+1,(page-1L)*PAGE_SIZE)
+            SELECT id,name,related_name,status,created_at,username,web_password,wechat_bound FROM (%s) records
+            WHERE (:status='' OR status=:status)
+              AND (:search='' OR LOCATE(LOWER(:search),LOWER(name))>0
+                OR LOCATE(LOWER(:search),LOWER(related_name))>0
+                OR LOCATE(LOWER(:search),LOWER(username))>0 OR CAST(id AS CHAR)=:search)
+              AND (:login='' OR (:login='web' AND web_password) OR (:login='wechat' AND wechat_bound)
+                OR (:login='wechat_only' AND wechat_bound AND NOT web_password))
+            ORDER BY id DESC LIMIT :limit OFFSET :offset
+            """.formatted(source)).param("status",status).param("search",search).param("login",login)
+            .param("limit",PAGE_SIZE+1).param("offset",(page-1L)*PAGE_SIZE)
             .query((rs,row)->new Entry(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
-                rs.getObject(5,LocalDateTime.class).toInstant(ZoneOffset.UTC))).list();
+                rs.getObject(5,LocalDateTime.class).toInstant(ZoneOffset.UTC),rs.getString(6),rs.getBoolean(7),rs.getBoolean(8))).list();
         return new Directory(entries.stream().limit(PAGE_SIZE).toList(),entries.size()>PAGE_SIZE);
     }
 }
