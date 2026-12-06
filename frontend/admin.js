@@ -221,12 +221,12 @@ function resetPasswordForm(id) {
     </form></details>`;
 }
 
-function eventEditForm(event,open=false) {
+function eventEditForm(event,editVersion,open=false) {
   const toBeijingInput=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16);
   const timeField=(label,name,value,readonly)=>`<label>${label}<input type="datetime-local" name="${name}"
     value="${toBeijingInput(value)}" ${readonly?"readonly":""} required></label>`;
   return `<details class="panel admin-management" id="event-edit-panel" ${open?"open":""}><summary>修改赛事</summary>
-    <form class="stack" data-form="event-edit" data-id="${event.id}">
+    <form class="stack" data-form="event-edit" data-id="${event.id}" data-edit-version="${escape(editVersion)}">
       <label>赛事名称<input name="title" value="${escape(event.title)}" maxlength="160" required></label>
       <label>赛事说明<textarea name="instructions" rows="5" maxlength="8000" required>${escape(event.instructions)}</textarea></label>
       <p>时间按北京时间填写。${event.instantEvent?"即时赛事的时间由系统管理。":event.status==="drawn"?"已分桌，仅可调整开赛时间。":"延后报名截止后，系统会在新截止时间分桌。"}</p>
@@ -234,7 +234,7 @@ function eventEditForm(event,open=false) {
       ${timeField("开赛时间","startsAt",event.startsAt,event.instantEvent)}
       <label>修改原因<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
       <p class="auth-error" role="alert" hidden></p>
-      <button class="primary">保存赛事修改</button>
+      <button type="submit" class="primary" data-busy="正在保存…">保存赛事修改</button>
     </form></details>`;
 }
 
@@ -287,10 +287,10 @@ async function adminRecord(section,id,params) {
     <h3>各轮分桌</h3>${rounds.length?[...rounds].reverse().map((round,index)=>`<details class="event-draw-round" ${index===0?"open":""}>
       <summary>第 ${round.number} 轮 · ${round.complete?"已结算":"已分桌"}</summary>
       <div class="event-draw-grid">${round.tables.map(table=>`<section class="event-draw-table"><h3>第 ${table.number} 桌</h3>
-        <ol>${table.seats.map(seat=>`<li><strong>${escape(seat.displayName)}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
+        <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
-    ${canEdit?eventEditForm(event,params.get("edit")==="1"):""}
+    ${canEdit?eventEditForm(event,detail.editVersion,params.get("edit")==="1"):""}
     ${(rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)&&Date.now()>=Date.parse(event.startsAt)?
       `<details class="panel admin-management"><summary>邀请赛事替补</summary>
         <form class="stack" data-form="event-reserve" data-id="${id}">
@@ -358,7 +358,11 @@ root.addEventListener("submit",async event=>{
   if(loading) return;
   loading=true;
   const submit=form.querySelector("button");
+  const idleLabel=submit.textContent;
+  const inlineError=form.querySelector("[role=alert]");
+  if(inlineError) inlineError.hidden=true;
   submit.disabled=true;
+  if(submit.dataset.busy) submit.textContent=submit.dataset.busy;
   const data=Object.fromEntries(new FormData(form));
   try {
     if(form.dataset.form==="login") {
@@ -389,7 +393,10 @@ root.addEventListener("submit",async event=>{
       showNotice("替补邀请已发送");
       await render();
     } else if(form.dataset.form==="event-edit") {
-      const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim()};
+      const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim(),
+        expectedVersion:form.dataset.editVersion||undefined};
+      if(!payload.title || !payload.instructions || !payload.reason)
+        throw new Error("请填写赛事名称、说明和修改原因");
       for(const name of ["signupClosesAt","startsAt"]) {
         const input=form.elements.namedItem(name);
         if(!input.readOnly && input.value!==input.defaultValue) payload[name]=new Date(input.value+"+08:00").toISOString();
@@ -421,6 +428,7 @@ root.addEventListener("submit",async event=>{
   } finally {
     loading=false;
     submit.disabled=false;
+    if(submit.dataset.busy) submit.textContent=idleLabel;
   }
 });
 
