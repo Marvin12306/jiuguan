@@ -127,9 +127,16 @@ function inviteRows(records,received) {
 }
 async function invitationInbox() {
   if(!me) return identityForm();
-  const records=await api("/cars/invitations/mine");
-  return pageHead("我的邀请","接受邀请后，将加入车队并进入当前局名单。",nav("me","返回个人资料","quiet"))+
-    `<section class="panel">${inviteRows(records,true)}</section>`;
+  const [records,reserves]=await Promise.all([api("/cars/invitations/mine"),api("/events/reserve-invitations/mine")]);
+  return pageHead("我的邀请","",nav("me","返回个人资料","quiet"))+
+    `<div class="stack"><section class="panel"><h2>车队邀请</h2>${inviteRows(records,true)}</section>
+    <section class="panel"><h2>赛事替补邀请</h2>${reserves.length?reserves.map(invite=>`
+      <div class="row"><div><strong>${escape(invite.title)}</strong><br><small>${escape(invite.inviter)} 邀请你担任替补</small></div>
+      <div class="actions">${nav("events/"+invite.eventId,"查看赛事","quiet")}
+      ${invite.status==="pending"&&invite.available?`<form class="actions" data-form="reply-event-reserve" data-event-id="${invite.eventId}">
+        <button class="primary" name="reply" value="accept">接受</button><button class="quiet" name="reply" value="decline">拒绝</button>
+      </form>`:badge(invite.status==="pending"?"已失效":inviteStatus[invite.status],"dim")}</div></div>`).join(""):"<p>暂无赛事替补邀请。</p>"}
+    </section></div>`;
 }
 function invitationPanel(records,canSend) {
   return `<section class="panel"><h2>定向邀请</h2>${canSend?`<form class="stack reward-form" data-form="send-invite">
@@ -610,6 +617,13 @@ function eventScoreSections(detail,board) {
   return eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
 }
 
+function reserveInviteForm() {
+  return `<details class="panel"><summary>邀请赛事替补</summary><form class="stack reward-form" data-form="send-event-reserve">
+    <p>玩家接受邀请后进入候补名单，按接受时间排队。</p>
+    <label>受邀玩家的战网 ID<input name="gameId" maxlength="100" placeholder="昵称#数字编号" required></label>
+    <button class="primary">发送替补邀请</button></form></details>`;
+}
+
 function organizerEditForm(event) {
   const beijingTime=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16).replace("T"," ");
   return `<details class="panel event-edit"><summary>修改赛事</summary>
@@ -663,6 +677,8 @@ async function eventDetail(id) {
           </dl>
         </section>
       ${canEdit?organizerEditForm(event):""}
+      ${rewards.organizer&&(detail.rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)
+        &&Date.now()>=Date.parse(event.startsAt)?reserveInviteForm():""}
       <section class="panel event-prize-pool"><div class="event-pool-total"><h2>${cancelled?"待登记退款":"人民币奖金池"}</h2><strong>${yuan(cancelled?refundable:event.poolFen)}</strong></div>
       <details class="event-pool-details"><summary>${cancelled?"查看退款记录":"查看赞助与登记"}</summary>
       <p>${cancelled?"上方为尚未登记退款的追加赞助总额。主办方完成线下退款后登记。":"赞助只做登记，主办方确认到账后计入奖金池。"}</p>
@@ -927,6 +943,16 @@ root.addEventListener("submit", event => {
       if (!validateDateTimeFields(form,data,{},true)) return;
       const result = await api("/cars","POST",{...data,startsAt:dateTimeValue(data,"startsAt")?.toISOString()??null});
       location.hash = "cars/" + result.car.id;
+    } else if (type === "send-event-reserve") {
+      const id=form.closest("[data-event]").dataset.event;
+      await api(`/events/${id}/reserve-invitations`,"POST",{gameId:data.gameId.trim()});
+      showNotice("替补邀请已发送");
+      await render();
+    } else if (type === "reply-event-reserve") {
+      const accept=event.submitter?.value!=="decline";
+      await api(`/events/${form.dataset.eventId}/reserve-invitations/mine`,"PUT",{accept});
+      showNotice(accept?"已加入赛事候补名单":"已拒绝替补邀请");
+      await render();
     } else if (type === "send-invite") {
       const car=form.closest("[data-car]").dataset.car;
       await api("/cars/"+car+"/invitations","POST",{gameId:data.gameId.trim()});

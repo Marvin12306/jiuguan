@@ -253,6 +253,92 @@ class Events {
                 input.instructions().strip(),cutoff.toString(),start.toString()).update();
     }
 
+    record ReserveInvite(@NotBlank @Size(max=100) String gameId) {}
+    record InviteReply(@NotNull Boolean accept) {}
+    record ReserveInvitation(String eventId,String title,String inviter,String status,boolean available) {}
+
+    @PostMapping("/{id}/reserve-invitations")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void inviteReserve(@PathVariable long id,@Valid @RequestBody ReserveInvite input,
+                       @RequestHeader(value="Authorization",required=false) String auth) {
+        inviteReserve(id,input,accounts.requirePlayer(auth).id(),false);
+    }
+
+    void inviteReserve(long id,ReserveInvite input,long actor,boolean administrator) {
+        var locked=lock(id);
+        if (!administrator) requireOrganizer(locked,actor);
+        requireReserveWindow(id,locked);
+        long target=db.sql("SELECT id FROM app_users WHERE active_game_id=LOWER(?) AND status='active'")
+            .param(input.gameId().strip()).query(Long.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"未找到可参赛的战网 ID"));
+        if (actor==target || locked.organizer()==target)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不能邀请自己或赛事主办方");
+        requireNewReserve(id,target);
+        if (db.sql("SELECT EXISTS(SELECT 1 FROM event_reserve_invitations WHERE event_id=? AND user_id=? AND status='pending')")
+                .params(id,target).query(Boolean.class).single()) return;
+        db.sql("""
+            INSERT INTO event_reserve_invitations(event_id,user_id,invited_by) VALUES (?,?,?)
+            ON DUPLICATE KEY UPDATE invited_by=?,status='pending',created_at=UTC_TIMESTAMP(6)
+            """).params(id,target,actor,actor).update();
+        audit(id,actor,"event.reserve_invited",id);
+    }
+
+    @GetMapping("/reserve-invitations/mine")
+    List<ReserveInvitation> reserveInvitations(@RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requirePlayer(auth).id();
+        return db.sql("""
+            SELECT e.id,e.title,u.display_name,i.status,
+              (e.status='running' OR (e.status='drawn' AND e.starts_at<=UTC_TIMESTAMP(6)))
+              AND (NOT e.advance_by_team_score OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id=e.id)=1)
+            FROM event_reserve_invitations i JOIN events e ON e.id=i.event_id
+            JOIN app_users u ON u.id=i.invited_by WHERE i.user_id=?
+            ORDER BY i.created_at DESC,i.id DESC
+            """).param(actor).query((rs,row)->new ReserveInvitation(rs.getString(1),rs.getString(2),rs.getString(3),
+                rs.getString(4),rs.getBoolean(5))).list();
+    }
+
+    @PutMapping("/{id}/reserve-invitations/mine")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void replyReserve(@PathVariable long id,@Valid @RequestBody InviteReply reply,
+                      @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireGameId(auth).id();
+        var locked=lock(id);
+        String state=db.sql("SELECT status FROM event_reserve_invitations WHERE event_id=? AND user_id=?")
+            .params(id,actor).query(String.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"没有该赛事的替补邀请"));
+        String result=reply.accept()?"accepted":"declined";
+        if (state.equals(result)) return;
+        if (!state.equals("pending")) throw new ResponseStatusException(HttpStatus.CONFLICT,"邀请已处理");
+        if (reply.accept()) {
+            requireReserveWindow(id,locked);
+            requireNewReserve(id,actor);
+            db.sql("""
+                INSERT INTO event_registrations(event_id,user_id,status) VALUES (?,?,'waitlisted')
+                ON DUPLICATE KEY UPDATE status='waitlisted',applied_at=UTC_TIMESTAMP(6),confirmed_at=NULL,team_id=NULL
+                """).params(id,actor).update();
+        }
+        db.sql("UPDATE event_reserve_invitations SET status=? WHERE event_id=? AND user_id=?")
+            .params(result,id,actor).update();
+        audit(id,actor,reply.accept()?"event.reserve_accepted":"event.reserve_declined",id);
+    }
+
+    private void requireNewReserve(long event,long player) {
+        String current=registration(event,player);
+        if (current!=null && !current.equals("withdrawn"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"该玩家已参赛、在候补名单中或已被移除");
+    }
+
+    private void requireReserveWindow(long id,Locked event) {
+        if (!(event.status().equals("running") || event.status().equals("drawn") && event.prizeClosed())
+                || !db.sql("""
+                    SELECT NOT advance_by_team_score OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id=events.id)=1
+                    FROM events WHERE id=?
+                    """).param(id).query(Boolean.class).single())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可在赛事进行中邀请候补。按团队总分晋级的赛事后续轮次需要整队递补");
+    }
+
     @PostMapping("/{id}/registration")
     @Transactional
     Registration join(@PathVariable long id,@Valid @RequestBody(required=false) Join input,

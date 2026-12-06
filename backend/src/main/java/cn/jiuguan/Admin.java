@@ -139,6 +139,14 @@ class Admin {
         events.edit(id,input,accounts.requireAdministrator(auth).id(),true);
     }
 
+    @PostMapping("/events/{id}/reserve-invitations")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void inviteReserve(@PathVariable long id,@Valid @RequestBody Events.ReserveInvite input,
+                       @RequestHeader(value="Authorization",required=false) String auth) {
+        events.inviteReserve(id,input,accounts.requireAdministrator(auth).id(),true);
+    }
+
     private PlayerRecord player(long id,boolean lock) {
         return db.sql("""
             SELECT u.id,u.display_name,u.game_id,u.status,u.is_platform_admin,i.provider_subject AS username,
@@ -160,7 +168,7 @@ class Admin {
     record AuditPage(List<AuditEntry> entries, boolean hasNext) {}
 
     private static final List<String> AUDIT_ACTIONS=List.of("player.status_updated","car.moderation_cancelled",
-        "car.idle_disbanded","event.absent_removed","event.absent_replaced","event.cancelled","event.organizer_changed","event.details_updated","moderation.case_updated","admin.password_reset",
+        "car.idle_disbanded","event.absent_removed","event.absent_replaced","event.cancelled","event.organizer_changed","event.details_updated","event.reserve_invited","event.reserve_accepted","event.reserve_declined","moderation.case_updated","admin.password_reset",
         "admin.password_changed");
 
     @GetMapping("/audit")

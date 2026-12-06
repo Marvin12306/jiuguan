@@ -87,6 +87,9 @@ const playersStatus={active:"正常",restricted:"受限",closed:"已关闭"};
 const auditKinds={player:"玩家",car:"车队",event:"赛事",moderation_case:"反馈"};
 const auditActions={
   "event.details_updated":"修改赛事",
+  "event.reserve_invited":"邀请赛事替补",
+  "event.reserve_accepted":"接受替补邀请",
+  "event.reserve_declined":"拒绝替补邀请",
   "player.status_updated":"变更账号状态",
   "admin.password_reset":"重置玩家密码",
   "car.moderation_cancelled":"关闭车队",
@@ -286,6 +289,13 @@ async function adminRecord(section,id,params) {
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
     ${["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status)?eventEditForm(event):""}
+    ${(rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)&&Date.now()>=Date.parse(event.startsAt)?
+      `<details class="panel admin-management"><summary>邀请赛事替补</summary>
+        <form class="stack" data-form="event-reserve" data-id="${id}">
+          <p>玩家接受后加入候补名单，由主办方安排递补入座。</p>
+          <label>受邀玩家的战网 ID<input name="gameId" maxlength="100" placeholder="昵称#数字编号" required></label>
+          <p class="auth-error" role="alert" hidden></p><button class="primary">发送替补邀请</button>
+        </form></details>`:""}
     ${["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status)?managementForm(section,id,"取消赛事","此操作停止报名、分桌及报分。待确认赞助会关闭，已确认赞助仍可线下退款，取消原因公开展示。"):""}`);
 }
 
@@ -371,6 +381,10 @@ root.addEventListener("submit",async event=>{
       if(!await confirmAction("确认重置该玩家密码并注销其旧会话？",{desktopOnly:true})) return;
       await api("/admin/players/"+form.dataset.id+"/password","PUT",{newPassword:data.newPassword,reason});
       showNotice("玩家密码已重置");
+      await render();
+    } else if(form.dataset.form==="event-reserve") {
+      await api(`/admin/events/${form.dataset.id}/reserve-invitations`,"POST",{gameId:data.gameId.trim()});
+      showNotice("替补邀请已发送");
       await render();
     } else if(form.dataset.form==="event-edit") {
       const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim()};

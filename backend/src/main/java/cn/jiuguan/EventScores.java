@@ -161,14 +161,15 @@ class EventScores {
             WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL AND r.status='confirmed'
             """).params(seat,desk).query((rs,row)->new VacantSeat(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getString(4)))
             .optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"该桌位已变更，请刷新后重试"));
-        var candidate=afterAdvancement?nextQualifier(id,current.number()-1,absent):db.sql("""
+        var qualifier=afterAdvancement?nextQualifier(id,current.number()-1,absent):null;
+        var candidate=qualifier!=null?qualifier:db.sql("""
             SELECT r.id,u.game_id,u.display_name FROM event_registrations r JOIN app_users u ON u.id=r.user_id
             WHERE r.event_id=? AND r.status='waitlisted' AND u.status='active' AND u.game_id IS NOT NULL
             ORDER BY r.applied_at,r.id LIMIT 1 FOR UPDATE
             """).param(id).query((rs,row)->new Candidate(rs.getLong(1),rs.getString(2),rs.getString(3)))
             .optional().orElse(null);
         if (candidate==null) {
-            if (afterAdvancement) throw problem(HttpStatus.CONFLICT,"上一轮同桌暂无可递补选手，桌位未变更");
+            if (afterAdvancement) throw problem(HttpStatus.CONFLICT,"暂无符合条件的晋级递补或候补选手，桌位未变更");
             if (event.started()) throw problem(HttpStatus.CONFLICT,"暂无有效候补，未执行弃权补位");
             boolean canVacate=db.sql("""
                 SELECT e.team_mode='individual' AND t.expected_players>GREATEST(2,t.advance_count+1)
@@ -187,7 +188,7 @@ class EventScores {
                 """).params(actor,id,Long.toString(id),self?"选手自行弃权":"开赛前确认无法参赛",absent.registration(),absent.number()).update();
             return new Replacement(absent.name(),null,absent.number());
         }
-        if (!afterAdvancement) db.sql("""
+        if (qualifier==null) db.sql("""
             UPDATE event_registrations candidate JOIN event_registrations absent ON absent.id=?
             SET candidate.status='confirmed',candidate.confirmed_at=UTC_TIMESTAMP(6),candidate.team_id=absent.team_id
             WHERE candidate.id=?
