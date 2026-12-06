@@ -59,3 +59,16 @@
   border-color:#8b776d;
   color:#ffe3b7;
 }
+
+.team-tag.team-prefix { margin-left:0; margin-right:8rpx; max-width:100%; overflow-wrap:anywhere; }
+
+.screen .draw-round-card { gap:9px; }
+.screen button.draw-round-toggle {
+  width:100%; margin:0; justify-content:flex-start; gap:8px; text-align:left;
+  background:#302337; border-color:#6c526b;
+}
+.draw-round-copy { display:flex; flex:1; flex-direction:column; min-width:0; }
+.draw-round-chevron { color:#dfbf9a; font-size:15px; }
+.event-draw-mini-table { padding:7px 10px; }
+.event-draw-mini-table.draw-my-table { border-color:#7cb9a5; }
+.event-draw-mini-seat.draw-team-start { border-top:1px solid #a88c9968; padding-top:8px; }

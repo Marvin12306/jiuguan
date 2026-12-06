@@ -102,10 +102,13 @@ Page({
           {title:"弃权",people:(detail.registrants||[]).filter(person=>person.status==="removed")}
         ],
         signupLabel:isCar?"":beijingTime(record.signupClosesAt).replace(" 开打",""),
+        openDrawRound:this.data.openDrawRound ?? detail.rounds?.[detail.rounds.length-1]?.number ?? null,
         history:(board?.history||[]).map(table=>({...table,key:table.stage+"-"+table.table})),
         members:(detail.members || []).map(member=>({...member,captain:member.id===record.captainId,
           removable:activeCar&&captain&&!hasDepartures&&member.id!==me.id})), rounds:[...(detail.rounds || [])].reverse().map(round=>({...round,
-          tables:round.tables.map(table=>({...table,mine:!!me&&table.seats.some(seat=>seat.playerId===me.id)}))
+          playerCount:round.tables.reduce((total,table)=>total+table.seats.length,0),
+          tables:round.tables.map(table=>({...table,mine:!!me&&table.seats.some(seat=>seat.playerId===me.id),
+            seats:table.seats.map((seat,index)=>({...seat,teamStart:!!seat.teamName&&index>0&&seat.teamName!==table.seats[index-1].teamName}))}))
             .sort((a,b)=>Number(b.mine)-Number(a.mine))
         })), drawIssue:detail.drawIssue || "", results:board?.results || [],
         desks:(board?.desks || []).filter(desk => desk.myTable || desk.canReplace || desk.seats.some(seat => seat.editable))
@@ -134,6 +137,10 @@ Page({
     finally { this.setData({pendingJoin:""}); }
   },
   toggleRoster() { this.setData({showRoster:!this.data.showRoster}); },
+  toggleDrawRound(event) {
+    const round=Number(event.currentTarget.dataset.round);
+    this.setData({openDrawRound:this.data.openDrawRound===round?0:round});
+  },
   toggleHistory(event) {
     const {key}=event.currentTarget.dataset;
     this.setData({openHistory:this.data.openHistory===key?"":key});
