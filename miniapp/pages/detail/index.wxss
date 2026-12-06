@@ -25,3 +25,37 @@
 .car-roster-mini-name { display:block; font-weight:650; }
 .car-roster-mini-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6rpx; min-height:48rpx; }
 .car-roster-mini-member .profile-id-actions { align-items:center; }
+
+.detail-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.screen .detail-actions button {
+  flex:1 1 130px;
+  min-width:0;
+  min-height:44px;
+  margin:0;
+  padding:0 10px;
+  font-size:14px;
+  line-height:1.35;
+}
+.score-line > .row > view:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.score-line > .row > button { flex:none; }
+@media (min-width:600px) {
+  .screen .row.car-roster-mini-member { min-height:60px; padding:8px 12px; }
+  .car-roster-mini-meta { min-height:24px; }
+  .event-draw-mini-seat { grid-template-columns:24px minmax(0,1fr); }
+}
+.screen .detail-actions .detail-main-action { flex-basis:100%; }
+.screen .action-grid { gap:8px; }
+@media (max-width:360px) {
+  .screen .detail-actions button { flex-basis:116px; }
+  .screen .detail-actions .detail-main-action { flex-basis:100%; }
+}
+
+.reminder-card { border-color:#715a75; }
+.reminder-heading .heading { margin:0; }
+.reminder-feedback { color:#ffd0c8; font-size:13px; overflow-wrap:anywhere; }
+.screen .reminder-action {
+  width:100%;
+  margin:0;
+  border-color:#8b776d;
+  color:#ffe3b7;
+}

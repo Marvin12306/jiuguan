@@ -10,6 +10,7 @@
     "navigationBarTitleText": "酒馆战棋",
     "navigationBarBackgroundColor": "#21172c",
     "navigationBarTextStyle": "white",
-    "backgroundColor": "#21172c"
+    "backgroundColor": "#21172c",
+    "pageOrientation": "auto"
   }
 }

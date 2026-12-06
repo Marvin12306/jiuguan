@@ -7,6 +7,7 @@
         <text class="muted">{{item.startsLabel}}</text>
         <text class="capacity-number">{{tab === 'cars' ? item.memberCount : item.confirmed}} / {{item.capacity}} 人</text>
       </view>
+      <view wx:if="{{tab === 'events' && item.champion}}" class="lobby-champion"><text>冠军</text><text>{{item.champion}}</text></view>
       <progress percent="{{item.fill}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#4c3b53" />
       <view class="row lobby-meta">
         <text class="muted">{{tab === 'cars' ? '国服单排' : item.template}}</text><text class="tag">查看详情 ›</text>
@@ -83,7 +84,7 @@
     <view class="card profile-performance">
       <view class="heading">战绩概览</view>
       <view wx:if="{{stats.length}}" class="stats-tabs">
-        <button wx:for="{{stats}}" wx:key="title" class="{{statsIndex === index ? 'primary' : ''}}" data-index="{{index}}" bindtap="selectStats">{{item.title}}</button>
+        <button wx:for="{{stats}}" wx:key="title" class="stats-tab {{statsIndex === index ? 'stats-tab-selected' : ''}}" aria-pressed="{{statsIndex === index}}" data-index="{{index}}" bindtap="selectStats">{{item.title}}</button>
       </view>
       <view wx:if="{{stats.length}}" class="metric-grid">
         <view wx:for="{{stats[statsIndex].metrics}}" wx:key="label" class="metric">

@@ -17,10 +17,23 @@
       <text wx:if="{{signupLabel}}" class="muted">报名截止 {{signupLabel}}（北京时间）</text>
       <button wx:if="{{registrationPending}}" class="compact" bindtap="load" disabled="{{busy}}">刷新报名状态</button>
       <text wx:if="{{record.notes || record.instructions}}">{{record.notes || record.instructions}}</text>
-      <button wx:if="{{button}}" class="primary" bindtap="join" disabled="{{busy}}">{{button}}</button>
-      <button wx:if="{{shareable}}" open-type="share" disabled="{{busy}}">{{canShare ? (kind === 'events' ? '分享参赛邀请' : '分享上车邀请') : '分享详情'}}</button>
-      <button wx:if="{{reminder.templateId}}" bindtap="subscribeReminder" loading="{{reminderBusy}}" disabled="{{busy || reminderBusy}}">{{reminder.kind === 'full' ? '订阅满员提醒' : reminder.kind === 'event' ? '订阅开赛提醒' : '订阅开打提醒'}}</button>
-      <text wx:elif="{{reminder.subscribed}}" class="tag">{{reminder.kind === 'full' ? '已订阅本次满员提醒' : reminder.kind === 'event' ? '已订阅本次开赛提醒' : '已订阅本次开打提醒'}}</text>
+      <view wx:if="{{button || shareable}}" class="detail-actions">
+        <button wx:if="{{button}}" class="primary detail-main-action" bindtap="join" loading="{{pendingJoin === 'direct'}}" disabled="{{busy}}">{{button}}</button>
+        <button wx:if="{{shareable}}" open-type="share" disabled="{{busy}}">{{canShare ? (kind === 'events' ? '分享参赛邀请' : '分享上车邀请') : '分享详情'}}</button>
+      </view>
+    </view>
+    <view wx:if="{{reminder.kind || reminderError}}" class="card stack reminder-card">
+      <view class="row reminder-heading">
+        <text class="heading">{{reminder.kind === 'full' ? '满员提醒' : reminder.kind === 'event' ? '开赛提醒' : reminder.kind ? '开打提醒' : '微信提醒'}}</text>
+        <text wx:if="{{reminder.subscribed}}" class="status-pill">已订阅</text>
+      </view>
+      <text wx:if="{{reminderError}}" class="reminder-feedback" role="alert">{{reminderError}}</text>
+      <text wx:elif="{{reminder.subscribed}}" class="muted">已登记本次微信提醒。</text>
+      <text wx:elif="{{reminder.templateId}}" class="muted">{{reminder.kind === 'full' ? '车队人满时通过微信通知你。' : '开始前通过微信通知你。'}}</text>
+      <text wx:else class="muted">当前无法订阅。</text>
+      <button wx:if="{{reminder.templateId && !reminder.subscribed}}" class="reminder-action" bindtap="subscribeReminder"
+        loading="{{reminderBusy}}" disabled="{{busy || reminderBusy}}">{{reminderAuthorized ? '重试登记' : '订阅微信提醒'}}</button>
+      <button wx:elif="{{reminderError && !reminder}}" class="reminder-action" bindtap="load" disabled="{{busy}}">重新读取</button>
     </view>
     <button wx:if="{{canWithdraw}}" class="danger" bindtap="withdraw" disabled="{{busy}}">{{withdrawLabel}}</button>
     <view wx:if="{{carScores.length}}" class="card stack">
@@ -28,7 +41,7 @@
       <template wx:if="{{canEditCar}}" is="scoreProgress" data="{{reported:carReported,total:carScores.length}}" />
       <view wx:for="{{carScores}}" wx:key="playerId" class="score-line {{achievementThemes[item.playerId]}}">
         <view class="row"><view>{{item.displayName}}<template is="belowMaoFeather" data="{{earned:achievementBadges[item.playerId].belowMao}}" /> <text wx:if="{{item.leaving}}" class="tag">已下车</text><template is="achievementBadges" data="{{badges:achievementBadges[item.playerId]}}" /></view>
-          <button wx:if="{{canEditCar}}" class="compact" data-row="car-{{item.playerId}}" bindtap="toggleRank">{{item.rank ? '第 ' + item.rank + ' 名' : '选名次'}}</button>
+          <button wx:if="{{canEditCar}}" class="compact" data-row="car-{{item.playerId}}" bindtap="toggleRank" aria-expanded="{{selectedRow === 'car-' + item.playerId}}">{{item.rank ? '第 ' + item.rank + ' 名' : '选名次'}}</button>
           <text wx:else class="muted">{{item.rank ? '第 ' + item.rank + ' 名' : '待登记'}}</text>
         </view>
         <template wx:if="{{canEditCar && selectedRow === 'car-' + item.playerId}}" is="ranks" data="{{options:item.options,player:item.playerId,busy:busy}}" />
@@ -56,7 +69,7 @@
       </form>
     </view>
     <view wx:if="{{kind === 'events'}}" class="card stack">
-      <view class="row"><text class="heading">报名名单</text><button class="compact" bindtap="toggleRoster">{{showRoster ? '收起' : '展开'}}</button></view>
+      <view class="row"><text class="heading">报名名单</text><button class="compact" bindtap="toggleRoster" aria-expanded="{{showRoster}}">{{showRoster ? '收起' : '展开'}}</button></view>
       <view class="muted">{{record.confirmed}} 人正式报名 · {{record.waiting}} 人候补</view>
       <block wx:if="{{showRoster}}">
         <view wx:for="{{registrations}}" wx:for-item="group" wx:key="title" class="score-line">
@@ -74,16 +87,17 @@
         <view wx:for="{{item.members}}" wx:for-item="member" wx:key="*this" class="muted">{{member}}</view>
       </view>
       <text wx:if="{{!teams.length}}" class="muted">{{record.teamMode === 'random' ? '报名截止后统一随机分队。' : '暂无战队。'}}</text>
+      <text wx:if="{{record.advanceByTeamScore}}" class="muted">团队同分时逐项比较全队各局名次。全部名次相同，再从最佳名次开始逐项比较首次取得的局次，较晚者优先；仍相同再按战队编号。</text>
       <view wx:for="{{teamStandings}}" wx:key="key" class="row"><text>第 {{item.round}} 轮 · {{item.name}}</text><text>{{item.points}} 分 · {{item.advanced ? '已晋级' : '未晋级'}}</text></view>
       <block wx:if="{{teamSignup}}">
         <text class="muted">创建或加入战队即完成报名。报名截止时战队须满员。</text>
         <block wx:if="{{joinableTeams.length}}">
           <picker range="{{joinableTeams}}" range-key="name" value="{{teamIndex}}" bindchange="selectTeam"><view class="team-choice">{{joinableTeams[teamIndex].name}} ›</view></picker>
-          <button class="primary" data-team-action="join" bindtap="join" disabled="{{busy}}">加入并报名</button>
+          <button class="primary" data-team-action="join" bindtap="join" loading="{{pendingJoin === 'join'}}" disabled="{{busy}}">加入并报名</button>
         </block>
         <form wx:if="{{createTeam}}" class="stack" data-team-action="create" bindsubmit="join">
           <input name="teamName" maxlength="40" placeholder="战队名称" />
-          <button class="primary" form-type="submit" disabled="{{busy}}">创建并报名</button>
+          <button class="primary" form-type="submit" loading="{{pendingJoin === 'create'}}" disabled="{{busy}}">创建并报名</button>
         </form>
       </block>
     </view>
@@ -94,13 +108,13 @@
       <template wx:if="{{desk.open && desk.seats.length}}" is="scoreProgress" data="{{reported:desk.reported,total:desk.seats.length}}" />
       <view wx:for="{{desk.seats}}" wx:for-item="seat" wx:key="id" class="score-line {{achievementThemes[seat.playerId]}}">
         <view class="row"><view>{{seat.name}}<template is="belowMaoFeather" data="{{earned:achievementBadges[seat.playerId].belowMao}}" /><text wx:if="{{teamLabels[seat.name]}}" class="team-tag tone-{{teamLabels[seat.name].tone}}">{{teamLabels[seat.name].name}}</text> <text wx:if="{{seat.onCheck}}" class="tag">已听牌</text><template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" /></view>
-          <button wx:if="{{seat.editable}}" class="compact" data-row="{{desk.id}}-{{seat.id}}" bindtap="toggleRank">{{seat.rank ? '第 ' + seat.rank + ' 名' : '选名次'}}</button>
+          <button wx:if="{{seat.editable}}" class="compact" data-row="{{desk.id}}-{{seat.id}}" bindtap="toggleRank" aria-expanded="{{selectedRow === desk.id + '-' + seat.id}}">{{seat.rank ? '第 ' + seat.rank + ' 名' : '选名次'}}</button>
           <text wx:else class="muted">{{seat.rank ? '第 ' + seat.rank + ' 名' : ''}}</text>
         </view>
         <button wx:if="{{desk.canReplace}}" class="compact danger" bindtap="replaceEventSeat" data-desk="{{desk.id}}" data-seat="{{seat.id}}" disabled="{{busy}}">{{desk.open ? '弃权并补位' : '移除选手'}}</button>
         <template wx:if="{{seat.editable && selectedRow === desk.id + '-' + seat.id}}" is="ranks" data="{{options:seat.options,desk:desk.id,player:seat.id,busy:busy}}" />
       </view>
-      <button wx:if="{{organizer && desk.ready}}" class="primary" data-desk="{{desk.id}}" data-game="{{desk.nextGame}}" disabled="{{busy}}" bindtap="confirmEvent">确认本桌本局</button>
+      <button wx:if="{{organizer && desk.ready}}" class="primary" data-desk="{{desk.id}}" data-game="{{desk.nextGame}}" loading="{{pendingDesk === desk.id}}" disabled="{{busy}}" bindtap="confirmEvent">确认本桌本局</button>
     </view>
     <view wx:for="{{rounds}}" wx:for-item="round" wx:key="number" class="card stack">
       <view class="row card-title-row"><text class="heading">第 {{round.number}} 轮分桌</text><text class="tag">{{round.tables.length}} 桌 · {{round.complete ? '已结算' : '已分桌'}}</text></view>

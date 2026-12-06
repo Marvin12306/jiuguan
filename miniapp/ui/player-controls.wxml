@@ -22,7 +22,7 @@
 <template name="ranks">
   <view class="rank-grid">
     <button wx:for="{{options}}" wx:key="rank" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || item.selected || busy}}"
-      data-desk="{{desk}}" data-player="{{player}}" data-rank="{{item.rank}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名{{item.blocked ? '，已占用' : ''}}">{{item.rank}}</button>
+      data-desk="{{desk}}" data-player="{{player}}" data-rank="{{item.rank}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名{{item.selected ? '，当前名次' : item.blocked ? '，已占用' : ''}}">{{item.rank}}<text wx:if="{{item.selected}}" class="rank-selection-mark" aria-hidden="true">✓</text></button>
   </view>
 </template>
 <template name="copyablePlayerName">
