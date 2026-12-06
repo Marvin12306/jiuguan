@@ -41,7 +41,7 @@ class Events {
     record Join(@Pattern(regexp="[1-9][0-9]{0,17}") String teamId, @Size(max=40) String teamName) {}
     record Event(String id,String organizerId,String organizer,String title,int capacity,int confirmed,int waiting,
                  Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen,
-                 Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent) {}
+                 Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent,String champion) {}
     record Seat(int number,String displayName,Boolean advanced,String playerId,boolean replacement) {}
     record Table(int number,int advanceCount,List<Seat> seats) {}
     record DrawRound(int number,boolean complete,List<Table> tables) {}
@@ -63,7 +63,17 @@ class Events {
         SELECT e.id,e.organizer_id,u.display_name,e.title,e.capacity,e.signup_closes_at,e.starts_at,e.status,
                t.title template,v.instructions,b.pool_fen,e.signup_opens_at,e.team_mode,e.team_size,e.teammates_together,e.advance_by_team_score,e.instant_event,
                (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='confirmed') confirmed,
-               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='waitlisted') waiting
+               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='waitlisted') waiting,
+               CASE WHEN e.status IN ('results_public','completed') THEN (
+                   SELECT winner.display_name
+                   FROM event_final_results final_result
+                   JOIN event_registrations registration ON registration.id=final_result.registration_id
+                   JOIN app_users winner ON winner.id=registration.user_id
+                   WHERE final_result.event_id=e.id AND final_result.final_rank=1
+                     AND final_result.result_revision=(SELECT MAX(latest.result_revision)
+                         FROM event_final_results latest WHERE latest.event_id=e.id)
+                   LIMIT 1
+               ) END AS champion
         FROM events e JOIN app_users u ON u.id=e.organizer_id JOIN event_rule_versions v ON v.id=e.active_rule_version_id
         JOIN event_rule_templates t ON t.id=v.template_id JOIN event_prize_balances b ON b.event_id=e.id
         """;
@@ -97,12 +107,19 @@ class Events {
         return new Detail(event,mine,issue,cancellation,tables,rounds,registrants,
             statistics.publicBadges(registrants.stream().map(Registrant::playerId).toList(), true),
             event.teamSize()==null?List.of():teams.list(id),!event.advanceByTeamScore()?List.of():db.sql("""
-                SELECT s.stage_no,t.name,SUM(q.stage_points) AS team_points,MAX(q.advanced) AS qualified
-                FROM event_stage_standings q JOIN event_stages s ON s.id=q.stage_id
-                JOIN event_registrations r ON r.id=q.registration_id JOIN event_teams t ON t.id=r.team_id
-                WHERE s.event_id=? AND s.kind='qualifier' AND q.score_revision=1
-                GROUP BY s.stage_no,t.id,t.name ORDER BY s.stage_no DESC,team_points DESC,t.id
-                """).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list(),canEdit);
+                SELECT st.stage_no,team.name,SUM(gr.points) AS team_points,MAX(q.advanced) AS qualified
+                FROM event_stages st
+                JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
+                JOIN event_tables t ON t.draw_id=d.id
+                JOIN event_games g ON g.table_id=t.id AND g.status='confirmed'
+                JOIN event_game_results gr ON gr.game_id=g.id AND gr.state='confirmed'
+                JOIN event_table_seats s ON s.id=gr.seat_id
+                JOIN event_registrations r ON r.id=s.registration_id
+                JOIN event_teams team ON team.id=r.team_id
+                JOIN event_stage_standings q ON q.stage_id=st.id AND q.registration_id=r.id AND q.score_revision=1
+                WHERE st.event_id=? AND st.kind='qualifier'
+                GROUP BY st.stage_no,team.id,team.name ORDER BY st.stage_no DESC,team_points DESC,%s,team.id
+                """.formatted(EventScores.TEAM_RANK_ORDER)).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list(),canEdit);
     }
 
     private List<DrawRound> drawRounds(long event) {
@@ -554,7 +571,7 @@ class Events {
             rs.getObject("signup_closes_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
             rs.getObject("starts_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
             rs.getString("status"),rs.getString("template"),rs.getString("instructions"),rs.getBigDecimal("pool_fen").longValueExact(),
-            signupOpensAt==null?null:signupOpensAt.toInstant(ZoneOffset.UTC),rs.getString("team_mode"),rs.getObject("team_size",Integer.class),rs.getObject("teammates_together",Boolean.class),rs.getBoolean("advance_by_team_score"),rs.getBoolean("instant_event"));
+            signupOpensAt==null?null:signupOpensAt.toInstant(ZoneOffset.UTC),rs.getString("team_mode"),rs.getObject("team_size",Integer.class),rs.getObject("teammates_together",Boolean.class),rs.getBoolean("advance_by_team_score"),rs.getBoolean("instant_event"),rs.getString("champion"));
     }
     private static ResponseStatusException conflict(String reason) {
         return new ResponseStatusException(HttpStatus.CONFLICT,reason);

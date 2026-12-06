@@ -325,6 +325,7 @@ async function eventHall() {
   const card = event => `<a class="card event-card" href="#events/${event.id}">
     <div class="event-card-top"><span class="card-emblem" aria-hidden="true">♜</span>${badge(eventStatusText(event),event.status==="registration_open"&&!eventRegistrationPending(event)?"good":"dim")}</div>
     <div><h3>${escape(event.title)}</h3><p>${escape(event.template)}</p></div><div class="card-dates"><span><small>开赛</small><strong>${eventStartLabel(event)}</strong></span><span><small>报名截止</small><strong>${date(event.signupClosesAt)}</strong></span></div>
+    ${event.champion?`<div class="event-card-champion"><span>冠军</span><strong>${escape(event.champion)}</strong></div>`:""}
     <div class="cardfoot"><span class="amount">${yuan(event.poolFen)}</span><small>${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting}</small></div>
     <progress class="mobile-event-progress tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="报名人数"></progress></a>`;
   return `<section class="event-stage"><div class="event-stage-copy"><span class="mobile-stage-label eyebrow">国服酒馆战棋</span><h1>赛事大厅</h1><p>玩家自建单排赛事，报名截止后系统自动分桌。</p>
@@ -394,7 +395,7 @@ function eventTemplatePreview(rule,capacity) {
       <span>${stage.count} 人 · ${stage.tables} 桌${stage.next?(rule.advanceByTeamScore?` · ${stage.next/rule.teamSize} 队晋级`:` · ${stage.next} 人晋级`):""}</span>
       </li>`).join("")}</ol>`:`<p class="note">当前人数无法按此模板产生 8 人决赛。${hint}</p>`}
     ${checkFormatPreview(rule)}
-    <p class="muted">以上按满员预估。积分依次为 9、7、6、5、4、3、2、1 分。同分逐项比较各局最佳名次，再比较最后一局名次。</p>`;
+    <p class="muted">以上按满员预估。积分依次为 9、7、6、5、4、3、2、1 分。${rule.advanceByTeamScore?"团队同分逐项比较全队各局名次，全部名次相同，再从最佳名次开始逐项比较首次取得的局次，较晚者优先；仍相同再按战队编号。":"同分逐项比较各局最佳名次，再比较最后一局名次。"}</p>`;
 }
 
 function validateEventTimes(form, showErrors = false) {
@@ -591,7 +592,7 @@ function eventTeamPanel(detail) {
   const {event,teams}=detail;
   if (!event.teamSize) return "";
   return `<section class="panel"><h2>战队名单</h2>
-    <p>${eventTeamMode[event.teamMode]} · 每队 ${event.teamSize} 人。${event.teammatesTogether?(event.advanceByTeamScore?"同队必须同桌。":"首轮同队同桌，后续轮次随机分桌。"):"队友可分桌。"}${event.advanceByTeamScore?"常规轮按全场战队总分整队晋级，同分按战队编号顺序。":"常规轮按各桌个人积分晋级。"}</p>
+    <p>${eventTeamMode[event.teamMode]} · 每队 ${event.teamSize} 人。${event.teammatesTogether?(event.advanceByTeamScore?"同队必须同桌。":"首轮同队同桌，后续轮次随机分桌。"):"队友可分桌。"}${event.advanceByTeamScore?"常规轮按全场战队总分整队晋级。同分时将全队各局名次从好到差排列并逐项比较，全部名次相同，再从最佳名次开始逐项比较首次取得的局次，较晚者优先；仍相同再按战队编号。":"常规轮按各桌个人积分晋级。"}</p>
     ${(detail.teamStandings||[]).map(row=>`<div class="row"><strong>第 ${row.round} 轮 · ${escape(row.name)}</strong><small>${row.points} 分 · ${row.advanced?"已晋级":"未晋级"}</small></div>`).join("")}
     ${teams.length?`<div class="event-draw-grid">${teams.map(team=>`<section class="event-draw-table">
       <header><h3>${escape(team.name)}</h3><small>${team.members.length} / ${event.teamSize} 人</small></header>

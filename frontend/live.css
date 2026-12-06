@@ -1753,3 +1753,17 @@ body.player-view .player-shell .tavern-mark {
 .achievement-badge.eighths .streak-star {
   background:radial-gradient(circle,#fffefa 0 20%,var(--star-ink) 53%,#9ba9e2 94%);
 }
+
+.event-card-champion {
+  grid-column:1 / -1;
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  padding:7px 10px;
+  border-left:2px solid #e6b367;
+  border-radius:6px;
+  background:#bd82321e;
+  color:#ffe3ad;
+}
+.event-card-champion > span { flex:none; font-size:.78rem; }
+.event-card-champion > strong { min-width:0; overflow-wrap:anywhere; }
