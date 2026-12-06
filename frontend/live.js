@@ -635,7 +635,7 @@ function organizerEditForm(event) {
       ${!event.instantEvent?dateTimeField("startsAt","开赛时间","北京时间",true,beijingTime(event.startsAt)):""}
       <label>修改原因<textarea name="reason" maxlength="500" rows="2" required></textarea></label>
       <p class="auth-error" role="alert" hidden></p>
-      <button class="primary">保存赛事修改</button>
+      <button type="submit" class="primary" data-busy="正在保存…">保存赛事修改</button>
     </form>
   </details>`;
 }
@@ -889,13 +889,16 @@ async function perform(work, form) {
   loading = true;
   root.setAttribute("aria-busy", "true");
   const errorBox = form?.querySelector(".auth-error");
-  const submit = errorBox ? form.querySelector("[type=submit]") : null;
-  if (errorBox) {
-    errorBox.hidden = true;
-    submit.disabled = true;
-    submit.textContent = submit.dataset.busy || (form.dataset.form === "register" ? "正在注册…" : "正在登录…");
+  const submit = errorBox ? form.querySelector('button[type="submit"], button:not([type])') : null;
+  const idleLabel = submit?.textContent;
+  if (errorBox) errorBox.hidden = true;
+  try {
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = submit.dataset.busy || "正在处理…";
+    }
+    await work();
   }
-  try { await work(); }
   catch (error) {
     if (error.carId) {
       showNotice(error.message+"，已返回所在车队");
@@ -906,7 +909,7 @@ async function perform(work, form) {
   finally {
     loading = false;
     root.removeAttribute("aria-busy");
-    if (submit) { submit.disabled = false; submit.textContent = submit.dataset.idle; }
+    if (submit) { submit.disabled = false; submit.textContent = idleLabel; }
   }
 }
 
