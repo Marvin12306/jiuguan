@@ -221,11 +221,11 @@ function resetPasswordForm(id) {
     </form></details>`;
 }
 
-function eventEditForm(event) {
+function eventEditForm(event,open=false) {
   const toBeijingInput=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16);
   const timeField=(label,name,value,readonly)=>`<label>${label}<input type="datetime-local" name="${name}"
     value="${toBeijingInput(value)}" ${readonly?"readonly":""} required></label>`;
-  return `<details class="panel admin-management"><summary>修改赛事</summary>
+  return `<details class="panel admin-management" id="event-edit-panel" ${open?"open":""}><summary>修改赛事</summary>
     <form class="stack" data-form="event-edit" data-id="${event.id}">
       <label>赛事名称<input name="title" value="${escape(event.title)}" maxlength="160" required></label>
       <label>赛事说明<textarea name="instructions" rows="5" maxlength="8000" required>${escape(event.instructions)}</textarea></label>
@@ -276,7 +276,9 @@ async function adminRecord(section,id,params) {
   }
   const {event,rounds}=detail;
   const status=eventStatus[event.status]||event.status;
-  return adminShell(section,`<section class="panel">${pageHead(event.title,`赛事 #${event.id} · ${status}`,back)}
+  const canEdit=["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status);
+  const controls=back+(canEdit?action("open-event-edit","修改赛事","primary"):"");
+  return adminShell(section,`<section class="panel">${pageHead(event.title,`赛事 #${event.id} · ${status}`,controls)}
     <p>主办方 ${escape(event.organizer)} · ${escape(event.template)}</p>
     <p>报名截止 ${date(event.signupClosesAt)} · 开赛 ${date(event.startsAt)} · 正式报名 ${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting} 人</p>
     <p class="event-instructions">${escape(event.instructions)}</p>
@@ -288,7 +290,7 @@ async function adminRecord(section,id,params) {
         <ol>${table.seats.map(seat=>`<li><strong>${escape(seat.displayName)}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
-    ${["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status)?eventEditForm(event):""}
+    ${canEdit?eventEditForm(event,params.get("edit")==="1"):""}
     ${(rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)&&Date.now()>=Date.parse(event.startsAt)?
       `<details class="panel admin-management"><summary>邀请赛事替补</summary>
         <form class="stack" data-form="event-reserve" data-id="${id}">
@@ -424,6 +426,15 @@ root.addEventListener("submit",async event=>{
 
 root.addEventListener("click",async event=>{
   const command=event.target.closest("[data-action]")?.dataset.action;
+  if(command==="open-event-edit") {
+    const panel=root.querySelector("#event-edit-panel");
+    if(panel) {
+      panel.open=true;
+      panel.scrollIntoView({block:"nearest"});
+      panel.querySelector('input[name="title"]').focus({preventScroll:true});
+    }
+    return;
+  }
   if(command==="retry") await render();
   if(command==="logout") {
     try {

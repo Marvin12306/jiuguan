@@ -626,7 +626,7 @@ function reserveInviteForm() {
 
 function organizerEditForm(event) {
   const beijingTime=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16).replace("T"," ");
-  return `<details class="panel event-edit"><summary>修改赛事</summary>
+  return `<details class="panel event-edit" id="event-edit-panel"><summary>修改赛事</summary>
     <form class="stack" data-form="event-edit">
       <label>赛事名称<input name="title" value="${escape(event.title)}" maxlength="160" required></label>
       <label>赛事说明<textarea name="instructions" maxlength="8000" rows="4" required>${escape(event.instructions)}</textarea></label>
@@ -651,12 +651,12 @@ async function eventDetail(id) {
   const refundable=sponsors.filter(item=>item.kind==="additional"&&item.status==="confirmed")
     .reduce((sum,item)=>sum+item.amountFen,0);
   const cancellation=cancellationPanel(event,detail,rewards.organizer);
-  const canEdit=rewards.organizer&&!rewards.locked&&Date.now()<Date.parse(event.startsAt)
-    &&["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status);
+  const canEdit=detail.canEdit===true;
   const canAppeal=me&&["running","results_public","completed"].includes(event.status)&&detail.myRegistration==="confirmed";
   return pageHead(event.title,`${event.template} · ${eventStatusText(event)} · ${eventStartLabel(event)}`,
     (canWithdraw?action("event-withdraw",open?"取消报名":"弃权","danger"):open&&event.teamMode!=="free"?action("event-join",event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
     (open?action("copy-invite-link","复制参赛邀请链接","quiet"):"")+
+    (canEdit?action("open-event-edit","修改赛事","quiet"):"")+
     action("retry","刷新","quiet")+nav("events","返回大厅","quiet"))+
     `<div class="grid event-detail-grid" data-event="${id}" data-signup-open="${open}" data-reward-phase="${eventRewardPhase(event)}">
       <div class="stack event-main-column">
@@ -1031,6 +1031,15 @@ root.addEventListener("submit", event => {
 });
 
 root.addEventListener("click", event => {
+  if (event.target.closest('[data-action="open-event-edit"]')) {
+    const panel=root.querySelector("#event-edit-panel");
+    if (panel) {
+      panel.open=true;
+      panel.scrollIntoView({block:"nearest"});
+      panel.querySelector('input[name="title"]').focus({preventScroll:true});
+    }
+    return;
+  }
   const choice = event.target.closest("[data-pick-rank]");
   if (choice) {
     const picker = choice.closest(".rank-picker");

@@ -49,7 +49,7 @@ class Events {
     record TeamStanding(int round,String name,long points,boolean advanced) {}
     record Detail(Event event,String myRegistration,String drawIssue,String cancellationReason,List<Table> tables,
                   List<DrawRound> rounds,List<Registrant> registrants,
-                  Map<String, PlayerStatistics.Badges> achievementBadges,List<EventTeams.Team> teams,List<TeamStanding> teamStandings) {}
+                  Map<String, PlayerStatistics.Badges> achievementBadges,List<EventTeams.Team> teams,List<TeamStanding> teamStandings,boolean canEdit) {}
     record Registration(String status) {}
     record SponsorRequest(@NotNull @Min(1) @Max(100000000) Long amountFen,Boolean anonymous,
                           @Size(max=500) String note,@NotBlank @Size(max=100) String requestKey) {}
@@ -78,7 +78,9 @@ class Events {
     Detail detail(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
         Event event = db.sql(SUMMARY+" WHERE e.id=?").param(id).query(Events::map).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
-        String mine=auth==null?null:registration(id,accounts.requirePlayer(auth).id());
+        Long actor=auth==null?null:accounts.requirePlayer(auth).id();
+        String mine=actor==null?null:registration(id,actor);
+        boolean canEdit=actor!=null && Long.toString(actor).equals(event.organizerId()) && beforeOrganizerEditDeadline(event);
         String issue=event.status().equals("draw_blocked")?db.sql("SELECT reason FROM event_draws WHERE event_id=? AND status='blocked' ORDER BY id DESC LIMIT 1")
             .param(id).query(String.class).optional().orElse(null):null;
         var rounds=drawRounds(id);
@@ -100,7 +102,7 @@ class Events {
                 JOIN event_registrations r ON r.id=q.registration_id JOIN event_teams t ON t.id=r.team_id
                 WHERE s.event_id=? AND s.kind='qualifier' AND q.score_revision=1
                 GROUP BY s.stage_no,t.id,t.name ORDER BY s.stage_no DESC,team_points DESC,t.id
-                """).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list());
+                """).param(id).query((rs,row)->new TeamStanding(rs.getInt(1),rs.getString(2),rs.getLong(3),rs.getBoolean(4))).list(),canEdit);
     }
 
     private List<DrawRound> drawRounds(long event) {
@@ -212,13 +214,9 @@ class Events {
 
     void edit(long id, Edit input, long actor, boolean administrator) {
         var locked=lock(id);
-        if (!administrator) {
-            requireOrganizer(locked,actor);
-            if (locked.prizeClosed())
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"已到开赛时间，主办方不能再修改赛事");
-        }
+        if (!administrator) requireOrganizer(locked,actor);
         var event=detail(id,null).event();
-        if (!List.of("registration_open","draw_pending","draw_blocked","drawn").contains(event.status()))
+        if (!editableEventStatus(event.status()) || !administrator && !beforeOrganizerEditDeadline(event))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可修改尚未开赛的赛事");
 
         boolean changeCutoff = input.signupClosesAt()!=null && !input.signupClosesAt().equals(event.signupClosesAt());
@@ -251,6 +249,14 @@ class Events {
             """).params(actor,id,Long.toString(id),input.reason().strip(),event.status(),event.title(),event.instructions(),
                 event.signupClosesAt().toString(),event.startsAt().toString(),status,input.title().strip(),
                 input.instructions().strip(),cutoff.toString(),start.toString()).update();
+    }
+
+    private static boolean editableEventStatus(String status) {
+        return List.of("registration_open","draw_pending","draw_blocked","drawn").contains(status);
+    }
+
+    private static boolean beforeOrganizerEditDeadline(Event event) {
+        return editableEventStatus(event.status()) && event.startsAt().isAfter(Instant.now());
     }
 
     record ReserveInvite(@NotBlank @Size(max=100) String gameId) {}
