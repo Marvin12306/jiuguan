@@ -86,6 +86,7 @@ function adminShell(section, content) {
 const playersStatus={active:"正常",restricted:"受限",closed:"已关闭"};
 const auditKinds={player:"玩家",car:"车队",event:"赛事",moderation_case:"反馈"};
 const auditActions={
+  "event.details_updated":"修改赛事",
   "player.status_updated":"变更账号状态",
   "admin.password_reset":"重置玩家密码",
   "car.moderation_cancelled":"关闭车队",
@@ -124,29 +125,39 @@ async function auditPage(params) {
   const page=Number(params.get("page")||1);
   const operation=params.get("action")||"";
   const q=params.get("q")||"";
-  const filters={kind,action:operation,q};
+  const target=params.get("target")||"";
+  const filters={kind,action:operation,q,target};
   const data=await api("/admin/audit?"+new URLSearchParams({...filters,page}));
   return adminShell("audit",`<section class="panel"><h2>操作记录</h2>
-    <form class="admin-search admin-audit-filters" data-form="audit-search">
+    ${target?`<div class="actions"><span class="tag">${escape(auditKinds[kind]||kind)} #${escape(target)}</span>${nav("admin/audit","查看全部操作","quiet")}</div>`:""}
+    <form class="admin-search admin-audit-filters" data-form="audit-search" data-kind="${escape(kind)}" data-target="${escape(target)}">
       <label>关键词<input name="q" value="${escape(q)}" maxlength="160" placeholder="对象、操作者、编号或原因"></label>
-      <label>记录类型<select name="kind"><option value="">全部类型</option>
+      <label>记录类型<select name="kind" ${target?"disabled":""}><option value="">全部类型</option>
         ${Object.entries(auditKinds).map(([value,label])=>`<option value="${value}" ${kind===value?"selected":""}>${label}</option>`).join("")}
       </select></label>
       <label>操作<select name="action"><option value="">全部操作</option>
         ${Object.entries(auditActions).map(([value,label])=>`<option value="${value}" ${operation===value?"selected":""}>${label}</option>`).join("")}
       </select></label><button class="primary">筛选</button>
-      ${kind||operation||q?nav("admin/audit","清除","quiet"):""}
+      ${operation||q||kind&&!target?nav(target?"admin/audit?"+new URLSearchParams({kind,target}):"admin/audit","清除筛选","quiet"):""}
     </form>
     ${auditList(data.entries)}
     ${adminPagination(page,data.hasNext,number=>"admin/audit?"+new URLSearchParams({...filters,page:number}))}
   </section>`);
 }
 
+function playerLoginLabels(player) {
+  return [
+    player.webPassword?badge("网页密码","good"):"",
+    player.wechatBound?badge("微信已绑定","good"):"",
+    !player.webPassword&&!player.wechatBound?badge("暂无登录方式","dim"):""
+  ].join("");
+}
+
 async function adminPage(route) {
   const [path,query=""]=route.split("?");
   const [,resource,id]=path.split("/");
   const section=resource||"overview";
-  if(id) return adminRecord(section,id,new URLSearchParams(query).get("from")==="cases");
+  if(id) return adminRecord(section,id,new URLSearchParams(query));
   if(section==="cases") return adminShell(section,await cases());
   if(section==="audit") return auditPage(new URLSearchParams(query));
   if(section==="overview"){
@@ -161,22 +172,26 @@ async function adminPage(route) {
   const search=params.get("q")||"";
   const page=Number(params.get("page")||1);
   const status=params.get("status")||"";
-  const data=await api("/admin/directory/"+section+"?"+new URLSearchParams({q:search,status,page}));
+  const playerDirectory=section==="players";
+  const login=playerDirectory?params.get("login")||"":"";
+  const data=await api("/admin/directory/"+section+"?"+new URLSearchParams({q:search,status,page,login}));
   const labels=section==="players"?playersStatus:
     section==="cars"?statusLabel:{...eventStatus,draft:"草稿",draw_pending:"待分桌"};
   const related={players:"战网 ID",cars:"队长",events:"主办方"}[section];
-  const pageLink=number=>`admin/${section}?`+new URLSearchParams({q:search,status,page:number});
+  const pageLink=number=>`admin/${section}?`+new URLSearchParams({q:search,status,login,page:number});
   return adminShell(section,`<section class="panel"><h2>${adminSections[section]}</h2>
     <form class="admin-search" data-form="admin-search" data-section="${section}">
-      <label>搜索<input name="q" value="${escape(search)}" maxlength="160" placeholder="名称、${related}或编号"></label>
+      <label>搜索<input name="q" value="${escape(search)}" maxlength="160" placeholder="${playerDirectory?"昵称、战网 ID、用户名或编号":`名称、${related}或编号`}"></label>
       <label>状态<select name="status"><option value="">全部状态</option>
         ${Object.entries(labels).map(([value,label])=>`<option value="${value}" ${status===value?"selected":""}>${label}</option>`).join("")}
-      </select></label><button class="primary">查询</button>${search||status?nav("admin/"+section,"清除","quiet"):""}
+      </select></label>
+      ${playerDirectory?`<label>登录方式<select name="login">${Object.entries({"":"全部",web:"已设网页密码",wechat:"已绑定微信",wechat_only:"仅微信登录"}).map(([value,label])=>`<option value="${value}" ${value===login?"selected":""}>${label}</option>`).join("")}</select></label>`:""}
+      <button class="primary">查询</button>${search||status||login?nav("admin/"+section,"清除","quiet"):""}
     </form>
     ${data.entries.length?`<div class="admin-table-wrap" role="region" aria-label="${escape(adminSections[section])}列表，可横向滚动" tabindex="0"><table class="admin-table">
-      <thead><tr><th scope="col">编号</th><th scope="col">名称</th><th scope="col">${related}</th><th scope="col">状态</th><th scope="col">创建时间</th></tr></thead>
-      <tbody>${data.entries.map(row=>`<tr><td>${row.id}</td><th scope="row">${nav("admin/"+section+"/"+row.id,escape(row.name),"quiet")}</th>
-        <td>${escape(row.relatedName||"—")}</td><td>${badge(labels[row.status]||row.status,"dim")}</td><td>${date(row.createdAt)}</td></tr>`).join("")}</tbody>
+      <thead><tr><th scope="col">编号</th><th scope="col">名称</th><th scope="col">${related}</th>${playerDirectory?'<th scope="col">用户名与登录方式</th>':""}<th scope="col">状态</th><th scope="col">创建时间</th></tr></thead>
+      <tbody>${data.entries.map(row=>`<tr><td>${row.id}</td><th scope="row">${nav("admin/"+section+"/"+row.id+"?"+new URLSearchParams({q:search,status,login,page}),escape(row.name),"quiet")}</th>
+        <td>${escape(row.relatedName||"—")}</td>${playerDirectory?`<td><div class="admin-player-login">${row.username?`<span>${escape(row.username)}</span>`:""}<div>${playerLoginLabels(row)}</div></div></td>`:""}<td>${badge(labels[row.status]||row.status,"dim")}</td><td>${date(row.createdAt)}</td></tr>`).join("")}</tbody>
     </table></div>`:"<p>没有匹配的记录。</p>"}
     ${adminPagination(page,data.hasNext,pageLink)}
   </section>`);
@@ -203,15 +218,46 @@ function resetPasswordForm(id) {
     </form></details>`;
 }
 
-async function adminRecord(section,id,fromCases) {
+function eventEditForm(event) {
+  const toBeijingInput=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16);
+  const timeField=(label,name,value,readonly)=>`<label>${label}<input type="datetime-local" name="${name}"
+    value="${toBeijingInput(value)}" ${readonly?"readonly":""} required></label>`;
+  return `<details class="panel admin-management"><summary>修改赛事</summary>
+    <form class="stack" data-form="event-edit" data-id="${event.id}">
+      <label>赛事名称<input name="title" value="${escape(event.title)}" maxlength="160" required></label>
+      <label>赛事说明<textarea name="instructions" rows="5" maxlength="8000" required>${escape(event.instructions)}</textarea></label>
+      <p>时间按北京时间填写。${event.instantEvent?"即时赛事的时间由系统管理。":event.status==="drawn"?"已分桌，仅可调整开赛时间。":"延后报名截止后，系统会在新截止时间分桌。"}</p>
+      ${timeField("报名截止","signupClosesAt",event.signupClosesAt,event.instantEvent||event.status==="drawn")}
+      ${timeField("开赛时间","startsAt",event.startsAt,event.instantEvent)}
+      <label>修改原因<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
+      <p class="auth-error" role="alert" hidden></p>
+      <button class="primary">保存赛事修改</button>
+    </form></details>`;
+}
+
+async function adminRecord(section,id,params) {
   const record=await api(`/admin/${section}/${id}`);
-  const back=nav(fromCases?"admin/cases":"admin/"+section,fromCases?"返回举报与异议":"返回列表","quiet");
+  const fromCases=params.get("from")==="cases";
+  const directory=new URLSearchParams();
+  for(const field of ["q","status","login","page"]) {
+    if(params.has(field)) directory.set(field,params.get(field));
+  }
+  const backPath="admin/"+section+(directory.size?"?"+directory:"");
+  const kind={players:"player",cars:"car",events:"event"}[section];
+  const back=nav(fromCases?"admin/cases":backPath,fromCases?"返回举报与异议":"返回列表","quiet")
+    +nav("admin/audit?"+new URLSearchParams({kind,target:id}),"操作记录","quiet");
   if(section==="players") {
     const player=record;
     const restricted=player.status==="restricted";
     const label=restricted?"恢复账号":"限制账号";
     return adminShell(section,`<section class="panel">${pageHead(player.displayName,`玩家 #${player.id} · ${{active:"正常",restricted:"受限",closed:"已关闭"}[player.status]}`,back)}
-      <p>战网 ID ${escape(player.gameId||"未登记")}</p>${player.administrator?"<p>平台管理员</p>":""}</section>
+      <dl class="admin-player-fields">
+        <div><dt>战网 ID</dt><dd>${escape(player.gameId||"未登记")}</dd></div>
+        <div><dt>网页用户名</dt><dd>${escape(player.username||"未登记")}</dd></div>
+        <div><dt>登录方式</dt><dd>${playerLoginLabels(player)}</dd></div>
+        <div><dt>账号类型</dt><dd>${player.administrator?"平台管理员":"普通玩家"}</dd></div>
+        <div><dt>注册时间</dt><dd>${date(player.createdAt)}</dd></div>
+      </dl></section>
       ${!player.administrator&&player.status!=="closed"?managementForm(section,id,label,
         restricted?"恢复后，玩家可重新登录。":"限制后，玩家会退出登录，直至解除限制。",restricted?"active":"restricted")+resetPasswordForm(id):""}`);
   }
@@ -229,7 +275,7 @@ async function adminRecord(section,id,fromCases) {
   const status=eventStatus[event.status]||event.status;
   return adminShell(section,`<section class="panel">${pageHead(event.title,`赛事 #${event.id} · ${status}`,back)}
     <p>主办方 ${escape(event.organizer)} · ${escape(event.template)}</p>
-    <p>开赛 ${date(event.startsAt)} · 正式报名 ${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting} 人</p>
+    <p>报名截止 ${date(event.signupClosesAt)} · 开赛 ${date(event.startsAt)} · 正式报名 ${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting} 人</p>
     <p class="event-instructions">${escape(event.instructions)}</p>
     ${detail.cancellationReason?`<p class="note">取消原因：${escape(detail.cancellationReason)}</p>`:""}
     ${detail.drawIssue?`<p class="note">${escape(detail.drawIssue)}</p>`:""}
@@ -239,6 +285,7 @@ async function adminRecord(section,id,fromCases) {
         <ol>${table.seats.map(seat=>`<li><strong>${escape(seat.displayName)}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
+    ${["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status)?eventEditForm(event):""}
     ${["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status)?managementForm(section,id,"取消赛事","此操作停止报名、分桌及报分。待确认赞助会关闭，已确认赞助仍可线下退款，取消原因公开展示。"):""}`);
 }
 
@@ -314,9 +361,9 @@ root.addEventListener("submit",async event=>{
       showNotice("密码已更新，请重新登录");
       await render();
     } else if(form.dataset.form==="admin-search") {
-      location.hash="admin/"+form.dataset.section+"?"+new URLSearchParams({q:data.q.trim(),status:data.status});
+      location.hash="admin/"+form.dataset.section+"?"+new URLSearchParams({q:data.q.trim(),status:data.status,...(data.login?{login:data.login}:{})});
     } else if(form.dataset.form==="audit-search") {
-      location.hash="admin/audit?"+new URLSearchParams({kind:data.kind,action:data.action,q:data.q.trim()});
+      location.hash="admin/audit?"+new URLSearchParams({kind:data.kind??form.dataset.kind,action:data.action,q:data.q.trim(),target:form.dataset.target});
     } else if(form.dataset.form==="player-password") {
       if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
       const reason=data.reason.trim();
@@ -324,6 +371,15 @@ root.addEventListener("submit",async event=>{
       if(!await confirmAction("确认重置该玩家密码并注销其旧会话？",{desktopOnly:true})) return;
       await api("/admin/players/"+form.dataset.id+"/password","PUT",{newPassword:data.newPassword,reason});
       showNotice("玩家密码已重置");
+      await render();
+    } else if(form.dataset.form==="event-edit") {
+      const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim()};
+      for(const name of ["signupClosesAt","startsAt"]) {
+        const input=form.elements.namedItem(name);
+        if(!input.readOnly && input.value!==input.defaultValue) payload[name]=new Date(input.value+"+08:00").toISOString();
+      }
+      await api("/admin/events/"+form.dataset.id,"PUT",payload);
+      showNotice("赛事修改已保存");
       await render();
     } else if(form.dataset.form==="management") {
       const {section,id,status}=form.dataset;

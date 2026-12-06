@@ -79,8 +79,8 @@ class Events {
         Event event = db.sql(SUMMARY+" WHERE e.id=?").param(id).query(Events::map).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
         String mine=auth==null?null:registration(id,accounts.requirePlayer(auth).id());
-        String issue=db.sql("SELECT reason FROM event_draws WHERE event_id=? AND status='blocked' ORDER BY id DESC LIMIT 1")
-            .param(id).query(String.class).optional().orElse(null);
+        String issue=event.status().equals("draw_blocked")?db.sql("SELECT reason FROM event_draws WHERE event_id=? AND status='blocked' ORDER BY id DESC LIMIT 1")
+            .param(id).query(String.class).optional().orElse(null):null;
         var rounds=drawRounds(id);
         List<Table> tables=rounds.isEmpty()?List.of():rounds.getFirst().tables();
         String cancellation=event.status().equals("cancelled")?db.sql("""
@@ -197,6 +197,60 @@ class Events {
         }
         audit(id,actor,"event.published",id);
         return detail(id,auth);
+    }
+
+    record Edit(@NotBlank @Size(max=160) String title, @NotBlank @Size(max=8000) String instructions,
+                Instant signupClosesAt, Instant startsAt, @NotBlank @Size(max=500) String reason) {}
+
+    @PutMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void editOwnEvent(@PathVariable long id, @Valid @RequestBody Edit input,
+                      @RequestHeader(value="Authorization", required=false) String auth) {
+        edit(id,input,accounts.requirePlayer(auth).id(),false);
+    }
+
+    void edit(long id, Edit input, long actor, boolean administrator) {
+        var locked=lock(id);
+        if (!administrator) {
+            requireOrganizer(locked,actor);
+            if (locked.prizeClosed())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"已到开赛时间，主办方不能再修改赛事");
+        }
+        var event=detail(id,null).event();
+        if (!List.of("registration_open","draw_pending","draw_blocked","drawn").contains(event.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可修改尚未开赛的赛事");
+
+        boolean changeCutoff = input.signupClosesAt()!=null && !input.signupClosesAt().equals(event.signupClosesAt());
+        boolean changeStart = input.startsAt()!=null && !input.startsAt().equals(event.startsAt());
+        boolean canRescheduleSignup = List.of("registration_open","draw_pending","draw_blocked").contains(event.status());
+        if ((changeCutoff && !canRescheduleSignup) || (event.instantEvent() && (changeCutoff || changeStart)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"当前赛事状态不支持修改所选时间");
+        Instant cutoff = changeCutoff ? input.signupClosesAt() : event.signupClosesAt();
+        Instant start = changeStart ? input.startsAt() : event.startsAt();
+        Instant now = Instant.now();
+        if ((changeCutoff && (!cutoff.isAfter(now) || (event.signupOpensAt()!=null && !cutoff.isAfter(event.signupOpensAt()))))
+                || (changeStart && !start.isAfter(now)) || !start.isAfter(cutoff))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"新截止时间须晚于当前时间和报名开始，开赛须晚于截止");
+
+        String status = changeCutoff && canRescheduleSignup ? "registration_open" : event.status();
+        db.sql("""
+            UPDATE events SET title=?,signup_closes_at=?,starts_at=?,status=?,
+                signup_locked_at=IF(?='registration_open',NULL,signup_locked_at) WHERE id=?
+            """).params(input.title().strip(),utc(cutoff),
+                utc(start),status,status,id).update();
+        db.sql("""
+            UPDATE event_rule_versions v JOIN events e ON e.active_rule_version_id=v.id
+            SET v.instructions=? WHERE e.id=?
+            """).params(input.instructions().strip(),id).update();
+        db.sql("""
+            INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
+            VALUES (?,?,'event.details_updated','event',?,?,
+                    JSON_OBJECT('status',?,'title',?,'instructions',?,'signupClosesAt',?,'startsAt',?),
+                    JSON_OBJECT('status',?,'title',?,'instructions',?,'signupClosesAt',?,'startsAt',?))
+            """).params(actor,id,Long.toString(id),input.reason().strip(),event.status(),event.title(),event.instructions(),
+                event.signupClosesAt().toString(),event.startsAt().toString(),status,input.title().strip(),
+                input.instructions().strip(),cutoff.toString(),start.toString()).update();
     }
 
     @PostMapping("/{id}/registration")

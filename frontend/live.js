@@ -610,6 +610,21 @@ function eventScoreSections(detail,board) {
   return eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
 }
 
+function organizerEditForm(event) {
+  const beijingTime=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16).replace("T"," ");
+  return `<details class="panel event-edit"><summary>修改赛事</summary>
+    <form class="stack" data-form="event-edit">
+      <label>赛事名称<input name="title" value="${escape(event.title)}" maxlength="160" required></label>
+      <label>赛事说明<textarea name="instructions" maxlength="8000" rows="4" required>${escape(event.instructions)}</textarea></label>
+      ${!event.instantEvent&&event.status!=="drawn"?dateTimeField("signupClosesAt","报名截止","北京时间。修改截止时间后将按新时间分桌。",true,beijingTime(event.signupClosesAt)):""}
+      ${!event.instantEvent?dateTimeField("startsAt","开赛时间","北京时间",true,beijingTime(event.startsAt)):""}
+      <label>修改原因<textarea name="reason" maxlength="500" rows="2" required></textarea></label>
+      <p class="auth-error" role="alert" hidden></p>
+      <button class="primary">保存赛事修改</button>
+    </form>
+  </details>`;
+}
+
 async function eventDetail(id) {
   const path="/events/"+id;
   const [detail,sponsors,board,rewards]=await Promise.all([api(path),api(path+"/sponsors"),api(path+"/scores"),api(path+"/rewards")]);
@@ -622,6 +637,8 @@ async function eventDetail(id) {
   const refundable=sponsors.filter(item=>item.kind==="additional"&&item.status==="confirmed")
     .reduce((sum,item)=>sum+item.amountFen,0);
   const cancellation=cancellationPanel(event,detail,rewards.organizer);
+  const canEdit=rewards.organizer&&!rewards.locked&&Date.now()<Date.parse(event.startsAt)
+    &&["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status);
   const canAppeal=me&&["running","results_public","completed"].includes(event.status)&&detail.myRegistration==="confirmed";
   return pageHead(event.title,`${event.template} · ${eventStatusText(event)} · ${eventStartLabel(event)}`,
     (canWithdraw?action("event-withdraw",open?"取消报名":"弃权","danger"):open&&event.teamMode!=="free"?action("event-join",event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
@@ -645,6 +662,7 @@ async function eventDetail(id) {
             ${joined||detail.myRegistration==="removed"?`<div><dt>我的报名</dt><dd>${detail.myRegistration==="removed"?badge("已判弃权","dim"):badge(detail.myRegistration==="confirmed"?"已报名":"候补中","good")}</dd></div>`:""}
           </dl>
         </section>
+      ${canEdit?organizerEditForm(event):""}
       <section class="panel event-prize-pool"><div class="event-pool-total"><h2>${cancelled?"待登记退款":"人民币奖金池"}</h2><strong>${yuan(cancelled?refundable:event.poolFen)}</strong></div>
       <details class="event-pool-details"><summary>${cancelled?"查看退款记录":"查看赞助与登记"}</summary>
       <p>${cancelled?"上方为尚未登记退款的追加赞助总额。主办方完成线下退款后登记。":"赞助只做登记，主办方确认到账后计入奖金池。"}</p>
@@ -949,6 +967,19 @@ root.addEventListener("submit", event => {
         startsAt:dateTimeValue(data,"startsAt")?.toISOString()??null,
         signupClosesAt:dateTimeValue(data,"signupClosesAt").toISOString()});
       location.hash = "events/" + result.event.id;
+    } else if (type === "event-edit") {
+      const eventId=form.closest("[data-event]").dataset.event;
+      const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim()};
+      for (const name of ["signupClosesAt","startsAt"]) {
+        const input=form.elements.namedItem(name);
+        if (!input||input.value===input.defaultValue) continue;
+        const value=dateTimeValue(data,name);
+        if (!value) throw new Error("请选择有效时间，分钟须为 5 的倍数");
+        payload[name]=value.toISOString();
+      }
+      await api("/events/"+eventId,"PUT",payload);
+      showNotice("赛事修改已保存");
+      await render();
     } else if (type === "sponsor") {
       const event = form.closest("[data-event]").dataset.event;
       form.dataset.requestKey ||= crypto.randomUUID();
