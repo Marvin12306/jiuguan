@@ -16,17 +16,23 @@ class EventScores {
     private final Accounts accounts;
     private final EventDraws draws;
     private final EventRewards rewards;
-    EventScores(JdbcClient db, Accounts accounts, EventDraws draws, EventRewards rewards) {
+    private final EventScoreSocket socket;
+    EventScores(JdbcClient db, Accounts accounts, EventDraws draws, EventRewards rewards, EventScoreSocket socket) {
         this.db=db;
         this.accounts=accounts;
         this.draws=draws;
         this.rewards=rewards;
+        this.socket=socket;
     }
 
     record Report(@NotNull @Min(1) @Max(8) Integer rank) {}
-    record Seat(String id,String name,String playerId,Integer rank,boolean editable,boolean mine,boolean onCheck,List<Integer> occupiedRanks,String teamName) {}
+    record Seat(String id,String name,String playerId,Integer rank,boolean editable,boolean mine,boolean onCheck,List<Integer> occupiedRanks,String teamName,boolean captain) {}
+    static final String CAPTAIN_SEAT = """
+        s.seat_no=(SELECT MIN(active_seat.seat_no) FROM event_table_seats active_seat
+                   WHERE active_seat.table_id=s.table_id AND active_seat.vacated_at IS NULL)
+        """;
     private record RankClaim(String seatId,int rank) {}
-    record Desk(String id,int number,int nextGame,boolean complete,boolean open,boolean myTable,boolean canReplace,List<Seat> seats) {}
+    record Desk(String id,int number,int nextGame,boolean complete,boolean open,boolean myTable,boolean canReplace,boolean canConfirm,List<Seat> seats) {}
     record Result(String name,int rank,int points,String playerId) {}
     record GameResult(int game,int rank,int points) {}
     record TableStanding(int place,String name,int points,List<GameResult> games,Boolean advanced) {}
@@ -41,7 +47,7 @@ class EventScores {
     Scoreboard view(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
         var event=event(id,false);
         long actor=auth==null?0:accounts.requirePlayer(auth).id();
-        boolean organizer=actor==event.organizer();
+        boolean organizer=accounts.canManageEvent(actor,event.organizer());
         var stage=stage(id);
         boolean roundReplacement=stage.isPresent()&&(stage.get().number()==1||!teamAdvancement(id));
         List<Desk> desks=stage.isEmpty()?List.of():tables(stage.get().id()).stream().map(table->{
@@ -62,22 +68,22 @@ class EventScores {
             var onCheck=threshold==null?Set.<Long>of():standings(desk).stream()
                 .filter(row->row.points()>=threshold).map(Standing::registration).collect(java.util.stream.Collectors.toSet());
             var seats=db.sql("""
-                SELECT s.id,u.display_name,r.user_id,gr.`rank`,r.id,team.name
+                SELECT s.id,u.display_name,r.user_id,gr.`rank`,r.id,team.name,%s
                 FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id JOIN app_users u ON u.id=r.user_id
                 LEFT JOIN event_teams team ON team.id=r.team_id
                 LEFT JOIN event_games g ON g.table_id=s.table_id AND g.game_no=? AND g.status='open'
                 LEFT JOIN event_game_results gr ON gr.game_id=g.id AND gr.seat_id=s.id
                 WHERE s.table_id=? AND s.vacated_at IS NULL ORDER BY (r.team_id IS NULL),r.team_id,s.seat_no
-                """).params(next,desk).query((rs,row)->{
+                """.formatted(CAPTAIN_SEAT)).params(next,desk).query((rs,row)->{
                 boolean canEdit=organizer||rs.getLong(3)==actor;
                 String seat=rs.getString(1);
                 var occupied=editing&&canEdit?claims.stream().filter(claim->!claim.seatId().equals(seat))
                     .map(RankClaim::rank).distinct().toList():List.<Integer>of();
-                return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied,rs.getString(6));
+                return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied,rs.getString(6),rs.getBoolean(7));
             }).list();
             boolean canReplace=organizer&&List.of("drawn","running").contains(event.state())&&!complete
                 &&roundReplacement&&!hasStartedReporting(desk);
-            return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,canReplace,seats);
+            return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,canReplace,editing&&(organizer||seats.stream().anyMatch(seat->seat.mine()&&seat.captain())),seats);
         }).toList();
         var results=db.sql("""
             SELECT u.display_name,f.final_rank,f.points,r.user_id FROM event_final_results f
@@ -129,9 +135,9 @@ class EventScores {
     @Transactional
     Replacement replaceAbsent(@PathVariable long id,@PathVariable long desk,@PathVariable long seat,
                               @RequestHeader(value="Authorization",required=false) String auth) {
-        long actor=accounts.requireGameId(auth).id();
+        long actor=accounts.requirePlayer(auth).id();
         var event=event(id,true);
-        if(actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"仅主办方可判定弃权和补位");
+        if(!accounts.canManageEvent(actor,event.organizer())) throw problem(HttpStatus.FORBIDDEN,"仅主办方或协办管理员可判定弃权和补位");
         return vacateSeat(id,desk,seat,actor,event,false);
     }
 
@@ -180,13 +186,14 @@ class EventScores {
         }
         db.sql("UPDATE event_table_seats SET vacated_at=UTC_TIMESTAMP(6) WHERE id=?").param(seat).update();
         db.sql("UPDATE event_registrations SET status='removed' WHERE id=?").param(absent.registration()).update();
+        socket.changedAfterCommit(id);
         if (candidate==null) {
             db.sql("UPDATE event_tables SET expected_players=expected_players-1 WHERE id=?").param(desk).update();
             db.sql("""
                 INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data)
                 VALUES (?,?,'event.absent_removed','event',?,?,
-                        JSON_OBJECT('registrationId',?,'seatNumber',?))
-                """).params(actor,id,Long.toString(id),self?"选手自行弃权":"开赛前确认无法参赛",absent.registration(),absent.number()).update();
+                        JSON_OBJECT('registrationId',?,'seatNumber',?,'tableId',?))
+                """).params(actor,id,Long.toString(id),self?"选手自行弃权":"开赛前确认无法参赛",absent.registration(),absent.number(),desk).update();
             return new Replacement(absent.name(),null,absent.number());
         }
         if (qualifier==null) db.sql("""
@@ -204,8 +211,8 @@ class EventScores {
         db.sql("""
             INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
             VALUES (?,?,'event.absent_replaced','event',?,?,
-              JSON_OBJECT('registrationId',?,'seatNumber',?),JSON_OBJECT('registrationId',?,'seatNumber',?))
-            """).params(actor,id,Long.toString(id),self?"选手自行弃权":"选手未就位",absent.registration(),absent.number(),candidate.id(),absent.number()).update();
+              JSON_OBJECT('registrationId',?,'seatNumber',?,'tableId',?),JSON_OBJECT('registrationId',?,'seatNumber',?))
+            """).params(actor,id,Long.toString(id),self?"选手自行弃权":"选手未就位",absent.registration(),absent.number(),desk,candidate.id(),absent.number()).update();
         return new Replacement(absent.name(),candidate.name(),absent.number());
     }
 
@@ -242,7 +249,7 @@ class EventScores {
     @Transactional
     void report(@PathVariable long id,@PathVariable long desk,@PathVariable int number,@PathVariable long seat,
                 @RequestBody @Valid Report input,@RequestHeader(value="Authorization",required=false) String auth) {
-        long actor=accounts.requireGameId(auth).id();
+        long actor=accounts.requirePlayer(auth).id();
         Event event=event(id,true);
         Stage stage=checkCurrent(id,desk,number,event);
         requireSeatEditor(desk,seat,actor,event);
@@ -268,6 +275,7 @@ class EventScores {
         rewards.lockAtStart(id);
         db.sql("UPDATE events SET status='running' WHERE id=? AND status='drawn'").param(id).update();
         db.sql("UPDATE event_stages SET status='running' WHERE id=? AND status='drawn'").param(stage.id()).update();
+        socket.changedAfterCommit(id);
     }
 
     @DeleteMapping("/desks/{desk}/games/{number}/seats/{seat}")
@@ -275,7 +283,7 @@ class EventScores {
     @Transactional
     void clearRank(@PathVariable long id,@PathVariable long desk,@PathVariable int number,@PathVariable long seat,
                    @RequestParam int rank,@RequestHeader(value="Authorization",required=false) String auth) {
-        long actor=accounts.requireGameId(auth).id();
+        long actor=accounts.requirePlayer(auth).id();
         Event event=event(id,true);
         checkCurrent(id,desk,number,event);
         requireSeatEditor(desk,seat,actor,event);
@@ -290,6 +298,7 @@ class EventScores {
             INSERT INTO audit_events(event_id,actor_id,action,object_type,object_key,before_data,after_data)
             VALUES (?,?,'event.rank_cleared','event_game',?,JSON_OBJECT('rank',?),JSON_OBJECT('rank',NULL))
             """).params(id,actor,game+":"+seat,rank).update();
+        socket.changedAfterCommit(id);
     }
 
     private void requireSeatEditor(long desk,long seat,long actor,Event event) {
@@ -297,7 +306,7 @@ class EventScores {
             SELECT r.user_id FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
             WHERE s.id=? AND s.table_id=? AND s.vacated_at IS NULL
             """).params(seat,desk).query(Long.class).optional().orElseThrow(()->problem(HttpStatus.NOT_FOUND,"桌位不存在"));
-        if(actor!=player&&actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"只能登记自己的成绩");
+        if(actor!=player&&!accounts.canManageEvent(actor,event.organizer())) throw problem(HttpStatus.FORBIDDEN,"只能登记自己的成绩");
     }
 
     @PostMapping("/desks/{desk}/games/{number}/confirm")
@@ -305,9 +314,14 @@ class EventScores {
     @Transactional
     void confirm(@PathVariable long id,@PathVariable long desk,@PathVariable int number,
                  @RequestHeader(value="Authorization",required=false) String auth) {
-        long actor=accounts.requireGameId(auth).id();
+        long actor=accounts.requirePlayer(auth).id();
         Event event=event(id,true);
-        if(actor!=event.organizer()) throw problem(HttpStatus.FORBIDDEN,"仅主办方可确认");
+        if(!accounts.canManageEvent(actor,event.organizer())&&!db.sql("""
+            SELECT EXISTS(SELECT 1 FROM event_table_seats s
+                JOIN event_registrations r ON r.id=s.registration_id
+                WHERE s.table_id=? AND r.event_id=? AND s.vacated_at IS NULL AND r.user_id=? AND %s)
+            """.formatted(CAPTAIN_SEAT)).params(desk,id,actor).query(Boolean.class).single())
+            throw problem(HttpStatus.FORBIDDEN,"仅主办方、协办管理员或本桌队长可确认成绩");
         Stage stage=checkCurrent(id,desk,number,event);
         long game=db.sql("SELECT id FROM event_games WHERE table_id=? AND game_no=? AND status='open'").params(desk,number)
             .query(Long.class).optional().orElseThrow(()->problem(HttpStatus.CONFLICT,"本局尚未报分"));
@@ -322,6 +336,7 @@ class EventScores {
             .params(actor,game).update();
         db.sql("INSERT INTO audit_events(event_id,actor_id,action,object_type,object_key) VALUES (?,?,'event.game_confirmed','event_game',?)")
             .params(id,actor,Long.toString(game)).update();
+        socket.changedAfterCommit(id);
         var tables=tables(stage.id());
         if (tables.stream().anyMatch(t->readyForGame(stage,t[0],nextGame(t[0])))) return;
         settle(id,actor,stage,tables);

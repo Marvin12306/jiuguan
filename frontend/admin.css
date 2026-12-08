@@ -96,3 +96,15 @@
 .admin-player-login .tag,.admin-player-fields .tag { margin:2px 4px 2px 0; }
 
 .event-team-prefix { margin-right:7px; color:#b6e8da; background:#263b3b; }
+
+.admin-score-seat {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;
+  gap:8px 12px;
+}
+.admin-score-seat > div { overflow-wrap:anywhere; }
+.admin-score-seat .auth-error:not([hidden]) { flex-basis:100%; }
+@media (max-width:700px) {
+  .admin-score-seat { grid-template-columns:minmax(0,1fr); }
+}

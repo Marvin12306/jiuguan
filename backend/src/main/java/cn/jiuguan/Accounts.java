@@ -266,6 +266,13 @@ class Accounts {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录"));
     }
 
+    boolean canManageEvent(Long actor, long organizer) {
+        if (actor==null || actor==0) return false;
+        if (actor==organizer) return true;
+        return db.sql("SELECT is_platform_admin FROM app_users WHERE id=? AND status='active'")
+            .param(actor).query(Boolean.class).optional().orElse(false);
+    }
+
     Player requireAdministrator(String authorization) {
         if (!surface.admin()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "记录不存在");

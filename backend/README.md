@@ -27,6 +27,21 @@ PORT=8082 JIUGUAN_SURFACE=admin \
 
 `V1__baseline.sql` 是原数据库方案的冻结副本，新改动使用新增迁移。首次启动前请选用空库，已有按方案手动建表的库需要独立核对迁移基线。MySQL 的业务连接使用 UTC 和 READ COMMITTED。车队写操作先锁父记录，随后读取最新名单和当前局。
 
+## 网页赛事 WebSocket
+
+网页和小程序从 `/ws/events/{id}/scores` 与 `/ws/cars/{id}/scores` 接收席位和成绩变更信号。小程序服务器域名中的 socket 合法域名需允许 `wss://jiuguan.astocklab.com`。成绩写入及读取使用 HTTP 接口。使用 Nginx 代理玩家端时，在玩家域名的 `server` 中加入以下配置。
+
+```nginx
+location ^~ /ws/ {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 90s;
+}
+```
+
 ## 已实现 API
 
 接口统一以 `/api/v1` 开头。登录返回 12 小时有效的 Bearer 令牌。主键在响应中以字符串传输。
