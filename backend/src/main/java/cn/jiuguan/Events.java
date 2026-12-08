@@ -12,6 +12,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/api/v1/events")
@@ -27,13 +29,16 @@ class Events {
 
     private final EventScores scores;
 
-    Events(JdbcClient db, Accounts accounts, EventTemplates templates, PlayerStatistics statistics, EventTeams teams, EventScores scores) {
+    private final EventScoreSocket socket;
+
+    Events(JdbcClient db, Accounts accounts, EventTemplates templates, PlayerStatistics statistics, EventTeams teams, EventScores scores, EventScoreSocket socket) {
         this.db = db;
         this.accounts = accounts;
         this.templates = templates;
         this.statistics = statistics;
         this.teams = teams;
         this.scores = scores;
+        this.socket = socket;
     }
 
     record Create(@NotBlank @Size(max=160) String title, @NotNull @Min(8) @Max(256) Integer capacity,
@@ -43,8 +48,9 @@ class Events {
     record Join(@Pattern(regexp="[1-9][0-9]{0,17}") String teamId, @Size(max=40) String teamName) {}
     record Event(String id,String organizerId,String organizer,String title,int capacity,int confirmed,int waiting,
                  Instant signupClosesAt,Instant startsAt,String status,String template,String instructions,long poolFen,
-                 Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent,String champion) {}
-    record Seat(int number,String displayName,Boolean advanced,String playerId,boolean replacement,String teamName) {}
+                 Instant signupOpensAt,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore,boolean instantEvent,String champion,ChampionTeam championTeam) {}
+    record ChampionTeam(String name,List<String> members) {}
+    record Seat(int number,String displayName,Boolean advanced,String playerId,boolean replacement,String teamName,boolean captain) {}
     record Table(int number,int advanceCount,List<Seat> seats) {}
     record DrawRound(int number,boolean complete,List<Table> tables) {}
     record Registrant(String displayName,String status,String playerId) {}
@@ -66,23 +72,45 @@ class Events {
                t.title template,v.instructions,b.pool_fen,e.signup_opens_at,e.team_mode,e.team_size,e.teammates_together,e.advance_by_team_score,e.instant_event,
                (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='confirmed') confirmed,
                (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id=e.id AND r.status='waitlisted') waiting,
-               CASE WHEN e.status IN ('results_public','completed') THEN (
-                   SELECT winner.display_name
-                   FROM event_final_results final_result
-                   JOIN event_registrations registration ON registration.id=final_result.registration_id
-                   JOIN app_users winner ON winner.id=registration.user_id
-                   WHERE final_result.event_id=e.id AND final_result.final_rank=1
-                     AND final_result.result_revision=(SELECT MAX(latest.result_revision)
-                         FROM event_final_results latest WHERE latest.event_id=e.id)
-                   LIMIT 1
-               ) END AS champion
+               winner.display_name AS champion, champion_team.name AS champion_team_name,
+               CASE WHEN champion_team.id IS NOT NULL THEN (
+                   SELECT JSON_ARRAYAGG(member.display_name)
+                   FROM event_registrations teammate JOIN app_users member ON member.id=teammate.user_id
+                   WHERE teammate.event_id=e.id AND teammate.team_id=champion_team.id AND teammate.status='confirmed'
+               ) END AS champion_team_members
         FROM events e JOIN app_users u ON u.id=e.organizer_id JOIN event_rule_versions v ON v.id=e.active_rule_version_id
         JOIN event_rule_templates t ON t.id=v.template_id JOIN event_prize_balances b ON b.event_id=e.id
-        """;
+        LEFT JOIN LATERAL (
+            SELECT player.display_name,registration.team_id
+            FROM event_final_results result
+            JOIN event_registrations registration ON registration.id=result.registration_id
+            JOIN app_users player ON player.id=registration.user_id
+            WHERE result.event_id=e.id AND result.final_rank=1 AND e.status IN ('results_public','completed')
+              AND result.result_revision=(SELECT MAX(latest.result_revision)
+                  FROM event_final_results latest WHERE latest.event_id=e.id)
+            LIMIT 1
+        ) winner ON TRUE
+        LEFT JOIN event_teams champion_team ON champion_team.id=winner.team_id AND champion_team.event_id=e.id
+                """;
 
     @GetMapping
     List<Event> list() {
         return db.sql(SUMMARY+" WHERE e.status<>'cancelled' ORDER BY e.starts_at DESC,e.id DESC LIMIT 100").query(Events::map).list();
+    }
+
+    record RefreshVersion(String revision,String status,boolean signupOpen,boolean started) {}
+
+    @GetMapping("/{id}/refresh-version")
+    RefreshVersion refreshVersion(@PathVariable long id) {
+        return db.sql("""
+            SELECT COALESCE((SELECT a.id FROM audit_events a WHERE a.event_id=e.id ORDER BY a.id DESC LIMIT 1),0),
+                   e.status,e.status='registration_open' AND e.signup_closes_at>UTC_TIMESTAMP(6)
+                      AND (e.signup_opens_at IS NULL OR e.signup_opens_at<=UTC_TIMESTAMP(6)),
+                   e.starts_at<=UTC_TIMESTAMP(6)
+            FROM events e WHERE e.id=?
+            """).param(id).query((rs,row)->new RefreshVersion(rs.getString(1),rs.getString(2),
+                rs.getBoolean(3),rs.getBoolean(4))).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
     }
 
     @GetMapping("/{id}")
@@ -92,7 +120,7 @@ class Events {
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赛事不存在"));
         Long actor=auth==null?null:accounts.requirePlayer(auth).id();
         String mine=actor==null?null:registration(id,actor);
-        boolean canEdit=actor!=null && Long.toString(actor).equals(event.organizerId()) && beforeOrganizerEditDeadline(event);
+        boolean canEdit=accounts.canManageEvent(actor,Long.parseLong(event.organizerId())) && beforeOrganizerEditDeadline(event);
         String issue=event.status().equals("draw_blocked")?db.sql("SELECT reason FROM event_draws WHERE event_id=? AND status='blocked' ORDER BY id DESC LIMIT 1")
             .param(id).query(String.class).optional().orElse(null):null;
         var rounds=drawRounds(id);
@@ -129,7 +157,7 @@ class Events {
                         long tableId,long registrationId,Integer gameLimit,boolean team) {}
         var rows=db.sql("""
             SELECT st.stage_no,st.status,t.table_no,t.advance_count,s.seat_no,u.display_name,q.advanced,r.user_id,
-                   t.id,r.id,st.game_limit,e.advance_by_team_score,de.source='replacement',team.name
+                   t.id,r.id,st.game_limit,e.advance_by_team_score,de.source='replacement',team.name,%s
             FROM event_stages st JOIN events e ON e.id=st.event_id
             JOIN event_draws d ON d.stage_id=st.id AND d.status='published'
             JOIN event_tables t ON t.draw_id=d.id
@@ -142,13 +170,13 @@ class Events {
                 AND q.score_revision=(SELECT MAX(v.score_revision) FROM event_stage_standings v
                                       WHERE v.stage_id=st.id AND v.registration_id=r.id)
             WHERE st.event_id=? ORDER BY st.stage_no,t.table_no,(r.team_id IS NULL),r.team_id,s.seat_no
-            """).param(event).query((rs,row)->{
+            """.formatted(EventScores.CAPTAIN_SEAT)).param(event).query((rs,row)->{
                 boolean complete="completed".equals(rs.getString(2));
                 int advanceCount=rs.getInt(4);
                 boolean advanced=rs.getBoolean(7);
                 Boolean outcome=complete&&advanceCount>0&&!rs.wasNull()?advanced:null;
                 return new DrawSeat(rs.getInt(1),complete,rs.getInt(3),advanceCount,
-                    new Seat(rs.getInt(5),rs.getString(6),outcome,rs.getString(8),rs.getBoolean(13),rs.getString(14)),
+                    new Seat(rs.getInt(5),rs.getString(6),outcome,rs.getString(8),rs.getBoolean(13),rs.getString(14),rs.getBoolean(15)),
                     rs.getLong(9),rs.getLong(10),rs.getObject(11,Integer.class),rs.getBoolean(12));
             }).list();
         var rounds=new java.util.LinkedHashMap<Integer,DrawRound>();
@@ -163,7 +191,7 @@ class Events {
                 var qualified=qualifiers.computeIfAbsent(row.tableId(),
                     desk->scores.settledTableQualifiers(desk,row.advanceCount(),row.gameLimit()));
                 seat=new Seat(seat.number(),seat.displayName(),
-                    qualified.map(ids->ids.contains(row.registrationId())).orElse(null),seat.playerId(),seat.replacement(),seat.teamName());
+                    qualified.map(ids->ids.contains(row.registrationId())).orElse(null),seat.playerId(),seat.replacement(),seat.teamName(),seat.captain());
             }
             tables.getLast().seats().add(seat);
         }
@@ -443,7 +471,7 @@ class Events {
     List<Sponsor> sponsors(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
         Long actor=auth==null?null:accounts.requirePlayer(auth).id();
         var event=readEvent(id,false);
-        boolean organizer=actor!=null&&actor==event.organizer();
+        boolean organizer=accounts.canManageEvent(actor,event.organizer());
         boolean cancelled=event.status().equals("cancelled");
         return db.sql("""
             SELECT s.id,IF(s.public_anonymous,'匿名赞助人',u.display_name),s.amount_fen,s.status,s.kind
@@ -485,7 +513,7 @@ class Events {
                         @RequestHeader(value="Authorization",required=false) String auth) {
         long actor=accounts.requirePlayer(auth).id();
         var event=lock(id);
-        if (event.organizer()!=actor) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅主办方可以确认到账");
+        requireOrganizer(event,actor);
         String status=db.sql("SELECT status FROM event_sponsorships WHERE id=? AND event_id=?").params(sponsorId,id)
             .query(String.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"赞助记录不存在"));
         if ("confirmed".equals(status)) return;
@@ -525,6 +553,7 @@ class Events {
             INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,after_data)
             VALUES (?,?,'event.cancelled','event',?,?,JSON_OBJECT('closedPendingSponsorships',?))
             """).params(actor,id,Long.toString(id),reason.strip(),closed).update();
+        socket.changedAfterCommit(id);
     }
 
     @PostMapping("/{id}/sponsors/{sponsorId}/refund")
@@ -552,8 +581,8 @@ class Events {
             """).params(actor,id,Long.toString(sponsorId)).param(4,input.note(),java.sql.Types.VARCHAR).update();
     }
 
-    private static void requireOrganizer(Locked event,long actor) {
-        if(event.organizer()!=actor) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅主办方可执行");
+    private void requireOrganizer(Locked event,long actor) {
+        if(!accounts.canManageEvent(actor,event.organizer())) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅主办方或协办管理员可执行");
     }
 
     private Locked lock(long id) {
@@ -578,10 +607,21 @@ class Events {
     private void audit(long event,long actor,String action,long target) {
         db.sql("INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key) VALUES (?,?,?,'event',?)")
             .params(actor,event,action,Long.toString(target)).update();
+        socket.changedAfterCommit(event);
     }
     private static LocalDateTime utc(Instant value) {
         return value==null?null:LocalDateTime.ofInstant(value,ZoneOffset.UTC);
     }
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<List<String>> MEMBER_LIST = new TypeReference<>() {};
+
+    private static ChampionTeam championTeam(java.sql.ResultSet rs) throws java.sql.SQLException {
+        String name = rs.getString("champion_team_name");
+        if (name==null) return null;
+        String members = rs.getString("champion_team_members");
+        return new ChampionTeam(name,members==null ? List.of() : JSON.readValue(members,MEMBER_LIST).stream().sorted().toList());
+    }
+
     private static Event map(java.sql.ResultSet rs,int row) throws java.sql.SQLException {
         var signupOpensAt=rs.getObject("signup_opens_at",LocalDateTime.class);
         return new Event(rs.getString("id"),rs.getString("organizer_id"),rs.getString("display_name"),rs.getString("title"),
@@ -589,7 +629,7 @@ class Events {
             rs.getObject("signup_closes_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
             rs.getObject("starts_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),
             rs.getString("status"),rs.getString("template"),rs.getString("instructions"),rs.getBigDecimal("pool_fen").longValueExact(),
-            signupOpensAt==null?null:signupOpensAt.toInstant(ZoneOffset.UTC),rs.getString("team_mode"),rs.getObject("team_size",Integer.class),rs.getObject("teammates_together",Boolean.class),rs.getBoolean("advance_by_team_score"),rs.getBoolean("instant_event"),rs.getString("champion"));
+            signupOpensAt==null?null:signupOpensAt.toInstant(ZoneOffset.UTC),rs.getString("team_mode"),rs.getObject("team_size",Integer.class),rs.getObject("teammates_together",Boolean.class),rs.getBoolean("advance_by_team_score"),rs.getBoolean("instant_event"),rs.getString("champion"),championTeam(rs));
     }
     private static ResponseStatusException conflict(String reason) {
         return new ResponseStatusException(HttpStatus.CONFLICT,reason);

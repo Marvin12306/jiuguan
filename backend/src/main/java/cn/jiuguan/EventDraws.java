@@ -38,9 +38,12 @@ class EventDraws {
     private final EventTeams teams;
     private final SecureRandom random=new SecureRandom();
 
-    EventDraws(JdbcClient db, EventTeams teams) {
+    private final EventScoreSocket socket;
+
+    EventDraws(JdbcClient db, EventTeams teams, EventScoreSocket socket) {
         this.db=db;
         this.teams=teams;
+        this.socket=socket;
     }
 
     private record Rule(long version,int regular,int advance,boolean single,Integer finalGames,Integer threshold,boolean custom) {}
@@ -171,5 +174,6 @@ class EventDraws {
             .params(blocked?"draw_blocked":"drawn",event).update();
         db.sql("INSERT INTO audit_events(event_id,action,object_type,object_key) VALUES (?,?,'event_draw',?)")
             .params(event,blocked?"event.draw_blocked":"event.draw_published",Long.toString(draw)).update();
+        socket.changedAfterCommit(event);
     }
 }

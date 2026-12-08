@@ -34,7 +34,7 @@ class EventRewards {
     @Transactional(readOnly=true)
     Plan view(@PathVariable long id,@RequestHeader(value="Authorization",required=false) String auth) {
         Event event=event(id,false);
-        boolean organizer=auth!=null&&accounts.requirePlayer(auth).id()==event.organizer();
+        boolean organizer=auth!=null&&accounts.canManageEvent(accounts.requirePlayer(auth).id(),event.organizer());
         List<Item> items=db.sql("""
             SELECT id,final_rank,kind,amount_fen,goods_name,quantity,sponsor_label
             FROM event_prize_items WHERE event_id=? ORDER BY final_rank,kind,id
@@ -160,8 +160,8 @@ class EventRewards {
     private static void requireEditable(Event event) {
         if(!editable(event)) throw error(HttpStatus.CONFLICT,"仅能在开赛前编辑未锁定的奖励方案");
     }
-    private static void requireOrganizer(Event event,long actor) {
-        if(event.organizer()!=actor) throw error(HttpStatus.FORBIDDEN,"仅主办方可以管理奖励");
+    private void requireOrganizer(Event event,long actor) {
+        if(!accounts.canManageEvent(actor,event.organizer())) throw error(HttpStatus.FORBIDDEN,"仅主办方或协办管理员可以管理奖励");
     }
     private void audit(long event,long actor,String action,long target) {
         db.sql("INSERT INTO audit_events(event_id,actor_id,action,object_type,object_key) VALUES (?,?,?,'event_reward',?)")

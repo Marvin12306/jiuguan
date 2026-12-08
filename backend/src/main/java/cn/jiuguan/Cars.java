@@ -24,10 +24,13 @@ class Cars {
 
     private final PlayerStatistics statistics;
 
-    Cars(JdbcClient db, Accounts accounts, PlayerStatistics statistics) {
+    private final EventScoreSocket socket;
+
+    Cars(JdbcClient db, Accounts accounts, PlayerStatistics statistics, EventScoreSocket socket) {
         this.db = db;
         this.accounts = accounts;
         this.statistics = statistics;
+        this.socket = socket;
     }
 
     record Create(@Size(max=160) String title, @Size(max=4000) String notes,
@@ -74,6 +77,18 @@ class Cars {
             )
             ORDER BY c.created_at DESC,c.id DESC LIMIT 100
             """).param(player).query(Cars::mapCar).list();
+    }
+
+    record RefreshVersion(String revision, String status) {}
+
+    @GetMapping("/{id}/refresh-version")
+    RefreshVersion refreshVersion(@PathVariable long id) {
+        return db.sql("""
+            SELECT COALESCE((SELECT a.id FROM audit_events a WHERE a.car_id=c.id ORDER BY a.id DESC LIMIT 1),0),
+                   c.status
+            FROM car_sessions c WHERE c.id=?
+            """).param(id).query((rs,row)->new RefreshVersion(rs.getString(1),rs.getString(2))).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"车队不存在"));
     }
 
     @GetMapping("/{id}")
@@ -339,6 +354,7 @@ class Cars {
             UPDATE car_round_players SET reported_at=IF(`rank` <=> ?,reported_at,UTC_TIMESTAMP(6)),reported_by=?,`rank`=?
             WHERE round_id=? AND user_id=?
             """).params(input.rank(),actor.id(),input.rank(),roundId,playerId).update();
+        socket.changedAfterCommit("cars",id);
     }
 
     @DeleteMapping("/{id}/rounds/{roundId}/players/{playerId}")
@@ -356,6 +372,7 @@ class Cars {
             INSERT INTO audit_events(actor_id,action,object_type,object_key,car_id,before_data,after_data)
             VALUES (?,'car.rank_cleared','car_round_player',CONCAT(?,':',?),?,JSON_OBJECT('rank',?),JSON_OBJECT('rank',NULL))
             """).params(actor.id(),roundId,playerId,id,rank).update();
+        socket.changedAfterCommit("cars",id);
     }
 
     private Accounts.Player requireOpenScorecard(long id,long roundId,String authorization) {
@@ -518,6 +535,7 @@ class Cars {
             db.sql("UPDATE car_rounds SET status='void' WHERE id=?").param(current.id()).update();
         }
         db.sql("UPDATE car_sessions SET status=?,closed_at=UTC_TIMESTAMP(6) WHERE id=?").params(status,id).update();
+        socket.changedAfterCommit("cars",id);
         db.sql("""
             UPDATE car_invitations SET status='expired',resolved_at=UTC_TIMESTAMP(6)
             WHERE car_id=? AND status='pending'
@@ -630,6 +648,7 @@ class Cars {
     private void audit(long car,long actor,String action,String target) {
         db.sql("INSERT INTO audit_events(actor_id,action,object_type,object_key,car_id) VALUES (?,?,'car',?,?)")
             .params(actor,action,target,car).update();
+        socket.changedAfterCommit("cars",car);
     }
 
     private static Round view(Current current) {

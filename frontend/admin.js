@@ -50,7 +50,7 @@ function showNotice(text, error = false) {
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 4500);
 }
 
-const eventStatus = {registration_open:"报名中",draw_blocked:"待处理",drawn:"已分桌",running:"进行中",results_public:"成绩已公示",completed:"已结束",cancelled:"已取消"};
+const eventStatus = {registration_open:"报名中",draw_pending:"待分桌",draw_blocked:"分桌受阻",drawn:"已分桌",running:"进行中",results_public:"成绩已公示",completed:"已结束",cancelled:"已取消"};
 const caseStatus={pending:"待处理",investigating:"核查中",resolved:"已处理",dismissed:"已驳回"};
 const caseKinds={result_appeal:"成绩异议",content_report:"内容举报"};
 let caseFilters={status:"",kind:""};
@@ -91,12 +91,14 @@ const auditActions={
   "event.reserve_accepted":"接受替补邀请",
   "event.reserve_declined":"拒绝替补邀请",
   "player.status_updated":"变更账号状态",
+  "player.permissions_updated":"修改用户权限",
   "admin.password_reset":"重置玩家密码",
   "car.moderation_cancelled":"关闭车队",
   "car.idle_disbanded":"系统自动解散",
   "admin.password_changed":"修改管理员密码",
   "event.cancelled":"取消赛事",
   "event.absent_removed":"移除未参赛选手",
+  "event.game_confirmed":"确认比赛成绩",
   "event.absent_replaced":"安排候补补位",
   "event.organizer_changed":"更换主办方",
   "moderation.case_updated":"处理反馈"
@@ -111,10 +113,21 @@ function auditList(entries) {
     const statuses={player:playersStatus,car:statusLabel,event:eventStatus,moderation_case:caseStatus}[entry.targetType]||{};
     const transition=entry.beforeStatus&&entry.afterStatus?
       ` · ${escape(statuses[entry.beforeStatus]||entry.beforeStatus)} → ${escape(statuses[entry.afterStatus]||entry.afterStatus)}`:"";
+    const details=[];
+    const adminLabel=value=>["1","true"].includes(value)?"平台管理员":"普通玩家";
+    if(entry.beforeAdministrator!=null&&entry.afterAdministrator!=null)
+      details.push(adminLabel(entry.beforeAdministrator)+" → "+adminLabel(entry.afterAdministrator));
+    if(entry.stageNumber!=null) details.push(`第 ${entry.stageNumber} 轮`);
+    if(entry.tableNumber!=null) details.push(`第 ${entry.tableNumber} 桌`);
+    if(entry.gameNumber!=null) details.push(`第 ${entry.gameNumber} 局`);
+    if(entry.seatNumber!=null) details.push(`座位 ${entry.seatNumber}`);
+    if(entry.withdrawnPlayer) details.push(entry.replacementPlayer
+      ? entry.withdrawnPlayer+" → "+entry.replacementPlayer : entry.withdrawnPlayer);
     return `<li><div class="admin-audit-title"><strong>${escape(auditActions[entry.action]||entry.action)}</strong>
       <span class="tag">${escape(auditKinds[entry.targetType]||entry.targetType)}</span></div>
       <div class="admin-audit-target">${target}</div>
       <small>${date(entry.occurredAt)} · ${escape(entry.actor||"系统维护")}${transition}</small>
+      ${details.length?`<p class="admin-audit-reason">${escape(details.join(" · "))}</p>`:""}
       ${entry.reason?`<p class="admin-audit-reason">${escape(entry.reason)}</p>`:""}</li>`;
   }).join("")}</ol>`;
 }
@@ -166,8 +179,14 @@ async function adminPage(route) {
   if(section==="overview"){
     const [overview,audit]=await Promise.all([api("/admin/overview"),api("/admin/audit?limit=5")]);
     const metrics=[["players","注册玩家",overview.players],["cars","招募或锁定中的车队",overview.activeCars],
-      ["events","待分桌或进行中的赛事",overview.activeEvents],["cases","待处理反馈",overview.openCases]];
-    return adminShell(section,`<section aria-labelledby="admin-overview"><h2 id="admin-overview">运营数据</h2>
+      ["events","报名或进行中的赛事",overview.activeEvents],["cases","待处理反馈",overview.openCases]];
+    return adminShell(section,`<section class="panel admin-work-queue" aria-labelledby="admin-work-title">
+      <h2 id="admin-work-title">待处理事项</h2>
+      <div class="actions">
+        ${nav("admin/events?status=draw_blocked",`分桌受阻 · ${overview.blockedEvents} 场`,"quiet")}
+        ${nav("admin/cases",`待处理反馈 · ${overview.openCases} 条`,"quiet")}
+      </div>
+      </section><section aria-labelledby="admin-overview"><h2 id="admin-overview">运营数据</h2>
       <div class="admin-metric-grid">${metrics.map(([key,label,count])=>`<a class="card admin-stat" href="#admin/${key}"><span>${label}</span><strong>${count}</strong><small>${adminSections[key]} →</small></a>`).join("")}</div></section>
       <section class="panel"><div class="score-title"><h2>最近操作</h2>${nav("admin/audit","查看全部","quiet")}</div>${auditList(audit.entries)}</section>`);
   }
@@ -209,6 +228,16 @@ function managementForm(section,id,label,description,status="") {
     </form></details>`;
 }
 
+function permissionsForm(player) {
+  const ownAccount = player.id === me.id;
+  return `<details class="panel admin-management"><summary>权限设置</summary>
+    <form class="stack" data-form="player-permissions" data-id="${player.id}">
+      <label><span><input type="checkbox" name="administrator" ${player.administrator?"checked":""} ${ownAccount?"disabled":""}> 平台管理员 · 可协办赛事</span></label>
+      <label>操作原因<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
+      <button class="primary">保存权限</button>
+    </form></details>`;
+}
+
 function resetPasswordForm(id) {
   return `<details class="panel admin-management"><summary>重置密码</summary>
     <p>重置后，玩家需要用新密码重新登录。</p>
@@ -238,6 +267,46 @@ function eventEditForm(event,editVersion,open=false) {
     </form></details>`;
 }
 
+function eventOperations(id,board) {
+  if (!board?.desks.length && !board?.history.length) return "";
+  const form = (operation,desk,seat="") => `data-form="event-${operation}" data-id="${id}"
+    data-desk="${desk.id}" data-game="${desk.nextGame}" data-seat="${seat}"`;
+  return `<section class="panel stack" aria-labelledby="event-operations-title">
+    <div class="score-title"><h2 id="event-operations-title">赛事处置</h2>${action("retry","刷新成绩","quiet")}</div>
+    ${board.desks.map((desk,index) => {
+      const reported=desk.seats.filter(seat=>seat.rank).length;
+      const ready=reported>0 && reported===desk.seats.length && new Set(desk.seats.map(seat=>seat.rank)).size===reported;
+      const status=desk.complete?"已结算":desk.open?`第 ${desk.nextGame} 局 · ${reported}/${desk.seats.length} 人已报分`:"待开赛";
+      return `<details class="event-draw-round" data-admin-desk="${id}:${desk.id}" ${index===0?"open":""}>
+        <summary>第 ${desk.number} 桌 · ${status}</summary>
+        <ul class="event-game-results">${desk.seats.map(seat=>`<li class="admin-score-seat">
+          <div><strong>${escape(seat.name)}</strong> ${seat.captain?badge("桌长","good"):""}</div>
+          ${seat.editable?`<form class="actions" ${form("rank",desk,seat.id)} data-previous-rank="${seat.rank??""}">
+            <select name="rank" aria-label="${escape(seat.name)}的名次" required>
+              <option value="" ${seat.rank?"":"selected"} disabled>选择名次</option>
+              ${seat.rank?'<option value="clear">取消已报名次</option>':""}
+              ${Array.from({length:8},(_,index)=>index+1).map(rank=>`<option value="${rank}" ${seat.rank===rank?"selected":""}
+                ${seat.occupiedRanks.includes(rank)?"disabled":""}>第 ${rank} 名</option>`).join("")}
+            </select><button class="quiet">保存名次</button>
+            <small class="auth-error" role="alert" hidden></small></form>`:""}
+          ${desk.canReplace?`<form ${form("replace",desk,seat.id)} data-name="${escape(seat.name)}">
+            <button class="danger">${desk.open?"弃权并补位":"移除或补位"}</button><small class="auth-error" role="alert" hidden></small>
+            </form>`:""}
+          </li>`).join("")}</ul>
+        ${desk.canConfirm?`<form ${form("confirm",desk)} class="stack">
+          <button class="primary" ${ready?"":"disabled"}>确认第 ${desk.nextGame} 局成绩</button>
+          <small class="auth-error" role="alert" hidden></small></form>`:""}
+      </details>`;
+    }).join("")}
+    ${board.history.length?`<details class="event-draw-round"><summary>已确认成绩</summary>
+      ${board.history.map(table=>`<h3>第 ${table.stage} 轮 · 第 ${table.table} 桌</h3>
+        <ul class="event-game-results">${table.standings.map(row=>`<li>
+          <strong>${escape(row.name)}</strong> · ${row.points} 分
+          <small>${row.games.map(game=>`第 ${game.game} 局第 ${game.rank} 名`).join(" · ")}</small>
+        </li>`).join("")}</ul>`).join("")}</details>`:""}
+  </section>`;
+}
+
 async function adminRecord(section,id,params) {
   const record=await api(`/admin/${section}/${id}`);
   const fromCases=params.get("from")==="cases";
@@ -258,13 +327,14 @@ async function adminRecord(section,id,params) {
         <div><dt>战网 ID</dt><dd>${escape(player.gameId||"未登记")}</dd></div>
         <div><dt>网页用户名</dt><dd>${escape(player.username||"未登记")}</dd></div>
         <div><dt>登录方式</dt><dd>${playerLoginLabels(player)}</dd></div>
-        <div><dt>账号类型</dt><dd>${player.administrator?"平台管理员":"普通玩家"}</dd></div>
+        <div><dt>权限</dt><dd>${player.administrator?"平台管理员":"普通玩家"}</dd></div>
         <div><dt>注册时间</dt><dd>${date(player.createdAt)}</dd></div>
       </dl></section>
+      ${player.status==="active"?permissionsForm(player):""}
       ${!player.administrator&&player.status!=="closed"?managementForm(section,id,label,
         restricted?"恢复后，玩家可重新登录。":"限制后，玩家会退出登录，直至解除限制。",restricted?"active":"restricted")+resetPasswordForm(id):""}`);
   }
-  const {detail,history,results}=record;
+  const {detail,history,results,scoreboard}=record;
   if(section==="cars") {
     const {car,members}=detail;
     return adminShell(section,`<section class="panel">${pageHead(car.title,`车队 #${car.id} · ${statusLabel[car.status]} · ${car.memberCount}/${car.capacity} 人`,back)}
@@ -279,17 +349,24 @@ async function adminRecord(section,id,params) {
   const canEdit=["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status);
   const controls=back+(canEdit?action("open-event-edit","修改赛事","primary"):"");
   return adminShell(section,`<section class="panel">${pageHead(event.title,`赛事 #${event.id} · ${status}`,controls)}
-    <p>主办方 ${escape(event.organizer)} · ${escape(event.template)}</p>
-    <p>报名截止 ${date(event.signupClosesAt)} · 开赛 ${date(event.startsAt)} · 正式报名 ${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting} 人</p>
+    <dl class="admin-player-fields">
+      <div><dt>主办方</dt><dd>${escape(event.organizer)}</dd></div>
+      <div><dt>赛制</dt><dd>${escape(event.template)}</dd></div>
+      <div><dt>报名截止</dt><dd>${date(event.signupClosesAt)}</dd></div>
+      <div><dt>开赛</dt><dd>${date(event.startsAt)}</dd></div>
+      <div><dt>正式报名</dt><dd>${event.confirmed} / ${event.capacity} 人</dd></div>
+      <div><dt>候补</dt><dd>${event.waiting} 人</dd></div>
+    </dl>
     <p class="event-instructions">${escape(event.instructions)}</p>
     ${detail.cancellationReason?`<p class="note">取消原因：${escape(detail.cancellationReason)}</p>`:""}
     ${detail.drawIssue?`<p class="note">${escape(detail.drawIssue)}</p>`:""}
     <h3>各轮分桌</h3>${rounds.length?[...rounds].reverse().map((round,index)=>`<details class="event-draw-round" ${index===0?"open":""}>
       <summary>第 ${round.number} 轮 · ${round.complete?"已结算":"已分桌"}</summary>
       <div class="event-draw-grid">${round.tables.map(table=>`<section class="event-draw-table"><h3>第 ${table.number} 桌</h3>
-        <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
+        <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.captain?badge("桌长","good"):""}${seat.replacement?badge("递补","dim"):""}${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
+    ${eventOperations(id,scoreboard)}
     ${canEdit?eventEditForm(event,detail.editVersion,params.get("edit")==="1"):""}
     ${(rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)&&Date.now()>=Date.parse(event.startsAt)?
       `<details class="panel admin-management"><summary>邀请赛事替补</summary>
@@ -343,7 +420,12 @@ async function render() {
     const route=location.hash.slice(1);
     const valid=/^admin(?:\/(?:cases|audit|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
     const content=me?(route==="admin/password"?passwordPage():await adminPage(valid?route:"admin")):loginForm();
-    if(version===renderVersion) shell(content);
+    if(version===renderVersion) {
+      const openDesks=new Map(Array.from(root.querySelectorAll("[data-admin-desk]"),desk=>[desk.dataset.adminDesk,desk.open]));
+      shell(content);
+      for(const desk of root.querySelectorAll("[data-admin-desk]"))
+        if(openDesks.has(desk.dataset.adminDesk)) desk.open=openDesks.get(desk.dataset.adminDesk);
+    }
   } catch(error) {
     if(version!==renderVersion) return;
     if(!token) shell(loginForm());
@@ -380,6 +462,15 @@ root.addEventListener("submit",async event=>{
       location.hash="admin/"+form.dataset.section+"?"+new URLSearchParams({q:data.q.trim(),status:data.status,...(data.login?{login:data.login}:{})});
     } else if(form.dataset.form==="audit-search") {
       location.hash="admin/audit?"+new URLSearchParams({kind:data.kind??form.dataset.kind,action:data.action,q:data.q.trim(),target:form.dataset.target});
+    } else if(form.dataset.form==="player-permissions") {
+      const reason=data.reason.trim();
+      if(!reason) throw new Error("请填写操作原因");
+      await api("/admin/players/"+form.dataset.id+"/permissions","PUT",{
+        administrator:form.elements.administrator.checked,
+        reason
+      });
+      showNotice("用户权限已保存");
+      await render();
     } else if(form.dataset.form==="player-password") {
       if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
       const reason=data.reason.trim();
@@ -387,6 +478,25 @@ root.addEventListener("submit",async event=>{
       if(!await confirmAction("确认重置该玩家密码并注销其旧会话？",{desktopOnly:true})) return;
       await api("/admin/players/"+form.dataset.id+"/password","PUT",{newPassword:data.newPassword,reason});
       showNotice("玩家密码已重置");
+      await render();
+    } else if(["event-rank","event-confirm","event-replace"].includes(form.dataset.form)) {
+      const {id,desk,game,seat,previousRank,name}=form.dataset;
+      const path=`/admin/events/${id}/scores/desks/${desk}`;
+      if(form.dataset.form==="event-rank") {
+        const seatPath=`${path}/games/${game}/seats/${seat}`;
+        if(data.rank===previousRank) return;
+        if(data.rank==="clear") await api(seatPath+"?rank="+previousRank,"DELETE");
+        else await api(seatPath,"PUT",{rank:Number(data.rank)});
+        showNotice(data.rank==="clear"?"已取消名次":"已保存名次");
+      } else if(form.dataset.form==="event-confirm") {
+        if(!await confirmAction(`确认第 ${game} 局成绩并计分？`,{desktopOnly:true})) return;
+        await api(`${path}/games/${game}/confirm`,"POST");
+        showNotice("本局成绩已确认");
+      } else {
+        if(!await confirmAction(`确认 ${name} 无法参赛并尝试安排递补？`,{desktopOnly:true})) return;
+        const result=await api(`${path}/seats/${seat}/replace`,"POST");
+        showNotice(result.replacementName?`${result.replacementName} 已递补入座`:"已移除选手");
+      }
       await render();
     } else if(form.dataset.form==="event-reserve") {
       await api(`/admin/events/${form.dataset.id}/reserve-invitations`,"POST",{gameId:data.gameId.trim()});

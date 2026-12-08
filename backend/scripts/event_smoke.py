@@ -1,5 +1,6 @@
 """Run against an isolated, writable test database after starting Spring Boot."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import time
@@ -24,8 +25,8 @@ def call(path, method="GET", body=None, token=None, expected=200):
         response = error
     with response:
         data = response.read()
-        assert response.code == expected, (path, response.code, data.decode())
-        return json.loads(data) if data else None
+        assert response.code in (expected if isinstance(expected, tuple) else (expected,)), (path, response.code, data.decode())
+        return response.code if isinstance(expected, tuple) else json.loads(data) if data else None
 
 
 def player(index):
@@ -40,9 +41,13 @@ body = {"title": "赛事联调杯", "capacity": 8, "templateId": 1, "instruction
         "signupClosesAt": deadline.isoformat(), "startsAt": (deadline+timedelta(seconds=1)).isoformat(),
         "initialFen": 30000}
 path = "/events/" + call("/events", "POST", body, players[0], 201)["event"]["id"]
+initial_refresh=call(path+"/refresh-version")
+assert initial_refresh["signupOpen"] and not initial_refresh["started"]
+assert call(path+"/refresh-version")==initial_refresh
 for token in players[1:9]:
     assert call(path+"/registration", "POST", token=token)["status"] == "confirmed"
 assert call(path+"/registration", "POST", token=players[9])["status"] == "waitlisted"
+assert call(path+"/refresh-version")["revision"]!=initial_refresh["revision"]
 roster=call(path)["registrants"]
 assert len(roster)==9 and (roster[-1]["displayName"],roster[-1]["status"])==(prefix+"9#2026","waitlisted")
 assert all(row["status"]=="confirmed" for row in roster[:-1])
@@ -96,9 +101,12 @@ for number in range(1,4):
     assert desk["nextGame"]==number and desk["open"] and not desk["complete"]
     game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
     call(game+"/confirm","POST",token=players[0],expected=409)
+    before_scores=call(path+"/refresh-version")
+    assert before_scores["started"] and not before_scores["signupOpen"]
     for rank,seat in enumerate(desk["seats"],1):
         call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
     call(game+"/seats/"+desk["seats"][1]["id"],"PUT",{"rank":1},players[0],409)
+    assert call(path+"/refresh-version")["revision"]!=before_scores["revision"]
     public_history=call(path+"/scores")["history"]
     assert len(public_history)==(0 if number==1 else 1)
     if public_history:
@@ -181,12 +189,34 @@ assert len(board["desks"])==2 and board["gameLimit"]==2
 initial_rounds=call(path)["rounds"]
 assert len(initial_rounds)==1 and not initial_rounds[0]["complete"]
 assert all(seat["advanced"] is None for table in initial_rounds[0]["tables"] for seat in table["seats"])
+def qualifier_token(seat):
+    return qualifiers[int(seat["name"].split("#")[0][len(prefix):])]
+
+
+captains = []
+for desk in board["desks"]:
+    table_captains = [seat for seat in desk["seats"] if seat["captain"]]
+    assert len(table_captains) == 1
+    captains.append(qualifier_token(table_captains[0]))
+
 for index, desk in enumerate(board["desks"]):
     for number, ranks in enumerate(([1,2,3,4,5,6,7,8],[8,7,6,5,4,3,2,1]),1):
         game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
+        if index==0 and number==1:
+            def claim(seat):
+                return call(game+"/seats/"+seat["id"],"PUT",{"rank":1},qualifier_token(seat),(204,409))
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                outcomes = list(executor.map(claim, desk["seats"][:2]))
+            assert sorted(outcomes)==[204,409]
+            winner = desk["seats"][outcomes.index(204)]
+            call(game+"/seats/"+winner["id"]+"?rank=1","DELETE",token=qualifier_token(winner),expected=204)
         for rank,seat in zip(ranks,desk["seats"]):
             call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},qualifiers[0],204)
-        call(game+"/confirm","POST",token=qualifiers[0],expected=204)
+        call(game+"/confirm","POST",token=captains[1-index],expected=403)
+        ordinary=next(seat for seat in desk["seats"] if not seat["captain"])
+        call(game+"/confirm","POST",token=qualifier_token(ordinary),expected=403)
+        call(game+"/confirm","POST",token=captains[index],expected=204)
         if index==0 and number==1:
             assert all(seat["advanced"] is None for seat in call(path)["rounds"][0]["tables"][0]["seats"])
     if index==0:
@@ -412,6 +442,22 @@ for team_path in (random_path,free_path):
     assert len({member for team in detail["teams"] for member in team["members"]})==8
 assert "未满员" in call(partial_path)["drawIssue"]
 print("PASS: team template inheritance and deduplication, scheduled signup, free signup, random assignment and incomplete-team blocking")
+
+team_board=call(random_path+"/scores",token=players[0])
+team_final=team_board["desks"][0]
+for number in range(1,4):
+    game=f"{random_path}/scores/desks/{team_final['id']}/games/{number}"
+    for rank,seat in enumerate(team_final["seats"],1):
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+    call(game+"/confirm","POST",token=players[0],expected=204)
+team_result=call(random_path)
+team_champion=team_result["event"]["championTeam"]
+winning_team=next(team for team in team_result["teams"] if team_result["event"]["champion"] in team["members"])
+assert team_champion=={"name":winning_team["name"],"members":sorted(winning_team["members"])}
+assert len(team_champion["members"])==2
+assert next(event for event in call("/events") if event["id"]==team_result["event"]["id"])["championTeam"]==team_champion
+assert call(result_event)["event"]["championTeam"] is None
+print("PASS: full champion roster in team event detail and lobby, solo champion preserved")
 
 more_players=players+[player(i) for i in range(100,106)]
 deadline=datetime.now(timezone.utc)+timedelta(seconds=6)

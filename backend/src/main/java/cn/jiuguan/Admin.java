@@ -1,6 +1,7 @@
 package cn.jiuguan;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -33,7 +34,7 @@ class Admin {
         this.scores = scores;
     }
 
-    record Overview(long players, long activeCars, long activeEvents, long openCases) {}
+    record Overview(long players, long activeCars, long activeEvents, long openCases, long blockedEvents) {}
     record Entry(String id, String name, String relatedName, String status, Instant createdAt, String username,
                  boolean webPassword, boolean wechatBound) {}
     record Directory(List<Entry> entries, boolean hasNext) {}
@@ -46,12 +47,13 @@ class Admin {
                    (SELECT COUNT(*) FROM car_sessions WHERE status IN ('recruiting','locked')),
                    (SELECT COUNT(*) FROM events WHERE status IN ('registration_open','draw_pending','draw_blocked','drawn','running')),
                    (SELECT COUNT(*) FROM moderation_cases WHERE status IN ('pending','investigating')
-                     AND (car_id IS NOT NULL OR event_id IS NOT NULL) AND kind IN ('content_report','result_appeal'))
-            """).query((rs,row)->new Overview(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4))).single();
+                     AND (car_id IS NOT NULL OR event_id IS NOT NULL) AND kind IN ('content_report','result_appeal')),
+                   (SELECT COUNT(*) FROM events WHERE status='draw_blocked')
+            """).query((rs,row)->new Overview(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4),rs.getLong(5))).single();
     }
 
     record CarRecord(Cars.Detail detail, List<Cars.History> history) {}
-    record EventRecord(Events.Detail detail, List<EventScores.Result> results) {}
+    record EventRecord(Events.Detail detail, List<EventScores.Result> results, EventScores.Scoreboard scoreboard) {}
 
     @GetMapping("/cars/{id}")
     CarRecord car(@PathVariable long id, @RequestHeader(value="Authorization", required=false) String auth) {
@@ -62,7 +64,42 @@ class Admin {
     @GetMapping("/events/{id}")
     EventRecord event(@PathVariable long id, @RequestHeader(value="Authorization", required=false) String auth) {
         accounts.requireAdministrator(auth);
-        return new EventRecord(events.detail(id,null),scores.view(id,null).results());
+        var board=scores.view(id,auth);
+        return new EventRecord(events.detail(id,null),board.results(),board);
+    }
+
+    @PutMapping("/events/{id}/scores/desks/{desk}/games/{number}/seats/{seat}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reportEventRank(@PathVariable long id,@PathVariable long desk,@PathVariable int number,
+                         @PathVariable long seat,@RequestBody @Valid EventScores.Report input,
+                         @RequestHeader(value="Authorization",required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        scores.report(id,desk,number,seat,input,auth);
+    }
+
+    @DeleteMapping("/events/{id}/scores/desks/{desk}/games/{number}/seats/{seat}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void clearEventRank(@PathVariable long id,@PathVariable long desk,@PathVariable int number,
+                        @PathVariable long seat,@RequestParam int rank,
+                        @RequestHeader(value="Authorization",required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        scores.clearRank(id,desk,number,seat,rank,auth);
+    }
+
+    @PostMapping("/events/{id}/scores/desks/{desk}/games/{number}/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void confirmEventGame(@PathVariable long id,@PathVariable long desk,@PathVariable int number,
+                          @RequestHeader(value="Authorization",required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        scores.confirm(id,desk,number,auth);
+    }
+
+    @PostMapping("/events/{id}/scores/desks/{desk}/seats/{seat}/replace")
+    EventScores.Replacement replaceEventSeat(@PathVariable long id,@PathVariable long desk,
+                                             @PathVariable long seat,
+                                             @RequestHeader(value="Authorization",required=false) String auth) {
+        accounts.requireAdministrator(auth);
+        return scores.replaceAbsent(id,desk,seat,auth);
     }
 
     record PlayerRecord(String id,String displayName,String gameId,String status,boolean administrator,
@@ -94,6 +131,38 @@ class Admin {
             INSERT INTO audit_events(actor_id,action,object_type,object_key,reason,before_data,after_data)
             VALUES (?,'player.status_updated','player',?,?,JSON_OBJECT('status',?),JSON_OBJECT('status',?))
             """).params(actor,Long.toString(id),change.reason().strip(),player.status(),change.status()).update();
+    }
+
+    record Permissions(@NotNull Boolean administrator,
+                       @NotBlank @Size(max=500) String reason) {}
+
+    @PutMapping("/players/{id}/permissions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void setPermissions(@PathVariable long id,@RequestBody @Valid Permissions input,
+                        @RequestHeader(value="Authorization",required=false) String auth) {
+        long actor=accounts.requireAdministrator(auth).id();
+        db.sql("SELECT id FROM app_users WHERE id IN (?,?) ORDER BY id FOR UPDATE")
+            .params(actor,id).query(Long.class).list();
+        var operator=player(actor,true);
+        if (!operator.administrator()||!"active".equals(operator.status()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅平台管理员可操作");
+        var target=player(id,true);
+        if (!"active".equals(target.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"仅可设置正常账号的权限");
+        if (id==actor&&!input.administrator())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"不能撤销自己的管理员权限");
+        if (input.administrator()&&!target.administrator()&&(!target.webPassword()
+                || target.username()==null&&target.gameId()==null))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"授予管理员权限前，账号须具备网页登录方式");
+        if (target.administrator()==input.administrator()) return;
+        db.sql("UPDATE app_users SET is_platform_admin=? WHERE id=?")
+            .params(input.administrator(),id).update();
+        if (!input.administrator()) db.sql("DELETE FROM user_sessions WHERE user_id=? AND surface='admin'").param(id).update();
+        db.sql("""
+            INSERT INTO audit_events(actor_id,action,object_type,object_key,reason,before_data,after_data)
+            VALUES (?,'player.permissions_updated','player',?,?,JSON_OBJECT('administrator',?),JSON_OBJECT('administrator',?))
+            """).params(actor,Long.toString(id),input.reason().strip(),target.administrator(),input.administrator()).update();
     }
 
     record ResetPassword(@NotBlank @Size(min=10,max=72) String newPassword,
@@ -164,11 +233,13 @@ class Admin {
     }
 
     record AuditEntry(String action,String targetType,String targetId,String targetName,String actor,
-                      String reason,String beforeStatus,String afterStatus,Instant occurredAt) {}
+                      String reason,String beforeStatus,String afterStatus,Instant occurredAt,
+                      String beforeAdministrator,String afterAdministrator,Integer tableNumber,Integer gameNumber,
+                      String withdrawnPlayer,String replacementPlayer,Integer seatNumber,Integer stageNumber) {}
     record AuditPage(List<AuditEntry> entries, boolean hasNext) {}
 
-    private static final List<String> AUDIT_ACTIONS=List.of("player.status_updated","car.moderation_cancelled",
-        "car.idle_disbanded","event.absent_removed","event.absent_replaced","event.cancelled","event.organizer_changed","event.details_updated","event.reserve_invited","event.reserve_accepted","event.reserve_declined","moderation.case_updated","admin.password_reset",
+    private static final List<String> AUDIT_ACTIONS=List.of("player.permissions_updated","player.status_updated","car.moderation_cancelled",
+        "car.idle_disbanded","event.absent_removed","event.absent_replaced","event.game_confirmed","event.cancelled","event.organizer_changed","event.details_updated","event.reserve_invited","event.reserve_accepted","event.reserve_declined","moderation.case_updated","admin.password_reset",
         "admin.password_changed");
 
     @GetMapping("/audit")
@@ -183,30 +254,46 @@ class Admin {
             || (!target.isEmpty() && (!target.matches("[1-9][0-9]{0,18}") || kind.isEmpty())))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"筛选条件无效");
         var entries=db.sql("""
-            SELECT a.action,a.object_type,
-                CASE a.object_type WHEN 'event' THEN COALESCE(CAST(a.event_id AS CHAR),a.object_key)
+            SELECT a.action,IF(a.action='event.game_confirmed','event',a.object_type),
+                CASE IF(a.action='event.game_confirmed','event',a.object_type) WHEN 'event' THEN COALESCE(CAST(a.event_id AS CHAR),a.object_key)
                     WHEN 'car' THEN COALESCE(CAST(a.car_id AS CHAR),a.object_key) ELSE a.object_key END,
                 COALESCE(player.display_name,c.title,e.title,CONCAT('编号 #',a.object_key)),u.display_name,a.reason,
                 JSON_UNQUOTE(JSON_EXTRACT(a.before_data,'$.status')),
-                JSON_UNQUOTE(JSON_EXTRACT(a.after_data,'$.status')),a.occurred_at
+                JSON_UNQUOTE(JSON_EXTRACT(a.after_data,'$.status')),a.occurred_at,
+                JSON_UNQUOTE(JSON_EXTRACT(a.before_data,'$.administrator')),
+                JSON_UNQUOTE(JSON_EXTRACT(a.after_data,'$.administrator')),
+                desk.table_no,g.game_no,departed.display_name,replacement.display_name,
+                JSON_VALUE(a.before_data,'$.seatNumber' RETURNING UNSIGNED),stage.stage_no
             FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id
             LEFT JOIN app_users player ON a.object_type='player' AND a.object_key=CAST(player.id AS CHAR)
             LEFT JOIN car_sessions c ON c.id=a.car_id
             LEFT JOIN events e ON e.id=a.event_id
+            LEFT JOIN event_games g ON a.action='event.game_confirmed' AND a.object_key=CAST(g.id AS CHAR)
+            LEFT JOIN event_tables desk ON desk.id=COALESCE(g.table_id,JSON_VALUE(a.before_data,'$.tableId' RETURNING UNSIGNED))
+            LEFT JOIN event_draws draw ON draw.id=desk.draw_id
+            LEFT JOIN event_stages stage ON stage.id=draw.stage_id
+            LEFT JOIN event_registrations old_entry ON old_entry.event_id=a.event_id
+                AND old_entry.id=JSON_VALUE(a.before_data,'$.registrationId' RETURNING UNSIGNED)
+            LEFT JOIN app_users departed ON departed.id=old_entry.user_id
+            LEFT JOIN event_registrations new_entry ON new_entry.event_id=a.event_id
+                AND new_entry.id=JSON_VALUE(a.after_data,'$.registrationId' RETURNING UNSIGNED)
+            LEFT JOIN app_users replacement ON replacement.id=new_entry.user_id
             WHERE a.action IN (:actions)
-              AND (:kind='' OR a.object_type=:kind)
+              AND (:kind='' OR a.object_type=:kind OR (:kind='event' AND a.action='event.game_confirmed'))
               AND (:action='' OR a.action=:action)
-              AND (:target='' OR CASE a.object_type
+              AND (:target='' OR CASE IF(a.action='event.game_confirmed','event',a.object_type)
                 WHEN 'event' THEN COALESCE(CAST(a.event_id AS CHAR),a.object_key)
                 WHEN 'car' THEN COALESCE(CAST(a.car_id AS CHAR),a.object_key)
                 ELSE a.object_key END=:target)
               AND (:search='' OR LOCATE(LOWER(:search),LOWER(CONCAT_WS(' ',a.object_key,
-                   player.display_name,c.title,e.title,u.display_name,a.reason)))>0)
+                   player.display_name,c.title,e.title,u.display_name,a.reason,departed.display_name,replacement.display_name)))>0)
             ORDER BY a.id DESC LIMIT :limit OFFSET :offset
             """).param("actions",AUDIT_ACTIONS).param("kind",kind).param("action",action).param("target",target).param("search",q.strip())
             .param("limit",limit+1).param("offset",(page-1L)*limit).query((rs,row)->new AuditEntry(rs.getString(1),
                 rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
-                rs.getString(8),rs.getObject(9,LocalDateTime.class).toInstant(ZoneOffset.UTC))).list();
+                rs.getString(8),rs.getObject(9,LocalDateTime.class).toInstant(ZoneOffset.UTC),
+                rs.getString(10),rs.getString(11),rs.getObject(12,Integer.class),rs.getObject(13,Integer.class),
+                rs.getString(14),rs.getString(15),rs.getObject(16,Integer.class),rs.getObject(17,Integer.class))).list();
         return new AuditPage(entries.stream().limit(limit).toList(),entries.size()>limit);
     }
 

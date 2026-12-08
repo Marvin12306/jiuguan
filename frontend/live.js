@@ -1,3 +1,4 @@
+import { bindRankPicker, focusRankPicker, preserveRankPickerState, renderRankPicker } from "./rank-picker.js";
 import { escape, nav, action, copyablePlayerName, badge, pageHead, scoreProgress } from "./player-ui.js";
 
 import { confirmAction } from "./dialog-ui.js";
@@ -26,7 +27,7 @@ const carTime = startsAt => startsAt ? date(startsAt) + " 开打" : "随时开�
 function storeSession(value) {
   token = value;
   if (value) localStorage.setItem(sessionKey, value);
-  else { localStorage.removeItem(sessionKey); me = null; }
+  else { localStorage.removeItem(sessionKey); me = null; reminderUnread = 0; }
 }
 
 async function api(path, method = "GET", body) {
@@ -56,6 +57,66 @@ function showNotice(text, error = false) {
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 4500);
 }
 
+let remindersLoading = false;
+let reminderUnread = 0;
+
+function updateReminderCount(unread) {
+  reminderUnread = unread;
+  for (const link of root.querySelectorAll('a[href="#me/messages"]')) {
+    link.textContent = unread ? `消息 (${unread})` : "消息";
+  }
+}
+
+function reminderText({kind,title}) {
+  return title + (kind === "cars" ? " 已满员" : " 已开赛");
+}
+
+async function checkWebReminders() {
+  if (!me || !token || remindersLoading) return;
+  const account = me.id;
+  const requestToken = token;
+  remindersLoading = true;
+  try {
+    const inbox = await api("/me/web-reminders?recent=true");
+    if (me?.id !== account || token !== requestToken) return;
+    updateReminderCount(inbox.unread);
+    const key = "jiuguan.web-reminders." + account;
+    const seen = new Set(JSON.parse(localStorage.getItem(key) || "[]"));
+    const messages = [];
+    for (const {kind,id,title,occurrence} of [...inbox.messages].reverse()) {
+      const tag = [kind,id,occurrence].join(":");
+      if (seen.has(tag)) continue;
+      seen.add(tag);
+      const message = reminderText({kind,title});
+      messages.push(message);
+      if (document.hidden && globalThis.Notification?.permission === "granted") {
+        try {
+          const notification = new Notification(message, {tag});
+          notification.onclick = () => {
+            window.focus();
+            location.hash = kind + "/" + id;
+            notification.close();
+          };
+        } catch {
+          // Some mobile browsers only support notifications from service workers.
+        }
+      }
+    }
+    if (messages.length) {
+      localStorage.setItem(key, JSON.stringify([...seen].slice(-200)));
+      showNotice(messages.join(" · "));
+    }
+  } catch {
+    // Retry on the next poll, including after a network interruption.
+  } finally {
+    remindersLoading = false;
+  }
+}
+setInterval(checkWebReminders, 8000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkWebReminders();
+});
+
 function shell(content) {
   const page = root.dataset.page;
   const active = page === "events" || location.hash === "#leaderboard/events" ? "events" : ["me","login","register"].includes(page) ? "me" : "cars";
@@ -66,7 +127,7 @@ function shell(content) {
   }
   root.innerHTML = `<div class="live-shell player-shell"><div class="tavern-backdrop" aria-hidden="true"></div><header class="live-header">
     <a class="brand" href="#cars"><span class="brand-mark tavern-mark" aria-hidden="true"><span class="tavern-mark-cup"></span><span class="tavern-mark-foam"></span></span><span>来酒馆喝一杯吧<small>国服酒馆战棋</small></span></a>
-    <nav aria-label="主导航">${nav("cars","组队大厅","quiet")}${nav("events","赛事大厅","quiet")}${nav(me?"me":"login",me?escape(me.displayName):"登录","quiet")}</nav>
+    <nav aria-label="主导航">${nav("cars","组队大厅","quiet")}${nav("events","赛事大厅","quiet")}${me?nav("me/messages",reminderUnread?`消息 (${reminderUnread})`:"消息","quiet"):""}${nav(me?"me":"login",me?escape(me.displayName):"登录","quiet")}</nav>
     </header><main>${content}</main></div>`;
 
 }
@@ -212,11 +273,40 @@ async function rankings(mode) {
     </li>`).join("")}</ol>`:"<p>暂无已确认的积分记录。</p>"}</section>`;
 }
 
+async function reminderInbox(query) {
+  if (!me) return identityForm();
+  const params = new URLSearchParams(query);
+  const unreadOnly = params.get("filter")==="unread";
+  const requestedPage = Number(params.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage>=1 && requestedPage<=2147483647 ? requestedPage : 1;
+  const pageLink = (number,unread=unreadOnly) => "me/messages?"+new URLSearchParams({
+    ...(number>1 ? {page:number} : {}), ...(unread ? {filter:"unread"} : {})
+  });
+  const {messages,unread,hasNext} = await api("/me/web-reminders?"+new URLSearchParams({page,unreadOnly}));
+  updateReminderCount(unread);
+  return pageHead("站内消息", unread ? `${unread} 条未读` : "暂无未读消息",
+    nav("me","返回我的","quiet")+(unread?action("read-all-reminders","全部标为已读","quiet"):""))+
+    `<section class="panel stack" aria-label="车队和赛事消息">
+      <nav class="actions" aria-label="消息筛选">
+        <a href="#${pageLink(1,false)}" class="btn ${unreadOnly?"quiet":"primary"}" ${unreadOnly?"":'aria-current="page"'}>全部消息</a>
+        <a href="#${pageLink(1,true)}" class="btn ${unreadOnly?"primary":"quiet"}" ${unreadOnly?'aria-current="page"':""}>未读</a>
+      </nav>
+      ${messages.length ? `<ol class="event-game-results">${messages.map(message=>`<li class="row">
+          <div><strong>${escape(reminderText(message))}</strong>
+          <div class="muted">${date(message.occurrence)}${message.read?"":" · 未读"}</div></div>
+          ${action(`open-reminder:${message.messageId}:${message.kind}:${message.id}`,"查看","quiet")}
+        </li>`).join("")}</ol>` : `<p>${unreadOnly?"本页没有未读消息。":"本页没有车队或赛事消息。"}</p>`}
+      ${page>1||hasNext ? `<nav class="actions" aria-label="消息分页">
+        ${page>1?nav(pageLink(page-1),"上一页","quiet"):""}<span class="muted">第 ${page} 页</span>
+        ${hasNext?nav(pageLink(page+1),"下一页","quiet"):""}</nav>`:""}
+    </section>`;
+}
+
 async function profile() {
   const [stats,privacy]=await Promise.all([api("/me/stats"),api("/me/leaderboard-privacy")]);
-  const links = nav("me/cars","我的进行中车队","quiet")+nav("me/invitations","我的邀请","quiet")+nav("me/cases","我的反馈","quiet");
+  const links = nav("me/messages",reminderUnread?`消息 (${reminderUnread})`:"消息","quiet")+nav("me/cars","我的进行中车队","quiet")+nav("me/invitations","我的邀请","quiet")+nav("me/cases","我的反馈","quiet");
   return `<div class="desktop-profile-head">${pageHead("我的资料", "", links+action("logout","退出登录"))}</div>
-    <section class="mobile-profile-banner"><span>国服酒馆战棋</span><h1>我的酒馆</h1></section>
+    <section class="mobile-profile-banner"><span>国服酒馆战棋</span><h1>我的酒馆</h1>${nav("me/messages",reminderUnread?`消息 (${reminderUnread})`:"消息","quiet")}</section>
     <div class="mobile-profile-id panel"><span class="profile-mark" aria-hidden="true">${escape(Array.from(me.displayName || "酒")[0])}</span>
       <div><strong>${copyablePlayerName(me.displayName,me.gameId)}${belowMaoFeather(stats.achievements)}</strong><small>国服战网 ID · 点击名称复制</small></div>
       <div class="profile-id-actions"><button type="button" class="quiet" data-action="edit-profile-id" aria-expanded="false" aria-controls="profile-edit">修改</button></div></div>` +
@@ -231,6 +321,9 @@ async function profile() {
       </div>
       <p class="muted profile-stat-note">对局次数只计已确认的日常单局。队长的车队至少确认一局完整八人名次后，计一次有效发车。参赛场次按有已确认成绩的赛事去重。</p>
       ${profileAchievements(stats.achievements)}
+      ${globalThis.Notification && isSecureContext && Notification.permission === "default"
+        ? `<section class="panel"><h2>网页提醒</h2><p>网页保持打开时，可接收车队满员和赛事开赛的浏览器通知。</p>
+            ${action("enable-web-reminders","开启浏览器通知","quiet")}</section>` : ""}
       <section class="panel"><h2>排行榜隐私</h2><p>开启匿名后，积分继续参与排名，榜单显示为「匿名玩家」。</p>
         <form data-form="leaderboard-privacy" class="stack">
           <label><span><input type="checkbox" name="anonymous" ${privacy.anonymous?"checked":""}> 在排行榜匿名</span></label>
@@ -315,6 +408,12 @@ function fen(value) {
   return Number(whole)*100+Number(fraction.padEnd(2,"0"));
 }
 
+function eventChampion(event) {
+  if (event.teamMode !== "individual" || !event.champion) return "";
+  return `<div class="event-card-champion"><span>冠军</span>
+    <div><strong>${escape(event.champion)}</strong></div></div>`;
+}
+
 async function eventHall() {
   const events = await api("/events");
   const archiveStatuses = ["results_public","completed"];
@@ -325,7 +424,7 @@ async function eventHall() {
   const card = event => `<a class="card event-card" href="#events/${event.id}">
     <div class="event-card-top"><span class="card-emblem" aria-hidden="true">♜</span>${badge(eventStatusText(event),event.status==="registration_open"&&!eventRegistrationPending(event)?"good":"dim")}</div>
     <div><h3>${escape(event.title)}</h3><p>${escape(event.template)}</p></div><div class="card-dates"><span><small>开赛</small><strong>${eventStartLabel(event)}</strong></span><span><small>报名截止</small><strong>${date(event.signupClosesAt)}</strong></span></div>
-    ${event.champion?`<div class="event-card-champion"><span>冠军</span><strong>${escape(event.champion)}</strong></div>`:""}
+    ${eventChampion(event)}
     <div class="cardfoot"><span class="amount">${yuan(event.poolFen)}</span><small>${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting}</small></div>
     <progress class="mobile-event-progress tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="报名人数"></progress></a>`;
   return `<section class="event-stage"><div class="event-stage-copy"><span class="mobile-stage-label eyebrow">国服酒馆战棋</span><h1>赛事大厅</h1><p>玩家自建单排赛事，报名截止后系统自动分桌。</p>
@@ -470,9 +569,8 @@ function eventScores(board, detail) {
   if (!board.desks.length) return history;
   const desks=[...board.desks].sort((a,b)=>Number(b.myTable)-Number(a.myTable));
   return `<section class="panel event-report"><h2>第 ${board.stageNo} 轮 · 比赛报分</h2>
-    <p>${board.checkThreshold?`累计 ${board.checkThreshold} 分听牌，之后获单局第一夺冠，最多 5 局`:board.gameLimit?`本轮每桌 ${board.gameLimit} 局`:`本桌有人累计达到 ${board.pointsThreshold} 分后结算`}。名次自动保存，再次点击已选名次可取消。主办方确认后才能进入下一局。</p>
+    <p>${board.checkThreshold?`累计 ${board.checkThreshold} 分听牌，之后获单局第一夺冠，最多 5 局`:board.gameLimit?`本轮每桌 ${board.gameLimit} 局`:`本桌有人累计达到 ${board.pointsThreshold} 分后结算`}。名次自动保存，再次点击已选名次可取消。本桌队长、主办方或协办管理员确认后才能进入下一局。</p>
     ${desks.map((desk,index)=>{
-      const canEdit=desk.seats.some(seat=>seat.editable);
       const registered=desk.seats.filter(seat=>seat.rank).length;
       const seats=[...desk.seats].sort((a,b)=>Number(b.mine)-Number(a.mine));
       const current=desk.complete?0:desk.nextGame;
@@ -490,11 +588,11 @@ function eventScores(board, detail) {
           :detail.event.advanceByTeamScore?`<p class="muted">团队晋级名单将在本轮全部桌结算后公布。</p>`:""):`<div class="event-report-body">
           ${!desk.open?"<p>开赛后可登记本局名次。</p>":desk.myTable||board.organizer?scoreProgress(`第 ${current} 局登记进度`,registered,seats.length,"本局登记进度"):""}
           <div class="score-entries">${seats.map(seat=>`<div class="score-entry ${seat.mine?"event-own-seat":""}">
-            <div class="event-seat-name">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.name)}${belowMaoFeather(badges?.[seat.playerId])}</strong>${seat.mine?badge("我","good"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</div>
+            <div class="event-seat-name">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.name)}${belowMaoFeather(badges?.[seat.playerId])}</strong>${seat.captain?badge("桌长","good"):""}${seat.mine?badge("我","good"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</div>
             ${desk.canReplace?action("event-replace:"+desk.id+":"+seat.id,desk.open?"弃权并补位":"移除选手","danger"):""}
-            ${seat.editable?scoreInput({playerId:seat.id,displayName:seat.name,rank:seat.rank},seat.occupiedRanks,{desk:desk.id,game:current}):seat.rank?`<small class="event-score-state">第 ${seat.rank} 名</small>`:desk.open&&(desk.myTable||board.organizer)?"<small class=\"event-score-state\">待登记</small>":""}
+            ${seat.editable?renderRankPicker({ key: `${desk.id}:${current}:${seat.id}`, group: "event-ranks", displayName: seat.name, rank: seat.rank, occupied: seat.occupiedRanks }):seat.rank?`<small class="event-score-state">第 ${seat.rank} 名</small>`:desk.open&&(desk.myTable||board.organizer)?"<small class=\"event-score-state\">待登记</small>":""}
           </div>`).join("")}</div>
-          ${canEdit&&board.organizer?`<div class="actions score-actions"><button class="primary" data-action="event-confirm:${desk.id}:${current}" ${registered===seats.length?"":"disabled"}>确认第 ${current} 局成绩</button></div>`:""}
+          ${desk.canConfirm?`<div class="actions score-actions"><button class="primary" data-action="event-confirm:${desk.id}:${current}" ${registered===seats.length?"":"disabled"}>确认第 ${current} 局成绩</button></div>`:""}
         </div>`}
       </details>`;
     }).join("")}</section>`+history;
@@ -559,6 +657,7 @@ function eventDraws(detail) {
           <span class="seat-number" aria-label="座位 ${seat.number}">${seat.number}</span>
           <div class="event-draw-player"><strong>${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}${copyablePlayerName(seat.displayName)}${belowMaoFeather(detail.achievementBadges?.[seat.playerId])}</strong>
             <div class="event-draw-status">${achievementTags(detail.achievementBadges?.[seat.playerId])}
+              ${seat.captain?badge("桌长","good"):""}
               ${seat.replacement?badge("递补","event-draw-replacement"):""}
               ${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}
             </div>
@@ -621,7 +720,7 @@ function freeTeamSignup(detail) {
 }
 
 function eventScoreSections(detail,board) {
-  return eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
+  return eventChampion(detail.event)+eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
 }
 
 function reserveInviteForm() {
@@ -696,7 +795,7 @@ async function eventDetail(id) {
       <div class="stack event-support-column">
         <section class="panel event-summary"><h2>赛事说明</h2><p class="event-instructions">${escape(event.instructions)}</p>
           <dl class="event-facts">
-            <div><dt>主办方</dt><dd>${escape(event.organizer)}</dd></div>
+            <div><dt>主办方</dt><dd>${escape(event.organizer)}${me?.platformAdmin&&me.id!==event.organizerId?badge("你是协办管理员","dim"):""}</dd></div>
             <div><dt>报名开始</dt><dd>${event.signupOpensAt?date(event.signupOpensAt):"发布即开放"}</dd></div>
             <div><dt>报名截止</dt><dd>${date(event.signupClosesAt)}</dd></div>
             <div><dt>正式报名</dt><dd>${event.confirmed} / ${event.capacity} 人</dd></div>
@@ -782,27 +881,6 @@ async function templates() {
     }).join("")}</div>`;
 }
 
-function scoreInput(score,occupied,event) {
-  return `<details class="rank-picker" data-registered="${Boolean(score.rank)}" name="${event?"event":"car"}-rank-picker" data-player="${score.playerId}" ${event?`data-desk="${event.desk}" data-game="${event.game}"`:""}>
-    <summary aria-label="${escape(score.displayName)}的名次，${score.rank?`当前第 ${score.rank} 名`:"待登记"}">
-      <span>${score.rank?`第 ${score.rank} 名`:"选名次"}</span><span class="rank-chevron" aria-hidden="true"></span>
-    </summary>
-    <div class="rank-picker-panel">
-    <div class="rank-picker-caption"><strong>选择名次</strong><small>${score.rank?"再次点击已选名次可取消":"选中后自动保存"}</small></div>
-    <div class="rank-choices" role="group" aria-label="${escape(score.displayName)}的可选名次">
-      ${Array.from({length:8},(_,index)=>{
-        const rank=index+1;
-        const taken=occupied.includes(rank)&&score.rank!==rank;
-        const selected=score.rank===rank;
-        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":selected?"，再次点击取消":""}" aria-pressed="${selected}" ${taken?"disabled":""}>
-          <span class="rank-choice-value">${rank}</span><span class="rank-choice-state" aria-hidden="true">${taken?"已占用":selected?"已选":"可选"}</span>
-        </button>`;
-      }).join("")}
-    </div>
-    </div>
-  </details>`;
-}
-
 async function carDetail(id, scoreOnly=false) {
   const [detail, history] = await Promise.all([api("/cars/" + id), api("/cars/" + id + "/history")]);
   const { car, members, currentRound, scores, scoringEnabled, achievementBadges, automaticallyDisbanded, autoConfirmAt, autoConfirmedAndDisbanded } = detail;
@@ -827,12 +905,12 @@ async function carDetail(id, scoreOnly=false) {
     active && captain && !hasDepartures ? action(car.status==="locked"?"reopen":"lock",car.status==="locked"?"开放招募":"锁车") : "",
   ].join("");
   return pageHead(car.title,`${carTime(car.startsAt)} · ${statusLabel[car.status]} · ${car.memberCount}/${car.capacity} 人`,actions+action("retry","刷新成绩","quiet")+nav("cars","返回大厅","quiet")) +
-    `<div class="score-layout" data-car="${id}" data-round="${currentRound.id}" data-car-status="${car.status}" data-member-count="${car.memberCount}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
+    `<div class="score-layout" data-car="${id}" data-round="${currentRound.id}" data-car-status="${car.status}" data-member-count="${car.memberCount}" data-roster="${members.map(person=>person.id).join(",")}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
       <div class="stack" data-score-sync>${leaveBlocked?'<p class="note">登记自己的本局名次后即可下车，成绩会保留。</p>':""}${scoringEnabled&&active?`<section class="panel current-score"><div class="score-title"><h2>第 ${currentRound.number} 局</h2>${badge(confirmed?"已确认":"登记中",confirmed?"good":"dim")}</div>
       <p>${confirmed?"本局成绩已结算。":member?"选择名次后自动保存，再次点击已选名次可取消，同车成员可同步查看。":"开放局的成绩由车队成员共同登记。"}</p>
       ${autoConfirmAt?`<p class="note">名次已填齐。队长未确认时，系统将在 ${date(autoConfirmAt)}（北京时间）自动确认并解散车队。</p>`:""}
       ${!confirmed&&scores.length?scoreProgress("名次登记进度",registered,scores.length):""}
-      <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${belowMaoFeather(achievementBadges?.[score.playerId])}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"已下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?scoreInput(score,scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank)):""}</div>`).join("")}</div>
+      <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${belowMaoFeather(achievementBadges?.[score.playerId])}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"已下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?renderRankPicker({ ...score, key: `${currentRound.id}:${score.playerId}`, group: "car-ranks", occupied: scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank) }):""}</div>`).join("")}</div>
       ${active&&captain?`<div class="actions score-actions">${confirmed?action("next","开始下一局","primary")+action("disband","解散车队","danger"):`<button data-action="confirm" class="primary" ${canConfirm?"":"disabled"}>确认本局成绩</button>`}</div>`:""}</section>`:`<section class="panel"><h2>${car.status==="locked"?"日常约车":"成绩登记"}</h2><p>${!active?(autoConfirmedAndDisbanded?"系统已自动确认成绩并解散车队。":automaticallyDisbanded?"招募未满且连续 30 分钟无成员变动，车队已自动解散。":"车队已结束。"):car.status==="locked"?"锁车时未满 8 人，无需登记成绩。":"满 8 人并锁车后才开放成绩登记。"}</p></section>`}
       ${scoringEnabled||history.length?`<section class="panel"><h2>历史积分</h2>${history.length?history.map(score=>`<div class="row"><strong>${escape(score.displayName)}</strong><small>第 ${score.roundNo} 局 · 第 ${score.rank} 名 · +${score.points} 分</small></div>`).join(""):"<p>暂无已确认战绩。</p>"}</section>`:""}</div>
       <div class="stack"><aside class="panel live-roster"><header class="car-roster-heading"><h2>本车阵容</h2><span>${members.length} / ${car.capacity} 人</span></header>
@@ -862,11 +940,11 @@ function rankDemo(openPlayer=2) {
     <div class="score-entries">${demoRankNames.map((displayName,playerId)=>{
       const rank=demoRanks[playerId];
       const occupied=demoRanks.filter((other,index)=>index!==playerId&&other!==null);
-      const picker=scoreInput({displayName,playerId,rank},occupied);
+      const picker=renderRankPicker({ key: playerId, group: "demo-ranks", displayName, rank, occupied, open: playerId === openPlayer });
       return `<div class="score-entry"><div class="score-player">
         <span class="rank-medal" data-rank="${rank??""}" aria-hidden="true">${rank??"–"}</span>
         <div><strong>${escape(displayName)}</strong><small>${rank?"已登记":"待登记"}</small></div>
-      </div>${playerId===openPlayer?picker.replace("<details ","<details open "):picker}</div>`;
+      </div>${picker}</div>`;
     }).join("")}</div></section>`;
 }
 
@@ -918,6 +996,7 @@ async function render() {
     if (route === "login" || route === "register") html = me ? await profile() : identityForm(route === "register");
     else if (route === "leaderboard" || route === "leaderboard/events") html = await rankings(route.endsWith("/events")?"competition":"casual");
     else if (route === "me") html = me ? await profile() : identityForm();
+    else if (route === "me/messages" || route.startsWith("me/messages?")) html = await reminderInbox(route.split("?")[1]);
     else if (route === "me/cars") html = await myLockedCars();
     else if (route === "me/cases") html = await cases();
     else if (route === "me/invitations") html = await invitationInbox();
@@ -929,7 +1008,10 @@ async function render() {
     else if (route === "events/new") { if (!requireGameId()) return; html = await createEvent(); }
     else if (/^events\/\d+$/.test(route)) html = await eventDetail(route.split("/")[1]);
     else html = await hall();
-    if (version === renderVersion) shell(html);
+    if (version === renderVersion) {
+      shell(html);
+      pollScores();
+    }
   } catch (error) {
     if (version === renderVersion) {
       shell(pageHead("暂时无法加载", error.message, action("retry","重试")+nav("cars","返回大厅")));
@@ -962,6 +1044,7 @@ async function perform(work, form) {
   finally {
     loading = false;
     root.removeAttribute("aria-busy");
+    flushPendingScoreUpdate();
     if (submit) { submit.disabled = false; submit.textContent = idleLabel; }
   }
 }
@@ -1090,35 +1173,32 @@ root.addEventListener("click", event => {
     }
     return;
   }
-  const choice = event.target.closest("[data-pick-rank]");
-  if (choice) {
-    const picker = choice.closest(".rank-picker");
-    const selected=choice.getAttribute("aria-pressed")==="true";
-    if (loading) return;
-    const preview=picker.closest("[data-rank-demo]");
-    if (preview) {
-      const player=Number(picker.dataset.player);
-      const rank=Number(choice.dataset.pickRank);
-      if (!choice.disabled) {
-        demoRanks[player]=selected?null:rank;
-        preview.outerHTML=rankDemo(player);
-        root.querySelector(`[data-rank-demo] [data-player="${player}"] [data-pick-rank="${rank}"]`)?.focus({preventScroll:true});
-      }
-      return;
-    }
-    const {player,desk,game}=picker.dataset;
-    const event=picker.closest("[data-event]")?.dataset.event;
-    const car=picker.closest("[data-car]")?.dataset;
-    const path=event?`/events/${event}/scores/desks/${desk}/games/${game}/seats/${player}`:
-      `/cars/${car.car}/rounds/${car.round}/players/${player}`;
-    saveRank(path,Number(choice.dataset.pickRank),selected,()=>{
-      picker.open=false;
-      picker.querySelector("summary").focus();
+  const control = event.target.closest("[data-action]");
+  if (!control) return;
+  if (control.dataset.action === "read-all-reminders") {
+    perform(async () => {
+      await api("/me/web-reminders/read","PUT");
+      if (location.hash.startsWith("#me/messages?")) location.hash="me/messages";
+      else await render();
     });
     return;
   }
-  const control = event.target.closest("[data-action]");
-  if (!control) return;
+  if (control.dataset.action.startsWith("open-reminder:")) {
+    const [,message,kind,id] = control.dataset.action.split(":");
+    perform(async () => {
+      await api(`/me/web-reminders/${message}/read`,"PUT");
+      await checkWebReminders();
+      location.hash = kind + "/" + id;
+    });
+    return;
+  }
+  if (control.dataset.action === "enable-web-reminders") {
+    Notification.requestPermission().then(permission => {
+      if (permission === "granted") control.closest("section")?.remove();
+      showNotice(permission === "granted" ? "浏览器通知已开启" : "站内提醒仍可使用");
+    }).catch(() => showNotice("暂时无法开启浏览器通知",true));
+    return;
+  }
   if (control.dataset.action === "edit-profile-id") {
     const editing = control.getAttribute("aria-expanded") !== "true";
     control.setAttribute("aria-expanded", String(editing));
@@ -1254,8 +1334,14 @@ async function syncScores(force=false) {
   scoreSyncRunning = true;
   try {
     const fragment=document.createElement("template");
+    const path=event?"/events/"+event:"/cars/"+car.dataset.car;
+    const state=await api(path+"/refresh-version");
+    if(version!==scoreSyncVersion || current!==root.querySelector("[data-score-sync]") || (!force&&loading)) return;
+    const snapshot=JSON.stringify(state);
+    // A periodic full read also picks up changes outside the audit log.
+    if(!force && current.dataset.refreshVersion===snapshot
+        && Date.now()-Number(current.dataset.lastFullRefresh)<30000) return;
     if(event) {
-      const path="/events/"+event;
       const [detail,board]=await Promise.all([api(path),api(path+"/scores")]);
       if(current===root.querySelector("[data-score-sync]") &&
           (root.querySelector("[data-event]").dataset.signupOpen!==String(eventRegistrationOpen(detail.event)) ||
@@ -1273,7 +1359,7 @@ async function syncScores(force=false) {
     const replacement=event?fragment.content:fragment.content.querySelector("[data-score-sync]");
     if (!replacement) return;
     if(car && ((!car.hasAttribute("data-auto-disbanded") && fragment.content.querySelector("[data-auto-disbanded]")) ||
-      ["carStatus","memberCount","hasDepartures","leaveBlocked"].some(key=>car.dataset[key]!==fragment.content.querySelector("[data-car]").dataset[key]))) {
+      ["carStatus","memberCount","roster","hasDepartures","leaveBlocked"].some(key=>car.dataset[key]!==fragment.content.querySelector("[data-car]").dataset[key]))) {
       await render();
       return;
     }
@@ -1292,22 +1378,14 @@ async function syncScores(force=false) {
       const next=replacement.querySelector(`[data-score-desk="${desk.dataset.scoreDesk}"]`);
       if(next) next.open=desk.open;
     }
-    const openPicker=current.querySelector(".rank-picker[open]");
-    if(openPicker) {
-      const nextPicker=replacement.querySelector(rankPickerSelector(openPicker));
-      if(nextPicker) nextPicker.open=true;
-    }
-    const focused=document.activeElement;
-    const focusedPicker=focused?.closest(".rank-picker");
+    const restoreRankFocus = preserveRankPickerState(current, replacement);
     const nextHtml=event?Array.from(replacement.children,child=>child.outerHTML).join(""):replacement.innerHTML;
     if((event?Array.from(current.children,child=>child.outerHTML).join(""):current.innerHTML)!==nextHtml) {
       current.replaceChildren(...replacement.childNodes);
-      if(focusedPicker) {
-        const picker=current.querySelector(rankPickerSelector(focusedPicker));
-        const choice=focused.dataset.pickRank&&picker?.querySelector(`[data-pick-rank="${focused.dataset.pickRank}"]:enabled`);
-        (choice||picker?.querySelector("summary"))?.focus({preventScroll:true});
-      }
+      restoreRankFocus?.();
     }
+    current.dataset.refreshVersion=snapshot;
+    current.dataset.lastFullRefresh=String(Date.now());
     if(car) {
       car.dataset.round=fragment.content.querySelector("[data-car]").dataset.round;
       const updatedBadges=fragment.content.querySelectorAll("[data-member-achievements]");
@@ -1319,30 +1397,121 @@ async function syncScores(force=false) {
   } catch (error) {
     if(force) throw error;
   } finally {
-    if(version===scoreSyncVersion) scoreSyncRunning=false;
+    if(version===scoreSyncVersion) {
+      scoreSyncRunning=false;
+      flushPendingScoreUpdate();
+    }
   }
 }
 
-function rankPickerSelector(picker) {
-  const {player,game}=picker.dataset;
-  return `.rank-picker[data-player="${player}"]`+(game?`[data-game="${game}"]`:"");
+bindRankPicker(root, {
+  canPick: () => !loading,
+  onPick({picker, rank, clear, save}) {
+    const key = picker.dataset.rankKey;
+    const preview = picker.closest("[data-rank-demo]");
+    if (preview) {
+      const player = Number(key);
+      demoRanks[player] = clear ? null : rank;
+      preview.outerHTML = rankDemo(player);
+      focusRankPicker(root, key, rank);
+      return;
+    }
+
+    const eventId = picker.closest("[data-event]")?.dataset.event;
+    const car = picker.closest("[data-car]")?.dataset;
+    const [deskOrRound, gameOrPlayer, seat] = key.split(":");
+    const path = eventId
+      ? `/events/${eventId}/scores/desks/${deskOrRound}/games/${gameOrPlayer}/seats/${seat}`
+      : `/cars/${car.car}/rounds/${deskOrRound}/players/${gameOrPlayer}`;
+    perform(async () => {
+      try {
+        await save(() => clear ? api(path + "?rank=" + rank, "DELETE") : api(path, "PUT", {rank}));
+        showNotice(clear ? "已取消名次" : "名次已自动保存");
+      } catch (error) {
+        if (!picker.open || !picker.isConnected) showNotice(error.message, true);
+      }
+      await syncScores(true).catch(() => {
+        if (!picker.open) showNotice("暂时无法刷新最新名次，恢复连接后会自动同步",true);
+      });
+    });
+  }
+});
+let eventConnection;
+let socketChannel = "";
+let retrySocketAt = 0;
+let socketFailures = 0;
+let scoreUpdateTimer;
+
+function flushPendingScoreUpdate() {
+  if (scoreUpdateTimer || !eventConnection?.dirty || loading || scoreSyncRunning || document.hidden) return;
+  scoreUpdateTimer = setTimeout(() => {
+    scoreUpdateTimer = null;
+    pollScores();
+  }, 120);
 }
 
-function saveRank(path, rank, clear, onSaved) {
-  perform(async()=>{
-    try {
-      if(clear) await api(path+"?rank="+rank,"DELETE");
-      else await api(path,"PUT",{rank});
-      onSaved?.();
-      showNotice(clear?"已取消名次":"名次已自动保存");
-    } catch (error) {
-      showNotice(error.message,true);
-    } finally {
-      await syncScores(true);
+function pollScores() {
+  const eventId = root.querySelector("[data-event]")?.dataset.event;
+  const carId = root.querySelector("[data-car]")?.dataset.car;
+  const channel = eventId ? `events/${eventId}` : carId ? `cars/${carId}` : "";
+  if (socketChannel !== channel) {
+    socketChannel = channel;
+    const stale = eventConnection;
+    eventConnection = null;
+    if (stale) {
+      clearTimeout(stale.handshakeTimer);
+      stale.socket.close();
     }
-  });
+    retrySocketAt = 0;
+    socketFailures = 0;
+  }
+  if (document.hidden) return;
+  if (!channel || !globalThis.WebSocket) {
+    syncScores();
+    return;
+  }
+  if (!eventConnection && Date.now() >= retrySocketAt) {
+    const url = new URL(`/ws/${channel}/scores`, location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(url);
+    const connection = {socket,dirty:true,lastPoll:0};
+    connection.handshakeTimer=setTimeout(() => {
+      if (eventConnection===connection && socket.readyState===WebSocket.CONNECTING) disconnect();
+    }, 6000);
+    eventConnection = connection;
+    function disconnect() {
+      if (eventConnection !== connection) return;
+      clearTimeout(connection.handshakeTimer);
+      eventConnection = null;
+      retrySocketAt = Date.now()+Math.min(30000,2000*2**Math.min(socketFailures++,4));
+      if (socket.readyState < WebSocket.CLOSING) socket.close();
+      pollScores();
+    }
+    socket.addEventListener("close", disconnect);
+    socket.addEventListener("open", () => {
+      clearTimeout(connection.handshakeTimer);
+      flushPendingScoreUpdate();
+    });
+    socket.addEventListener("message", event => {
+      if (eventConnection !== connection || event.data !== "scores-changed") return;
+      socketFailures = 0;
+      connection.dirty = true;
+      flushPendingScoreUpdate();
+    });
+  }
+  const connection = eventConnection;
+  if (!connection || connection.socket.readyState !== WebSocket.OPEN) {
+    syncScores();
+    return;
+  }
+  if (loading || scoreSyncRunning) return;
+  if (!connection.dirty && Date.now()-connection.lastPoll<8000) return;
+  connection.dirty = false;
+  connection.lastPoll = Date.now();
+  syncScores();
 }
-setInterval(syncScores,1800);
+setInterval(pollScores,1800);
+document.addEventListener("visibilitychange", pollScores);
 
 function updateEventTemplatePreview(form) {
   const choice=form.elements.templateId.selectedOptions[0];
@@ -1406,6 +1575,7 @@ window.addEventListener("storage", event=>{
   if(next===token) return;
   token=next;
   me=null;
+  reminderUnread=0;
   render();
 });
 window.addEventListener("hashchange", () => {
