@@ -57,9 +57,9 @@ Page({
     const revision=this.detailRevision=(this.detailRevision||0)+1;
     this.detailLoading=true;
     if(!background) this.setData({ busy:true,error:"" });
+    const signedIn = Boolean(wx.getStorageSync(sessionKey));
     try {
       const isCar = this.data.kind === "cars";
-      const signedIn = Boolean(wx.getStorageSync(sessionKey));
       const [detail,board,me] = await Promise.all([
         request(this.path),
         isCar ? null : request(this.path+"/scores"),
@@ -148,6 +148,10 @@ Page({
       }
       this.reminderLoad = reminderEligible ? this.loadReminder(revision) : null;
     } catch (error) {
+      if (signedIn && error.status===401 && !wx.getStorageSync(sessionKey) && revision===this.detailRevision) {
+        if (background && this.data.busy) return false;
+        return this.load(background);
+      }
       if(!background&&revision===this.detailRevision) this.setData({error:error.message});
       return false;
     } finally {
@@ -172,11 +176,12 @@ Page({
     }
   },
   selectTeam(event) { this.setData({teamIndex:Number(event.detail.value)}); },
+  openJoinLogin() {
+    wx.navigateTo({url:"/pages/home/index?tab=me"});
+  },
   async join(event) {
     if (this.data.busy) return;
-    if (!wx.getStorageSync(sessionKey)) {
-      wx.navigateTo({url:"/pages/home/index?tab=me"}); return;
-    }
+    if (!wx.getStorageSync(sessionKey)) return this.openJoinLogin();
     const choice=event.currentTarget.dataset.teamAction;
     const team=choice==="join"?{teamId:this.data.joinableTeams[this.data.teamIndex]?.id}
       :choice==="create"?{teamName:event.detail.value.teamName.trim()}:undefined;
@@ -193,8 +198,14 @@ Page({
           this.suggestCarReminder();
         }
       }
-    } catch (error) { this.setData({ busy:false,error:openRecruitingCar(error)?"":error.message }); }
-    finally { this.setData({pendingJoin:""}); }
+    } catch (error) {
+      if (error.status===401 && !wx.getStorageSync(sessionKey)) {
+        this.setData({busy:false});
+        this.openJoinLogin();
+      } else {
+        this.setData({busy:false,error:openRecruitingCar(error)?"":error.message});
+      }
+    } finally { this.setData({pendingJoin:""}); }
   },
   toggleRoster() { this.setData({showRoster:!this.data.showRoster}); },
   toggleDrawRound(event) {

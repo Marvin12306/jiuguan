@@ -28,9 +28,15 @@ Page({
     return {title:tab==="events"?"酒馆战棋 · 赛事大厅":"酒馆战棋 · 组队大厅",path:"/pages/home/index?tab="+tab};
   },
   onShow() { this.load(); },
-  selectTab(event) {
-    this.setData({ tab:event.detail, items:[], eventGroups:[], locked:[], error:"" });
-    this.load();
+  selectTab(event) { return this.openTab(event.detail); },
+  openTab(tab) {
+    this.setData({ tab, items:[], eventGroups:[], locked:[], error:"" });
+    return this.load();
+  },
+  async openCarLogin() {
+    await this.openTab("me");
+    if (this.data.tab==="me" && !wx.getStorageSync(sessionKey))
+      this.setData({error:"登录后可以发起约局"});
   },
   async load() {
     const revision = this.revision = (this.revision || 0) + 1;
@@ -80,17 +86,15 @@ Page({
   },
   async createCar() {
     if(this.data.createBusy) return;
-    if(!wx.getStorageSync(sessionKey)) {
-      this.selectTab({currentTarget:{dataset:{tab:"me"}}});
-      this.setData({error:"登录后可以发起约局"});
-      return;
-    }
+    if(!wx.getStorageSync(sessionKey)) return this.openCarLogin();
     this.setData({createBusy:true,error:""});
     try {
       const {car}=await request("/cars","POST",{});
       wx.navigateTo({url:"/pages/detail/index?type=cars&id="+car.id+"&suggestReminder=1"});
-    } catch(error) {if(!openRecruitingCar(error)) this.setData({error:error.message});}
-    finally {this.setData({createBusy:false});}
+    } catch(error) {
+      if (error.status===401 && !wx.getStorageSync(sessionKey)) await this.openCarLogin();
+      else if(!openRecruitingCar(error)) this.setData({error:error.message});
+    } finally {this.setData({createBusy:false});}
   },
   showPasswordForm() { this.setData({showPassword:!this.data.showPassword,register:false,error:""}); },
   async updateLeaderboardPrivacy(event) {
