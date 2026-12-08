@@ -116,5 +116,5 @@
   color:#ffe3ad;
   font-size:13px;
 }
-.lobby-champion text:first-child { flex:none; }
-.lobby-champion text:last-child { min-width:0; overflow-wrap:anywhere; font-weight:650; }
+.lobby-champion > text { flex:none; }
+.lobby-champion-copy { min-width:0; overflow-wrap:anywhere; font-weight:650; }

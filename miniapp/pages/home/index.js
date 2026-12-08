@@ -1,4 +1,4 @@
-const { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
+const { copyGameId, request, sessionKey, saveSession, clearSession, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 function metrics(record, countLabel, count, gamesLabel="已确认局数") {
   return [
     { label:countLabel, value:count }, { label:"累计积分", value:record.points },
@@ -21,7 +21,7 @@ function achievements(record) {
 
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
+  data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
   onLoad(options) { if(["me","events"].includes(options.tab)) this.setData({tab:options.tab}); },
   onShareAppMessage() {
     const tab=this.data.tab==="events"?"events":"cars";
@@ -36,7 +36,7 @@ Page({
     const revision = this.revision = (this.revision || 0) + 1;
     const tab = this.data.tab;
     const signedIn = Boolean(wx.getStorageSync(sessionKey));
-    this.setData({ busy:true, error:"" });
+    this.setData({ busy:true, error:"", sessionRetry:false });
     try {
       if (tab === "me") {
         if (!signedIn) { this.setData({ profile:null, stats:[] }); return; }
@@ -73,7 +73,7 @@ Page({
         this.setData({ items:cards, eventGroups, locked });
       }
     } catch (error) {
-      if (revision === this.revision) this.setData({ error:error.message, ...(tab === "me" ? { profile:null } : {}) });
+      if (revision === this.revision) this.setData({ error:error.message, ...(tab === "me" ? { profile:null, sessionRetry:Boolean(wx.getStorageSync(sessionKey)) } : {}) });
     } finally {
       if (revision === this.revision) this.setData({ busy:false });
     }
@@ -88,7 +88,7 @@ Page({
     this.setData({createBusy:true,error:""});
     try {
       const {car}=await request("/cars","POST",{});
-      wx.navigateTo({url:"/pages/detail/index?type=cars&id="+car.id});
+      wx.navigateTo({url:"/pages/detail/index?type=cars&id="+car.id+"&suggestReminder=1"});
     } catch(error) {if(!openRecruitingCar(error)) this.setData({error:error.message});}
     finally {this.setData({createBusy:false});}
   },
@@ -129,7 +129,7 @@ Page({
       } else if(response.needsPassword) {
         this.setData({needsPassword:true,pendingGameId:gameId});
       } else {
-        wx.setStorageSync(sessionKey,response.token);
+        saveSession(response.token,true);
         this.promptWebLogin=finishingSignup;
         this.setData({needsGameId:false,needsPassword:false,pendingGameId:"",showPassword:false});
         await this.load();
@@ -150,7 +150,7 @@ Page({
     try {
       if (this.data.register) await request("/auth/register","POST",{ username,password,gameId:gameId.trim() });
       const { token } = await request("/auth/login","POST",{ username,password });
-      wx.setStorageSync(sessionKey,token);
+      saveSession(token);
       this.setData({showPassword:false,register:false,needsGameId:false,needsPassword:false,pendingGameId:""});
       await this.load();
     } catch (error) { this.setData({error:error.message}); }
@@ -200,8 +200,11 @@ Page({
   },
   async logout() {
     try { await request("/auth/logout","POST"); }
-    catch (error) { this.setData({ error:error.message }); return; }
-    wx.removeStorageSync(sessionKey);
+    catch (error) { if(error.status!==401) { this.setData({ error:error.message }); return; } }
+    await this.forgetSession();
+  },
+  async forgetSession() {
+    clearSession();
     this.setData({editingId:false,webLogin:null,webLoginOpen:false,webLoginError:"",statsIndex:0});
     this.resetWechatFlow();
     await this.load();

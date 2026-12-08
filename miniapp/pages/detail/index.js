@@ -1,3 +1,4 @@
+const {watchScores, versionedRefresh} = require("../../score-sync");
 const Dialog = require("../../vendor/vant/dialog/dialog").default;
 const { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 const ranks=[1,2,3,4,5,6,7,8];
@@ -7,15 +8,42 @@ function confirmAction({title,content}) {
 }
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,showInvite:false,inviteBusy:false },
+  data:{ busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,showInvite:false,inviteBusy:false },
   onLoad(options) {
     if (!["cars","events"].includes(options.type) || !/^\d+$/.test(options.id || "")) {
       this.setData({ error:"记录地址无效" }); return;
     }
     this.path = "/" + options.type + "/" + options.id;
+    this.suggestReminderOnShow = options.type === "cars" && options.suggestReminder === "1";
     this.setData({ kind:options.type });
   },
-  onShow() { if(this.path) this.load(); },
+  async onShow() {
+    if (!this.path) return;
+    const generation = this.visibilityGeneration = (this.visibilityGeneration || 0)+1;
+    this.stopScoreWatch?.();
+    const suggestReminder = this.suggestReminderOnShow;
+    this.suggestReminderOnShow = false;
+    this.pendingReminderSuggestion = Boolean(suggestReminder);
+    const available = () => generation===this.visibilityGeneration && !this.pendingReminderSuggestion && !this.data.busy
+      && !this.detailLoading && !this.data.reminderBusy && !this.data.inviteBusy;
+    const refresh = () => available() ? this.load(true) : false;
+    const sync = versionedRefresh(() => request(this.path+"/refresh-version"),refresh);
+    this.stopScoreWatch = watchScores(this.path, pushed => available() ? sync(pushed) : false);
+    await this.load();
+    if (suggestReminder) {
+      await this.reminderLoad;
+      if (generation===this.visibilityGeneration) {
+        this.pendingReminderSuggestion = false;
+        this.suggestCarReminder();
+      }
+    }
+  },
+  onHide() {
+    this.visibilityGeneration++;
+    this.stopScoreWatch?.();
+    this.stopScoreWatch = null;
+  },
+  onUnload() { this.onHide(); },
   onShareAppMessage() {
     if(!this.data.record || !this.data.shareable) return {title:"酒馆战棋社群",path:"/pages/home/index"};
     const {kind,record}=this.data;
@@ -23,18 +51,21 @@ Page({
     return {title:prefix+" · "+record.title,
       path:"/pages/detail/index?type="+kind+"&id="+record.id};
   },
-  async load() {
+  async load(background=false) {
     if(!this.path) return;
-    this.setData({ busy:true,error:"" });
+    background=background===true;
+    const revision=this.detailRevision=(this.detailRevision||0)+1;
+    this.detailLoading=true;
+    if(!background) this.setData({ busy:true,error:"" });
     try {
       const isCar = this.data.kind === "cars";
-      const detail = await request(this.path);
-      const record = isCar ? detail.car : detail.event;
       const signedIn = Boolean(wx.getStorageSync(sessionKey));
-      const [board,me]=await Promise.all([
-        isCar?null:request(this.path+"/scores"),
-        signedIn?request("/me"):null
+      const [detail,board,me] = await Promise.all([
+        request(this.path),
+        isCar ? null : request(this.path+"/scores"),
+        signedIn ? request("/me") : null
       ]);
+      const record = isCar ? detail.car : detail.event;
       const joined = isCar ? detail.members.some(member => member.id === me?.id) :
         ["confirmed","waitlisted"].includes(detail.myRegistration);
       const pending = !isCar && record.status==="registration_open" && record.signupOpensAt && Date.now()<Date.parse(record.signupOpensAt);
@@ -58,13 +89,6 @@ Page({
         if(!detail.scoringEnabled || round.status==="confirmed") carActions.push({key:"disband",label:"解散车队"});
       } else if(activeCar && joined && !leaveBlocked) carActions.push({key:"leave",label:deferLeave?"下车":"退出约局"});
       const reminderEligible=isCar&&joined&&activeCar || !isCar&&detail.myRegistration==="confirmed";
-      let reminder=null;
-      let reminderError="";
-      if (reminderEligible) {
-        try { reminder=await request(this.path+"/wechat-reminder"); }
-        catch { reminderError="暂时无法读取提醒状态"; }
-      }
-      const reminderAuthorized=Boolean(reminder?.templateId&&this.authorizedReminderTemplate===reminder.templateId);
       const achievementBadges = detail.achievementBadges || {};
       const achievementThemes = Object.fromEntries(Object.entries(achievementBadges).map(([id, badges]) => {
         const trim = badges.goldenDriver ? " achievement-driver-trim" : "";
@@ -75,8 +99,9 @@ Page({
         if (badges.wins) return [id,`achievement-gold achievement-crown achievement-crown-${badges.wins}${trim}`];
         return [id,badges.goldenDriver ? "achievement-driver" : ""];
       }));
+      if(revision!==this.detailRevision || (background&&this.data.busy)) return false;
       this.setData({
-        achievementBadges, achievementThemes, reminder,reminderError,reminderAuthorized,carScores,carActions,round,carScoring:detail.scoringEnabled,
+        achievementBadges, achievementThemes, carScores,carActions,round,carScoring:detail.scoringEnabled,
         automaticallyDisbanded:detail.automaticallyDisbanded,leaveBlocked,
         autoConfirmLabel:detail.autoConfirmAt?beijingTime(detail.autoConfirmAt).replace(" 开打",""):"",
         autoConfirmedAndDisbanded:detail.autoConfirmedAndDisbanded,
@@ -93,7 +118,8 @@ Page({
         teamLabels:Object.fromEntries((detail.teams||[]).flatMap((team,i)=>team.members.map(name=>[name,{name:team.name,tone:i%4}]))),
         teamStandings:(detail.teamStandings||[]).map(row=>({...row,key:row.round+"-"+row.name})), teams:detail.teams||[], joinableTeams:(detail.teams||[]).filter(team=>team.members.length<record.teamSize),
         createTeam:canJoin && record.teamMode==="free" && (detail.teams||[]).length<record.capacity/record.teamSize,
-        teamSignup:canJoin && record.teamMode==="free",teamIndex:0,
+        teamSignup:canJoin && record.teamMode==="free",
+        teamIndex:background ? Math.min(this.data.teamIndex||0,Math.max(0,(detail.teams||[]).filter(team=>team.members.length<record.teamSize).length-1)) : 0,
         signupOpenLabel:isCar?"":record.signupOpensAt?beijingTime(record.signupOpensAt).replace(" 开打",""):"发布即开放",
         startsLabel:record.instantEvent&&["registration_open","draw_blocked"].includes(record.status)?"满员自动开赛":beijingTime(record.startsAt),
         registrations:isCar?[]:[
@@ -117,8 +143,33 @@ Page({
         button:canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
         joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":""
       });
-    } catch (error) { this.setData({ error:error.message }); }
-    finally { this.setData({ busy:false }); }
+      if (!reminderEligible || !background) {
+        this.setData({reminder:null,reminderError:"",reminderAuthorized:false});
+      }
+      this.reminderLoad = reminderEligible ? this.loadReminder(revision) : null;
+    } catch (error) {
+      if(!background&&revision===this.detailRevision) this.setData({error:error.message});
+      return false;
+    } finally {
+      if(revision===this.detailRevision) {
+        this.detailLoading=false;
+        if(!background) this.setData({busy:false});
+      }
+    }
+  },
+  async loadReminder(revision) {
+    const generation = this.visibilityGeneration;
+    const writeRevision = this.reminderWriteRevision;
+    const current = () => revision===this.detailRevision && generation===this.visibilityGeneration
+      && writeRevision===this.reminderWriteRevision && !this.data.reminderBusy;
+    try {
+      const reminder = await request(this.path+"/wechat-reminder");
+      if (!current()) return;
+      const reminderAuthorized = Boolean(reminder?.templateId && this.authorizedReminderTemplate===reminder.templateId);
+      this.setData({reminder,reminderError:"",reminderAuthorized});
+    } catch {
+      if (current()) this.setData({reminderError:"暂时无法读取提醒状态"});
+    }
   },
   selectTeam(event) { this.setData({teamIndex:Number(event.detail.value)}); },
   async join(event) {
@@ -132,7 +183,16 @@ Page({
     this.setData({ busy:true,error:"",pendingJoin:choice||"direct" });
     try {
       await request(this.path + (this.data.kind === "cars" ? "/join" : "/registration"),"POST",team);
+      const generation = this.visibilityGeneration;
+      this.pendingReminderSuggestion = this.data.kind==="cars";
       await this.load();
+      if (this.data.kind === "cars") {
+        await this.reminderLoad;
+        if (generation===this.visibilityGeneration) {
+          this.pendingReminderSuggestion = false;
+          this.suggestCarReminder();
+        }
+      }
     } catch (error) { this.setData({ busy:false,error:openRecruitingCar(error)?"":error.message }); }
     finally { this.setData({pendingJoin:""}); }
   },
@@ -147,15 +207,35 @@ Page({
   },
   toggleRank(event) {
     const {row}=event.currentTarget.dataset;
-    this.setData({selectedRow:this.data.selectedRow===row?"":row});
+    this.setData({selectedRow:this.data.selectedRow===row?"":row,rankError:""});
   },
   async chooseRank(event) {
     if(this.data.busy) return;
-    const {desk,player,rank}=event.currentTarget.dataset;
-    const table=this.data.desks.find(item=>item.id===desk);
-    const path=table?this.path+"/scores/desks/"+desk+"/games/"+table.nextGame+"/seats/"+player:
-      this.path+"/rounds/"+this.data.round.id+"/players/"+player;
-    await this.mutate(path,"PUT",{rank:Number(rank)});
+    const {desk,game,round,player,rank,clear} = event.currentTarget.dataset;
+    const table = this.data.desks.find(item => String(item.id)===String(desk));
+    const isEvent = this.data.kind==="events";
+    const current = isEvent ? table?.open && String(table.nextGame)===String(game)
+      : this.data.canEditCar && String(this.data.round?.id)===String(round);
+    if (!current) {
+      await this.load();
+      wx.showToast({title:"局次已更新，请重新选择",icon:"none"});
+      return;
+    }
+
+    const path = isEvent ? `${this.path}/scores/desks/${desk}/games/${game}/seats/${player}`
+      : `${this.path}/rounds/${round}/players/${player}`;
+    this.setData({busy:true,rankError:""});
+    try {
+      if (clear==="yes") await request(path+"?rank="+Number(rank),"DELETE");
+      else await request(path,"PUT",{rank:Number(rank)});
+      this.setData({selectedRow:""});
+      await this.load();
+    } catch (error) {
+      if (error.status===409) await this.load();
+      this.setData({rankError:error.message});
+    } finally {
+      this.setData({busy:false});
+    }
   },
   async carAction(event) {
     const key=event.currentTarget.dataset.key;
@@ -171,10 +251,22 @@ Page({
     }
     await this.mutate(this.path+"/rounds/"+this.data.round.id+"/"+key,"POST");
   },
+  suggestCarReminder() {
+    const {reminder, error, reminderBusy} = this.data;
+    if (error || reminderBusy || !reminder?.templateId || reminder.subscribed) return;
+    wx.showModal({
+      title:"订阅微信提醒",
+      content:reminder.kind === "full" ? "车队人满时，微信会通知你。" : "约局开打前，微信会提醒你。",
+      confirmText:"去订阅",
+      cancelText:"暂不",
+      success:({confirm}) => { if (confirm) this.subscribeReminder(); }
+    });
+  },
   async subscribeReminder() {
     const {reminder,busy,reminderBusy}=this.data;
     const templateId=reminder?.templateId;
     if(!templateId||busy||reminderBusy) return;
+    this.reminderWriteRevision = (this.reminderWriteRevision || 0)+1;
     this.setData({reminderBusy:true,reminderError:""});
     try {
       if(this.authorizedReminderTemplate!==templateId) {

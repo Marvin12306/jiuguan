@@ -7,7 +7,9 @@
         <text class="muted">{{item.startsLabel}}</text>
         <text class="capacity-number">{{tab === 'cars' ? item.memberCount : item.confirmed}} / {{item.capacity}} 人</text>
       </view>
-      <view wx:if="{{tab === 'events' && item.champion}}" class="lobby-champion"><text>冠军</text><text>{{item.champion}}</text></view>
+      <view wx:if="{{tab === 'events' && item.teamMode === 'individual' && item.champion}}" class="lobby-champion">
+        <text>冠军</text><view class="lobby-champion-copy"><text>{{item.champion}}</text></view>
+      </view>
       <progress percent="{{item.fill}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#4c3b53" />
       <view class="row lobby-meta">
         <text class="muted">{{tab === 'cars' ? '国服单排' : item.template}}</text><text class="tag">查看详情 ›</text>
@@ -124,6 +126,11 @@
     </navigator>
     <button class="profile-logout" bindtap="logout" disabled="{{authBusy}}">退出登录</button>
   </block>
+  <view wx:elif="{{sessionRetry && !busy}}" class="card stack">
+    <view class="error">{{error}}</view>
+    <button bindtap="load">重新连接</button>
+    <button bindtap="forgetSession">退出登录</button>
+  </view>
   <view wx:elif="{{!busy}}" class="mini-auth">
     <template is="tavernBanner" data="{{title:'登录酒馆',label:'国服酒馆战棋'}}" />
     <view class="card stack mini-login">

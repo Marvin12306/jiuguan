@@ -29,7 +29,7 @@ Page({
     try {
       await request("/cars/invitations/"+id+"/"+decision,"POST");
       if(decision==="accept") {
-        wx.navigateTo({url:"/pages/detail/index?type=cars&id="+invite.carId});
+        wx.navigateTo({url:"/pages/detail/index?type=cars&id="+invite.carId+"&suggestReminder=1"});
       } else {
         await this.load();
       }

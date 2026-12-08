@@ -20,10 +20,12 @@
   <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><template is="driverEmblem" /><text>黄金车夫</text></view>
 </template>
 <template name="ranks">
+  <text wx:if="{{selectedRank}}" class="muted">再次点击已选名次可取消</text>
   <view class="rank-grid">
-    <button wx:for="{{options}}" wx:key="rank" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || item.selected || busy}}"
-      data-desk="{{desk}}" data-player="{{player}}" data-rank="{{item.rank}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名{{item.selected ? '，当前名次' : item.blocked ? '，已占用' : ''}}">{{item.rank}}<text wx:if="{{item.selected}}" class="rank-selection-mark" aria-hidden="true">✓</text></button>
+    <button wx:for="{{options}}" wx:key="rank" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || busy}}"
+      data-desk="{{desk}}" data-game="{{game}}" data-round="{{roundId}}" data-player="{{player}}" data-rank="{{item.rank}}" data-clear="{{item.selected ? 'yes' : 'no'}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名{{item.selected ? '，再次点击取消' : item.blocked ? '，已占用' : ''}}">{{item.rank}}<text wx:if="{{item.selected}}" class="rank-selection-mark" aria-hidden="true">✓</text></button>
   </view>
+  <text wx:if="{{rankError}}" class="error" role="alert">{{rankError}}</text>
 </template>
 <template name="copyablePlayerName">
   <text wx:if="{{gameId}}" class="copy-player-name" data-game-id="{{gameId}}" bindtap="copyBattleTag" role="button" aria-label="{{name}}，复制战网 ID">{{name}}</text>

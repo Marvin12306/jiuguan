@@ -1,9 +1,55 @@
 const { apiOrigin } = require("./config");
 const sessionKey = "jiuguan-session";
-function request(path, method = "GET", data) {
+const wechatSessionKey = "jiuguan-wechat-session";
+let renewal;
+
+function saveSession(token, wechat = false) {
+  wx.setStorageSync(sessionKey, token);
+  if (wechat) wx.setStorageSync(wechatSessionKey, token);
+  else wx.removeStorageSync(wechatSessionKey);
+}
+
+function clearSession() {
+  wx.removeStorageSync(sessionKey);
+  wx.removeStorageSync(wechatSessionKey);
+}
+
+async function renewWechatSession(token) {
+  const {code} = await wx.login();
+  if (!code) throw new Error("暂时无法恢复微信登录，请重试");
+  const result = await send("/auth/wechat", "POST", {code});
+  if (wx.getStorageSync(sessionKey) !== token) return null;
+  if (result.token) saveSession(result.token, true);
+  else clearSession();
+  return result.token;
+}
+
+async function request(path, method = "GET", data) {
+  const authRequest = path.startsWith("/auth/");
+  const token = wx.getStorageSync(sessionKey);
+  try {
+    return await send(path, method, data, authRequest && path !== "/auth/logout" ? undefined : token);
+  } catch (error) {
+    if (error.status !== 401 || authRequest || !token) throw error;
+    if (wx.getStorageSync(wechatSessionKey) === token && wx.getStorageSync(sessionKey) === token) {
+      if (renewal?.token !== token) {
+        const attempt = {token};
+        attempt.promise = renewWechatSession(token).finally(() => {
+          if (renewal === attempt) renewal = null;
+        });
+        renewal = attempt;
+      }
+      const renewed = await renewal.promise;
+      if (renewed && wx.getStorageSync(sessionKey) === renewed) return send(path, method, data, renewed);
+    }
+    if (wx.getStorageSync(sessionKey) === token) clearSession();
+    throw error;
+  }
+}
+
+function send(path, method, data, token) {
   return new Promise((resolve, reject) => {
     if (!apiOrigin) { reject(new Error("请先配置小程序接口地址")); return; }
-    const token = wx.getStorageSync(sessionKey);
     wx.request({
       url: apiOrigin.replace(/\/$/, "") + "/api/v1" + path,
       method, data,
@@ -11,8 +57,8 @@ function request(path, method = "GET", data) {
       success(response) {
         if (response.statusCode >= 200 && response.statusCode < 300) resolve(response.data);
         else {
-          if (response.statusCode === 401 && path !== "/auth/login") wx.removeStorageSync(sessionKey);
           const error=new Error(response.data?.message || "操作失败，请重试");
+          error.status=response.statusCode;
           if(response.statusCode===409 && /^\d+$/.test(response.data?.carId||"")) error.carId=response.data.carId;
           reject(error);
         }
@@ -42,4 +88,4 @@ function copyGameId(id) {
   }
   wx.setClipboardData({data:id,fail:()=>wx.showToast({title:"复制失败，请重试",icon:"none"})});
 }
-module.exports = { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar };
+module.exports = { copyGameId, request, sessionKey, saveSession, clearSession, carStatus, eventStatus, beijingTime, openRecruitingCar };
