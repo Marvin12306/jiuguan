@@ -443,7 +443,12 @@ for team_path in (random_path,free_path):
 assert "未满员" in call(partial_path)["drawIssue"]
 print("PASS: team template inheritance and deduplication, scheduled signup, free signup, random assignment and incomplete-team blocking")
 
-team_board=call(random_path+"/scores",token=players[0])
+for _ in range(60):
+    team_board=call(random_path+"/scores",token=players[0])
+    if team_board["desks"] and team_board["desks"][0]["open"]:
+        break
+    time.sleep(.25)
+assert team_board["desks"] and team_board["desks"][0]["open"], team_board
 team_final=team_board["desks"][0]
 for number in range(1,4):
     game=f"{random_path}/scores/desks/{team_final['id']}/games/{number}"
