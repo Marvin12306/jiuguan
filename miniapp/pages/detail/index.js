@@ -1,10 +1,18 @@
+const {shareDetail, shareLobby} = require("../../share-card");
 const {watchScores, versionedRefresh} = require("../../score-sync");
 const Dialog = require("../../vendor/vant/dialog/dialog").default;
 const { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 const ranks=[1,2,3,4,5,6,7,8];
 const rankButtons=(selected,occupied)=>ranks.map(rank=>({rank,selected:selected===rank,blocked:occupied.includes(rank)}));
-function confirmAction({title,content}) {
-  return Dialog.confirm({title,message:content}).then(()=>true,()=>false);
+function confirmAction({title,content,confirmText="确认",cancelText="取消",danger=false}) {
+  return Dialog.confirm({
+    title,message:content,confirmButtonText:confirmText,cancelButtonText:cancelText,
+    confirmButtonColor:danger?"#ffc3ba":"#ffdb9d",cancelButtonColor:"#ebdbe5",
+    messageAlign:"left",closeOnClickOverlay:false,
+    customStyle:"color:#fff1df;--dialog-border-radius:18px;--dialog-background-color:#292031;"
+      +"--dialog-has-title-message-text-color:#e4d3df;--button-default-background-color:#302436;"
+      +"--button-default-height:46px;--button-default-border-color:#61485c;"
+  }).then(()=>true,()=>false);
 }
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
@@ -45,11 +53,8 @@ Page({
   },
   onUnload() { this.onHide(); },
   onShareAppMessage() {
-    if(!this.data.record || !this.data.shareable) return {title:"酒馆战棋社群",path:"/pages/home/index"};
-    const {kind,record}=this.data;
-    const prefix=this.data.canShare?(kind==="events"?"参赛邀请":"上车邀请"):(kind==="events"?"赛事详情":"约局详情");
-    return {title:prefix+" · "+record.title,
-      path:"/pages/detail/index?type="+kind+"&id="+record.id};
+    const {kind,record,shareable,canShare}=this.data;
+    return record && shareable ? shareDetail(kind,record,canShare) : shareLobby(kind);
   },
   async load(background=false) {
     if(!this.path) return;
@@ -257,21 +262,25 @@ Page({
       return;
     }
     if(key==="disband") {
-      const approved=await confirmAction({title:"解散车队",content:"已确认的战绩会保留。"});
+      const approved=await confirmAction({title:"解散车队",content:"已确认的战绩会保留。",confirmText:"解散车队",danger:true});
       if(!approved) return;
     }
     await this.mutate(this.path+"/rounds/"+this.data.round.id+"/"+key,"POST");
   },
-  suggestCarReminder() {
+  async suggestCarReminder() {
     const {reminder, error, reminderBusy} = this.data;
-    if (error || reminderBusy || !reminder?.templateId || reminder.subscribed) return;
-    wx.showModal({
-      title:"订阅微信提醒",
-      content:reminder.kind === "full" ? "车队人满时，微信会通知你。" : "约局开打前，微信会提醒你。",
-      confirmText:"去订阅",
-      cancelText:"暂不",
-      success:({confirm}) => { if (confirm) this.subscribeReminder(); }
-    });
+    if (error || reminderBusy || this.reminderDialogOpen || !reminder?.templateId || reminder.subscribed) return;
+    this.reminderDialogOpen = true;
+    try {
+      const approved = await confirmAction({
+        title:"订阅微信提醒",
+        content:reminder.kind === "full" ? "车队人满时，微信会通知你。" : "约局开打前，微信会提醒你。",
+        confirmText:"去订阅",cancelText:"暂不"
+      });
+      if (approved) await this.subscribeReminder();
+    } finally {
+      this.reminderDialogOpen = false;
+    }
   },
   async subscribeReminder() {
     const {reminder,busy,reminderBusy}=this.data;
@@ -329,7 +338,7 @@ Page({
   async replaceEventSeat(event) {
     if(this.data.busy) return;
     const {desk,seat}=event.currentTarget.dataset;
-    const approved=await confirmAction({title:"确认选手无法参赛",content:"首轮优先使用报名候补，晋级轮按上一轮同桌名次递补。"});
+    const approved=await confirmAction({title:"确认选手无法参赛",confirmText:"确认补位",danger:true,content:"首轮优先使用报名候补，晋级轮按上一轮同桌名次递补。"});
     if(approved) await this.mutate(this.path+"/scores/desks/"+desk+"/seats/"+seat+"/replace","POST");
   },
   confirmEvent(event) {

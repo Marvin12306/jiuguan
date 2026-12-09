@@ -1,3 +1,4 @@
+const {shareLobby} = require("../../share-card");
 const { copyGameId, request, sessionKey, saveSession, clearSession, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 function metrics(record, countLabel, count, gamesLabel="已确认局数") {
   return [
@@ -23,10 +24,7 @@ Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
   data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
   onLoad(options) { if(["me","events"].includes(options.tab)) this.setData({tab:options.tab}); },
-  onShareAppMessage() {
-    const tab=this.data.tab==="events"?"events":"cars";
-    return {title:tab==="events"?"酒馆战棋 · 赛事大厅":"酒馆战棋 · 组队大厅",path:"/pages/home/index?tab="+tab};
-  },
+  onShareAppMessage() { return shareLobby(this.data.tab); },
   onShow() { this.load(); },
   selectTab(event) { return this.openTab(event.detail); },
   openTab(tab) {
