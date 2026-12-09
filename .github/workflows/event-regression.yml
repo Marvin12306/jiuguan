@@ -39,6 +39,39 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Check first-party JavaScript syntax
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              frontend/*) node --input-type=module --check < "$file" ;;
+              miniapp/*) node --check "$file" ;;
+            esac
+          done < <(git ls-files -z -- 'frontend/*.js' 'miniapp/*.js' ':!frontend/vendor/**' ':!miniapp/vendor/**')
+      - name: Check mini-program share assets in the release archive
+        if: github.ref_name == 'release/personal-miniapp' || github.base_ref == 'release/personal-miniapp'
+        shell: bash
+        run: |
+          bundle=$(mktemp -d)
+          trap 'rm -rf "$bundle"' EXIT
+          git archive HEAD miniapp | tar -x -C "$bundle"
+          cd "$bundle/miniapp"
+          node <<'JS'
+          const assert = require("node:assert/strict");
+          const fs = require("node:fs");
+          const { shareLobby, shareDetail } = require("./share-card");
+          const car = { id: 1, title: "测试车队", capacity: 8, memberCount: 5 };
+          const event = { id: 2, title: "测试赛事", capacity: 8, confirmed: 8 };
+          for (const [kind, record] of [["cars", car], ["events", event]]) {
+            for (const card of [shareLobby(kind), shareDetail(kind, record, true)]) {
+              const image = card.imageUrl.replace(/^\//, "");
+              const page = card.path.split("?")[0].replace(/^\//, "");
+              assert.ok(fs.statSync(image).size > 0, "Empty share cover: " + image);
+              assert.ok(fs.existsSync(page + ".js"), "Missing share destination: " + page);
+            }
+          }
+          assert.notEqual(shareLobby("cars").imageUrl, shareLobby("events").imageUrl);
+          JS
       - name: Build backend
         run: mvn -B -f backend/pom.xml package
       - name: Run event and WebSocket regression against MySQL
