@@ -1738,3 +1738,70 @@ body.player-view .player-shell .tavern-mark {
   .draw-round-title { flex-direction:column; }
   .event-draw-round .draw-round-title small { margin:0; }
 }
+
+.el-message-box.tavern-confirm-dialog:not(.event-desktop-dialog),
+.van-dialog.tavern-confirm-dialog {
+  border:1px solid #795d77;
+  border-radius:18px;
+  background:#292031;
+  color:#fff1df;
+  box-shadow:0 18px 56px #100a17b0;
+}
+.van-dialog.tavern-confirm-dialog { width:min(390px,calc(100vw - 32px)); }
+.tavern-confirm-dialog .van-dialog__header { color:#fff1df; }
+.tavern-confirm-dialog .van-dialog__message { color:#e4d3df; text-align:left; }
+.tavern-confirm-dialog .van-dialog__footer .van-button {
+  min-height:46px;
+  background:#302436;
+  border-color:#61485c;
+}
+.tavern-confirm-dialog:not(.event-desktop-dialog) .el-message-box__btns .el-button { min-height:44px; }
+.tavern-confirm-dialog:not(.event-desktop-dialog) .el-message-box__btns .el-button--default:not(.el-button--primary) {
+  background:#302436;
+  border-color:#795d77;
+  color:#ebdbe5;
+}
+.tavern-confirm-dialog.is-danger .el-button--primary {
+  background:#ffc3ba;
+  border-color:#ffc3ba;
+  color:#461f25;
+}
+
+.tavern-sword {
+  position:relative;
+  display:inline-block;
+  flex:none;
+  width:.86em;
+  height:1.28em;
+  margin-inline:.4em .18em;
+  vertical-align:-.24em;
+  transform:rotate(31deg);
+  transform-origin:50% 86%;
+  filter:drop-shadow(0 0 2px #ffcf8270);
+  animation:below-mao-feather-sway 4.8s ease-in-out infinite;
+}
+.tavern-sword::before,.tavern-sword::after,.tavern-sword i {
+  content:"";
+  position:absolute;
+}
+.tavern-sword::before {
+  inset:0 23% 29%;
+  background:
+    linear-gradient(142deg,transparent 38%,#fff8d9 49%,#ffcf7b88 54%,transparent 63%) 100% 80% / 240% 220% no-repeat,
+    linear-gradient(90deg,#e0e7ef,#fff9e8 45%,#9ca9ba 51%,#dfe7f0);
+  clip-path:polygon(50% 0,93% 26%,79% 88%,53% 100%,21% 88%,7% 26%);
+  animation:below-mao-feather-shine 5.6s ease-in-out infinite;
+}
+.tavern-sword::after {
+  inset:64% 0 18%;
+  background:linear-gradient(#ffe6ab,#d8a353 52%,#a97442);
+  clip-path:polygon(0 7%,38% 24%,50% 0,62% 24%,100% 7%,92% 52%,62% 74%,50% 100%,38% 74%,8% 52%);
+}
+.tavern-sword i {
+  inset:77% 38% 0;
+  background:linear-gradient(#98643d 5%,#6c4650 53%,#e7b566 65%,#ffe2a2 85%,#916046);
+  border-radius:0 0 45% 45%;
+}
+@media (prefers-reduced-motion:reduce) {
+  .tavern-sword,.tavern-sword::before { animation:none; }
+}

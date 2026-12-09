@@ -782,10 +782,10 @@ async function eventDetail(id) {
   const canAppeal=me&&["running","results_public","completed"].includes(event.status)&&detail.myRegistration==="confirmed";
   return pageHead(event.title,`${event.template} · ${eventStatusText(event)} · ${eventStartLabel(event)}`,
     (canWithdraw?action("event-withdraw",open?"取消报名":"弃权","danger"):open&&event.teamMode!=="free"?action("event-join",event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
-    (open?action("copy-invite-link","复制参赛邀请链接","quiet"):"")+
+    (open?action("copy-invite-link","复制参赛邀请","quiet"):"")+
     (canEdit?action("open-event-edit","修改赛事","quiet"):"")+
     action("retry","刷新","quiet")+nav("events","返回大厅","quiet"))+
-    `<div class="grid event-detail-grid" data-event="${id}" data-signup-open="${open}" data-reward-phase="${eventRewardPhase(event)}">
+    `<div class="grid event-detail-grid" data-event="${id}" data-share-title="${escape(event.title)}" data-share-start="${escape(event.instantEvent?"满员自动开赛":eventStartLabel(event))}" data-share-slots="${Math.max(0,event.capacity-event.confirmed)}" data-signup-open="${open}" data-reward-phase="${eventRewardPhase(event)}">
       <div class="stack event-main-column">
         ${cancelled?cancellation:""}
         ${open&&!joined&&event.teamMode==="free"?freeTeamSignup(detail):""}
@@ -899,13 +899,13 @@ async function carDetail(id, scoreOnly=false) {
   const canConfirm = scores.length > 0 && registered === scores.length && !duplicates.size;
   const actions = [
     canShare && !member ? action("join","加入约局","primary") : "",
-    canShare ? action("copy-invite-link","复制上车邀请链接","quiet") : "",
+    canShare ? action("copy-invite-link","复制上车邀请","quiet") : "",
     active && member && !captain && !leaveBlocked ? action("leave",deferLeave?"下车":"退出约局") : "",
     active && captain && !scoringEnabled ? action("disband","解散车队","danger") : "",
     active && captain && !hasDepartures ? action(car.status==="locked"?"reopen":"lock",car.status==="locked"?"开放招募":"锁车") : "",
   ].join("");
   return pageHead(car.title,`${carTime(car.startsAt)} · ${statusLabel[car.status]} · ${car.memberCount}/${car.capacity} 人`,actions+action("retry","刷新成绩","quiet")+nav("cars","返回大厅","quiet")) +
-    `<div class="score-layout" data-car="${id}" data-round="${currentRound.id}" data-car-status="${car.status}" data-member-count="${car.memberCount}" data-roster="${members.map(person=>person.id).join(",")}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
+    `<div class="score-layout" data-car="${id}" data-share-title="${escape(car.title)}" data-share-start="${escape(carTime(car.startsAt))}" data-share-slots="${Math.max(0,car.capacity-car.memberCount)}" data-round="${currentRound.id}" data-car-status="${car.status}" data-member-count="${car.memberCount}" data-roster="${members.map(person=>person.id).join(",")}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
       <div class="stack" data-score-sync>${leaveBlocked?'<p class="note">登记自己的本局名次后即可下车，成绩会保留。</p>':""}${scoringEnabled&&active?`<section class="panel current-score"><div class="score-title"><h2>第 ${currentRound.number} 局</h2>${badge(confirmed?"已确认":"登记中",confirmed?"good":"dim")}</div>
       <p>${confirmed?"本局成绩已结算。":member?"选择名次后自动保存，再次点击已选名次可取消，同车成员可同步查看。":"开放局的成绩由车队成员共同登记。"}</p>
       ${autoConfirmAt?`<p class="note">名次已填齐。队长未确认时，系统将在 ${date(autoConfirmAt)}（北京时间）自动确认并解散车队。</p>`:""}
@@ -961,6 +961,10 @@ function driverDemo() {
   ];
   return pageHead("连冠、连八与黄金车夫 · 成就演示","本地演示阵容 · 8 人",nav("cars","返回大厅","quiet"))+
     rankDemo()+
+    `<section class="panel"><h2>昵称饰件预览</h2>
+      <div class="row"><strong>风铃客#12008${belowMaoFeather({belowMao:true})}</strong></div>
+      <div class="row"><strong>晨曦棋手#12006<span class="tavern-sword" role="img" aria-label="宝剑"><i aria-hidden="true"></i></span></strong></div>
+    </section>`+
     `<aside class="panel live-roster"><header class="car-roster-heading"><h2>本车阵容</h2><span>8 / 8 人</span></header>
       <div class="car-roster-list">${samples.map(([displayName,badges],index)=>
         carRosterMember({id:index+1,displayName},1,badges,false)).join("")}</div></aside>`;
@@ -1105,7 +1109,7 @@ root.addEventListener("submit", event => {
       showNotice("反馈已提交");
       location.hash="me/cases";
     } else if (type === "event-cancel") {
-      if (!await confirmAction("取消赛事后将停止报名、抽签和赞助登记。确认取消？")) return;
+      if (!await confirmAction("报名、抽签和赞助登记将停止。",{title:"取消赛事",confirmText:"取消赛事",cancelText:"返回",danger:true})) return;
       const event = form.closest("[data-event]").dataset.event;
       await api("/events/"+event+"/cancel","POST",{reason:data.reason});
       showNotice("赛事已取消");
@@ -1230,17 +1234,23 @@ root.addEventListener("click", event => {
     return;
   }
   if (control.dataset.action === "copy-invite-link") {
-    const car=root.querySelector("[data-car]")?.dataset.car;
-    const eventId=root.querySelector("[data-event]")?.dataset.event;
-    if(!car&&!eventId) return;
-    const label=eventId?"参赛邀请链接":"上车邀请链接";
+    const record=root.querySelector("[data-event], [data-car]")?.dataset;
+    if(!record) return;
+    const {event,car,shareTitle,shareStart,shareSlots}=record;
+    const label=event?"参赛邀请":"上车邀请";
     const origin=location.hostname==="39.105.62.16"?"https://jiuguan.astocklab.com":location.origin;
-    const url=origin+(eventId?"/#events/"+eventId:"/#cars/"+car);
+    const url=origin+(event?"/#events/"+event:"/#cars/"+car);
+    const slots=Number(shareSlots);
+    const availability=slots>0 ? (event?`剩余 ${slots} 个参赛名额`:`还差 ${slots} 人`) : "可报名候补";
+    const closing=event
+      ? (slots>0?"想吃鸡？先把报名点了。":"正席坐满了，候补席还有戏。")
+      : "鲍勃都把桌子擦好了，就等你上车。";
+    const invitation=[`【${label}】${shareTitle}`,shareStart+" · "+availability,closing,url].join("\n");
     if(navigator.clipboard) {
-      navigator.clipboard.writeText(url)
+      navigator.clipboard.writeText(invitation)
         .then(()=>showNotice(label+"已复制"))
-        .catch(()=>window.prompt("复制"+label,url));
-    } else window.prompt("复制"+label,url);
+        .catch(()=>window.prompt("复制"+label,invitation));
+    } else window.prompt("复制"+label,invitation);
     return;
   }
   if (control.dataset.action === "password-toggle") {
@@ -1304,7 +1314,7 @@ root.addEventListener("click", event => {
         return;
       } else {
         const withdrawing=command==="event-withdraw";
-        if(withdrawing&&root.querySelector("[data-event]").dataset.signupOpen==="false"&&!await confirmAction("确定弃权？晋级轮将按上一轮同桌名次递补。")) return;
+        if(withdrawing&&root.querySelector("[data-event]").dataset.signupOpen==="false"&&!await confirmAction("晋级轮将按上一轮同桌名次递补。",{title:"退出比赛",confirmText:"确认弃权",danger:true})) return;
         await api("/events/"+event+"/registration",withdrawing?"DELETE":"POST");
       }
       await render();
@@ -1318,7 +1328,7 @@ root.addEventListener("click", event => {
     else if (command.startsWith("remove:")) await api(path+"/members/"+command.split(":")[1],"DELETE");
     else if (command === "lock" || command === "reopen") await api(path+"/recruitment","PUT",{locked:command==="lock"});
     else {
-      if (command === "disband" && !await confirmAction("解散车队？已确认的战绩会保留。")) return;
+      if (command === "disband" && !await confirmAction("已确认的战绩会保留。",{title:"解散车队",confirmText:"解散车队",danger:true})) return;
       await api(path+"/rounds/"+round+"/"+command,"POST");
     }
     await render();
@@ -1341,8 +1351,10 @@ async function syncScores(force=false) {
     // A periodic full read also picks up changes outside the audit log.
     if(!force && current.dataset.refreshVersion===snapshot
         && Date.now()-Number(current.dataset.lastFullRefresh)<30000) return;
+    let updatedEvent;
     if(event) {
       const [detail,board]=await Promise.all([api(path),api(path+"/scores")]);
+      updatedEvent=detail.event;
       if(current===root.querySelector("[data-score-sync]") &&
           (root.querySelector("[data-event]").dataset.signupOpen!==String(eventRegistrationOpen(detail.event)) ||
            root.querySelector("[data-event]").dataset.rewardPhase!==eventRewardPhase(detail.event))) {
@@ -1383,6 +1395,12 @@ async function syncScores(force=false) {
     if((event?Array.from(current.children,child=>child.outerHTML).join(""):current.innerHTML)!==nextHtml) {
       current.replaceChildren(...replacement.childNodes);
       restoreRankFocus?.();
+    }
+    if(updatedEvent) {
+      const share=root.querySelector("[data-event]").dataset;
+      share.shareTitle=updatedEvent.title;
+      share.shareStart=eventStartLabel(updatedEvent);
+      share.shareSlots=String(Math.max(0,updatedEvent.capacity-updatedEvent.confirmed));
     }
     current.dataset.refreshVersion=snapshot;
     current.dataset.lastFullRefresh=String(Date.now());
