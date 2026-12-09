@@ -475,7 +475,7 @@ root.addEventListener("submit",async event=>{
       if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
       const reason=data.reason.trim();
       if(!reason) throw new Error("请填写操作原因");
-      if(!await confirmAction("确认重置该玩家密码并注销其旧会话？",{desktopOnly:true})) return;
+      if(!await confirmAction("确认重置该玩家密码并注销其旧会话？",{desktopOnly:true,title:"重置玩家密码",confirmText:"重置密码",danger:true})) return;
       await api("/admin/players/"+form.dataset.id+"/password","PUT",{newPassword:data.newPassword,reason});
       showNotice("玩家密码已重置");
       await render();
@@ -518,7 +518,7 @@ root.addEventListener("submit",async event=>{
       const {section,id,status}=form.dataset;
       const reason=data.reason.trim();
       if(!reason) {showNotice("请填写操作原因",true);return;}
-      if(!await confirmAction("确认"+submit.textContent+"？",{desktopOnly:true})) return;
+      if(!await confirmAction("确认后立即生效。",{desktopOnly:true,title:submit.textContent,confirmText:submit.textContent,cancelText:"返回",danger:status!=="active"})) return;
       await api(`/admin/${section}/${id}/${status?"status":"cancel"}`,status?"PUT":"POST",status?{status,reason}:{reason});
       showNotice("管理操作已完成");
       await render();

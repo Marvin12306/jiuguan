@@ -29,7 +29,9 @@ function loadLibrary(kind) {
   return libraries.get(kind);
 }
 
-export async function confirmAction(message, {desktopOnly=false}={}) {
+export async function confirmAction(message, {
+  desktopOnly=false, title="确认操作", confirmText="确认", cancelText="取消", danger=false
+}={}) {
   const mobile=!desktopOnly&&matchMedia("(max-width: 760px)").matches;
   try {
     await loadLibrary(mobile?"vant":"element-ui");
@@ -40,11 +42,15 @@ export async function confirmAction(message, {desktopOnly=false}={}) {
   try {
     if (mobile) {
       await window.vant.Dialog.confirm({
-        title:"确认操作",message,confirmButtonText:"确认",cancelButtonText:"取消",confirmButtonColor:"#9d5d33"
+        title,message,confirmButtonText:confirmText,cancelButtonText:cancelText,
+        className:`tavern-confirm-dialog${danger?" is-danger":""}`,
+        confirmButtonColor:danger?"#ffc3ba":"#ffdb9d",cancelButtonColor:"#ebdbe5",
+        closeOnClickOverlay:false
       });
     } else {
-      await window.ELEMENT.MessageBox.confirm(message,"确认操作",{
-        confirmButtonText:"确认",cancelButtonText:"取消",closeOnClickModal:false,customClass:"tavern-confirm-dialog"
+      await window.ELEMENT.MessageBox.confirm(message,title,{
+        confirmButtonText:confirmText,cancelButtonText:cancelText,closeOnClickModal:false,
+        showClose:false,autofocus:false,customClass:`tavern-confirm-dialog${danger?" is-danger":""}`
       });
     }
     return true;
