@@ -9,6 +9,13 @@ spring:
 server:
   address: ${JIUGUAN_BIND:127.0.0.1}
   port: ${PORT:8080}
+mybatis-plus:
+  # 与 MybatisPlusConfig 的 @MapperScan 对应：接口在 cn.jiuguan.mapper，XML 在 resources/mapper。
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: cn.jiuguan.entity
+  configuration:
+    # 库表是 snake_case，实体是 camelCase，交给 MyBatis 自动映射。
+    map-underscore-to-camel-case: true
 jiuguan:
   surface: ${JIUGUAN_SURFACE:player}
   auth:

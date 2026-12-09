@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1")
-class Accounts {
+public class Accounts {
     private final JdbcClient db;
     private final WebSurface surface;
     private final SecureRandom random = new SecureRandom();
@@ -38,7 +38,7 @@ class Accounts {
     record GameId(String gameId) {}
     record WebLoginStatus(boolean enabled) {}
     record WebPassword(@NotNull @Size(min=10,max=72) String password) {}
-    record Player(long id, String displayName, String gameId, boolean platformAdmin) {}
+    public record Player(long id, String displayName, String gameId, boolean platformAdmin) {}
     record Profile(String id, String displayName, String gameId, boolean platformAdmin) {}
     record Session(String token, long expiresInSeconds) {}
     private record Credential(long id, String hash, String status, boolean administrator) {}
@@ -257,7 +257,7 @@ class Accounts {
         db.sql("DELETE FROM user_sessions WHERE user_id=?").param(id).update();
     }
 
-    Player requirePlayer(String authorization) {
+    public Player requirePlayer(String authorization) {
         return db.sql("""
             SELECT u.id,u.display_name,u.game_id,u.is_platform_admin FROM user_sessions s JOIN app_users u ON u.id=s.user_id
             WHERE s.token_hash=? AND s.surface=? AND s.expires_at>UTC_TIMESTAMP(6) AND u.status='active'
@@ -266,14 +266,14 @@ class Accounts {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录"));
     }
 
-    boolean canManageEvent(Long actor, long organizer) {
+    public boolean canManageEvent(Long actor, long organizer) {
         if (actor==null || actor==0) return false;
         if (actor==organizer) return true;
         return db.sql("SELECT is_platform_admin FROM app_users WHERE id=? AND status='active'")
             .param(actor).query(Boolean.class).optional().orElse(false);
     }
 
-    Player requireAdministrator(String authorization) {
+    public Player requireAdministrator(String authorization) {
         if (!surface.admin()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "记录不存在");
         }
@@ -284,7 +284,7 @@ class Accounts {
         return player;
     }
 
-    Player requireGameId(String authorization) {
+    public Player requireGameId(String authorization) {
         Player player = requirePlayer(authorization);
         if (player.gameId() == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请先登记国服游戏 ID");

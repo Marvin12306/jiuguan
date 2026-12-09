@@ -161,15 +161,16 @@ class Cars {
         var day=now.atZone(BEIJING).toLocalDate();
         var start=day.atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
         var end=day.plusDays(1).atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        // 首次发车时用当天已有车队数初始化序号行；行已存在则原样保留，不覆盖。
         long existing=db.sql("SELECT COUNT(*) FROM car_sessions WHERE created_at>=? AND created_at<?")
             .params(start,end).query(Long.class).single();
-        db.sql("INSERT INTO car_daily_sequences(car_date,last_number) VALUES (?,?) ON DUPLICATE KEY UPDATE last_number=last_number")
-            .params(day,existing).update();
-        // 用 LAST_INSERT_ID(expr) 做原子自增：行锁保证并发发车各拿一个号，
-        // 且取回的是「本次语句」写入的值，不会像先 UPDATE 再 SELECT 那样读到别人的号。
-        db.sql("UPDATE car_daily_sequences SET last_number=LAST_INSERT_ID(last_number+1) WHERE car_date=?")
-            .param(day).update();
+        // 一条语句同时覆盖「当天首次建行」和「已有行自增」：唯一键上的行锁保证并发发车各拿一个号，
+        // LAST_INSERT_ID(expr) 保证取回的是本次语句写入的值，不会像先 UPDATE 再 SELECT 那样读到别人的号。
+        // 种子必须是 existing+1 而不是 existing：car_daily_sequences 有 CHECK (last_number > 0)，
+        // 当天还没有车队时 existing 为 0，直接写 0 会被约束拒绝。
+        db.sql("""
+            INSERT INTO car_daily_sequences(car_date,last_number) VALUES (?,LAST_INSERT_ID(?))
+            ON DUPLICATE KEY UPDATE last_number=LAST_INSERT_ID(last_number+1)
+            """).params(day,existing+1).update();
         return db.sql("SELECT LAST_INSERT_ID()").query(Long.class).single();
     }
 

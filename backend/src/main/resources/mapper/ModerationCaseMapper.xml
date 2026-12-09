@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.ModerationCaseMapper">
+
+    <resultMap id="CaseRow" type="cn.jiuguan.mapper.model.ModerationCaseRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="kind" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="target_type" javaType="java.lang.String"/>
+            <arg column="target_id" javaType="java.lang.String"/>
+            <arg column="target_title" javaType="java.lang.String"/>
+            <arg column="reporter" javaType="java.lang.String"/>
+            <arg column="description" javaType="java.lang.String"/>
+            <arg column="resolution" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="resolved_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="CaseView">
+        SELECT m.id, m.kind, m.status,
+               IF(m.event_id IS NULL, 'car', 'event') AS target_type,
+               COALESCE(m.event_id, m.car_id) AS target_id,
+               COALESCE(e.title, c.title) AS target_title,
+               u.display_name AS reporter,
+               m.description, m.resolution, m.created_at, m.resolved_at
+        FROM moderation_cases m
+        JOIN app_users u ON u.id = m.reporter_id
+        LEFT JOIN events e ON e.id = m.event_id
+        LEFT JOIN car_sessions c ON c.id = m.car_id
+    </sql>
+
+    <select id="selectMine" resultMap="CaseRow">
+        <include refid="CaseView"/>
+        WHERE m.reporter_id = #{reporterId}
+        ORDER BY m.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectQueue" resultMap="CaseRow">
+        <include refid="CaseView"/>
+        WHERE (m.event_id IS NOT NULL OR m.car_id IS NOT NULL)
+        <if test="status != null and status != ''">
+            AND m.status = #{status}
+        </if>
+        <if test="kind != null and kind != ''">
+            AND m.kind = #{kind}
+        </if>
+        ORDER BY (m.status IN ('pending', 'investigating')) DESC, m.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectForUpdate" resultType="cn.jiuguan.entity.ModerationCase">
+        SELECT * FROM moderation_cases WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <update id="closeCase">
+        UPDATE moderation_cases
+        SET status = #{status}, resolved_by = #{resolvedBy}, resolution = #{resolution},
+            resolved_at = UTC_TIMESTAMP(6)
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE moderation_cases SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <select id="lockReporter" resultType="java.lang.Long">
+        SELECT id FROM app_users WHERE id = #{userId} FOR UPDATE
+    </select>
+
+    <select id="selectEventStatus" resultType="java.lang.String">
+        SELECT status FROM events WHERE id = #{eventId}
+    </select>
+
+    <select id="isEventParticipant" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM event_draw_entries d
+            JOIN event_registrations r ON r.id = d.registration_id
+            JOIN event_draws draw ON draw.id = d.draw_id
+            WHERE r.event_id = #{eventId} AND r.user_id = #{userId} AND draw.status = 'published'
+        )
+    </select>
+
+    <select id="selectCarId" resultType="java.lang.Long">
+        SELECT id FROM car_sessions WHERE id = #{carId}
+    </select>
+
+</mapper>

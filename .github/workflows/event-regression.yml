@@ -74,15 +74,24 @@ jobs:
           JS
       - name: Build backend
         run: mvn -B -f backend/pom.xml package
-      - name: Run event and WebSocket regression against MySQL
+      - name: Run event, moderation and WebSocket regression against MySQL
         shell: bash
+        env:
+          JIUGUAN_DB_HOST: 127.0.0.1
+          JIUGUAN_DB_USER: jiuguan
+          JIUGUAN_DB_PASSWORD: disposable-test-password
+          JIUGUAN_DB_NAME: jiuguan
         run: |
           java -jar backend/target/jiuguan-backend-0.1.0-SNAPSHOT.jar > "$RUNNER_TEMP/jiuguan.log" 2>&1 &
           server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          PORT=8082 JIUGUAN_SURFACE=admin java -jar backend/target/jiuguan-backend-0.1.0-SNAPSHOT.jar > "$RUNNER_TEMP/jiuguan-admin.log" 2>&1 &
+          admin_pid=$!
+          trap 'kill "$server_pid" "$admin_pid" 2>/dev/null || true' EXIT
           for attempt in {1..60}; do
-            if curl --fail --silent http://127.0.0.1:8080/api/v1/events > /dev/null; then
+            if curl --fail --silent http://127.0.0.1:8080/api/v1/events > /dev/null \
+               && curl --fail --silent http://127.0.0.1:8082/ > /dev/null; then
               python3 backend/scripts/event_smoke.py
+              JIUGUAN_ADMIN_API=http://127.0.0.1:8082/api/v1 python3 backend/scripts/moderation_smoke.py
               node backend/scripts/score_socket_smoke.cjs
               exit
             fi
@@ -92,4 +101,7 @@ jobs:
           exit 1
       - name: Print backend log on failure
         if: failure()
-        run: if test -f "$RUNNER_TEMP/jiuguan.log"; then cat "$RUNNER_TEMP/jiuguan.log"; fi
+        run: |
+          for log in "$RUNNER_TEMP/jiuguan.log" "$RUNNER_TEMP/jiuguan-admin.log"; do
+            if test -f "$log"; then echo "===== $log ====="; cat "$log"; fi
+          done
