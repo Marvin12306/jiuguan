@@ -4,7 +4,7 @@
 
 ## 本地运行
 
-创建名为 `jiuguan` 的空 MySQL 数据库与供本地开发使用的数据库账号。Flyway 在启动时执行 `V1` 建表基线、`V2` 网页凭据与登录会话、`V3` 可选开打时间和 `V4` 登录端隔离迁移。生产环境需要通过 HTTPS 提供 API，并配置合适的迁移及应用账号、登录限流、会话清理和密钥管理。
+创建名为 `jiuguan` 的空 MySQL 数据库与供本地开发使用的数据库账号。Flyway 在启动时执行 `V1` 建表基线、`V2` 网页凭据与登录会话、`V3` 可选开打时间和 `V4` 登录端隔离迁移。生产环境需要通过 HTTPS 提供 API，并配置合适的迁移及应用账号和密钥管理。登录限流与过期会话清理已内置，见下方配置项。
 
 ```sh
 cd backend
@@ -26,6 +26,18 @@ PORT=8082 JIUGUAN_SURFACE=admin \
 玩家端使用 `http://127.0.0.1:8081/`，运营后台使用 `http://127.0.0.1:8082/`。两个进程共享 MySQL，登录会话绑定各自端。后台仅接受管理员登录，抽签定时任务只在玩家进程运行。车队、赛事和反馈的原记录在后台内查看。
 
 `V1__baseline.sql` 是原数据库方案的冻结副本，新改动使用新增迁移。首次启动前请选用空库，已有按方案手动建表的库需要独立核对迁移基线。MySQL 的业务连接使用 UTC 和 READ COMMITTED。车队写操作先锁父记录，随后读取最新名单和当前局。
+
+## 内置的登录限流与会话清理
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `JIUGUAN_AUTH_RATE_LIMIT_PER_MINUTE` | `10` | 同一来源 IP 每分钟允许的 `/auth/login`、`/auth/register`、`/auth/wechat` 次数，超出返回 429。计数按进程内存保存，多实例部署时各算各的，需要靠 nginx 兜底 |
+| `JIUGUAN_AUTH_THROTTLE_SWEEP_MS` | `300000` | 清理过期计数窗口的间隔 |
+| `JIUGUAN_SESSION_CLEANUP_INTERVAL_MS` | `600000` | 删除 `user_sessions` 中已过期行的间隔，每次最多删 5000 行。仅在玩家端进程运行，删除条件不区分端 |
+
+限流只信任本机反代转发过来的 `X-Forwarded-For` / `X-Real-IP`，直连请求按实际来源地址计数，所以后端必须继续只监听 `127.0.0.1`。nginx 侧配置见 `deploy/nginx/jiuguan.astocklab.com.conf`。
+
+「低于小毛」成就参照的战网 ID 通过 `JIUGUAN_BELOW_MAO_GAME_ID` 配置，设为空字符串即关闭该成就。
 
 ## 网页赛事 WebSocket
 

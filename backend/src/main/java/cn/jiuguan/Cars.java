@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/cars")
 class Cars {
     private static final ZoneId BEIJING=ZoneId.of("Asia/Shanghai");
+    /** 酒馆战棋固定 8 人一局：只有满 8 人的锁车车队才登记成绩，这里的 8 是赛制规则而非可配置容量。 */
     private static final String COMPLETE_SCORECARD="COUNT(*)=8 AND COUNT(DISTINCT p.`rank`)=8";
     private final JdbcClient db;
     private final Accounts accounts;
@@ -79,6 +80,17 @@ class Cars {
             """).param(player).query(Cars::mapCar).list();
     }
 
+    @GetMapping("/mine/active")
+    List<Car> myActiveCars(@RequestHeader(value="Authorization", required=false) String authorization) {
+        long player=accounts.requirePlayer(authorization).id();
+        return db.sql(CAR_QUERY+"""
+            WHERE c.status IN ('recruiting','locked') AND (c.captain_id=? OR EXISTS(
+                SELECT 1 FROM car_members m WHERE m.car_id=c.id AND m.active_user_id=?
+            ))
+            ORDER BY c.created_at DESC,c.id DESC LIMIT 100
+            """).params(player,player).query(Cars::mapCar).list();
+    }
+
     record RefreshVersion(String revision, String status) {}
 
     @GetMapping("/{id}/refresh-version")
@@ -128,7 +140,7 @@ class Cars {
     Detail create(@RequestBody @Valid Create input, @RequestHeader(value="Authorization", required=false) String authorization) {
         var actor = accounts.requireGameId(authorization);
         lockPlayer(actor.id());
-        requireNoOtherRecruitingCar(actor.id(),0);
+        requireNoOtherActiveCar(actor.id(),0);
         Instant now=Instant.now();
         long number=reserveDailyNumber(now);
         String title=input.title()==null?"":input.title().strip();
@@ -147,20 +159,18 @@ class Cars {
 
     private long reserveDailyNumber(Instant now) {
         var day=now.atZone(BEIJING).toLocalDate();
-        int changed=db.sql("UPDATE car_daily_sequences SET last_number=last_number+1 WHERE car_date=?")
+        var start=day.atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        var end=day.plusDays(1).atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        // 首次发车时用当天已有车队数初始化序号行；行已存在则原样保留，不覆盖。
+        long existing=db.sql("SELECT COUNT(*) FROM car_sessions WHERE created_at>=? AND created_at<?")
+            .params(start,end).query(Long.class).single();
+        db.sql("INSERT INTO car_daily_sequences(car_date,last_number) VALUES (?,?) ON DUPLICATE KEY UPDATE last_number=last_number")
+            .params(day,existing).update();
+        // 用 LAST_INSERT_ID(expr) 做原子自增：行锁保证并发发车各拿一个号，
+        // 且取回的是「本次语句」写入的值，不会像先 UPDATE 再 SELECT 那样读到别人的号。
+        db.sql("UPDATE car_daily_sequences SET last_number=LAST_INSERT_ID(last_number+1) WHERE car_date=?")
             .param(day).update();
-        if(changed==0) {
-            var start=day.atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-            var end=day.plusDays(1).atStartOfDay(BEIJING).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-            long existing=db.sql("SELECT COUNT(*) FROM car_sessions WHERE created_at>=? AND created_at<?")
-                .params(start,end).query(Long.class).single();
-            db.sql("""
-                INSERT INTO car_daily_sequences(car_date,last_number) VALUES (?,?)
-                ON DUPLICATE KEY UPDATE last_number=last_number+1
-                """).params(day,existing+1).update();
-        }
-        return db.sql("SELECT last_number FROM car_daily_sequences WHERE car_date=?")
-            .param(day).query(Long.class).single();
+        return db.sql("SELECT LAST_INSERT_ID()").query(Long.class).single();
     }
 
     @PostMapping("/{id}/join")
@@ -183,7 +193,7 @@ class Cars {
             .param(id).query(Long.class).single();
         if (count>=car.capacity()) throw conflict("车队已满");
         lockPlayer(actor.id());
-        requireNoOtherRecruitingCar(actor.id(),id);
+        requireNoOtherActiveCar(actor.id(),id);
         long membership = addMember(id,actor.id());
         var current = current(id);
         if (current.status().equals("open")) {
@@ -278,7 +288,7 @@ class Cars {
         if (!input.locked() && pendingDepartures(current(id)))
             throw conflict("有成员将在本局后下车，请先确认本局成绩");
         if (!input.locked() && car.status().equals("locked") && !canReopen(id))
-            throw conflict("车队中有成员已在其他招募车队，请先协调退出后再开放招募");
+            throw conflict("车队中有成员已在其他进行中的车队，请先协调退出后再开放招募");
         String status = input.locked() ? "locked" : "recruiting";
         db.sql("""
             UPDATE car_sessions SET recruitment_activity_at=
@@ -494,8 +504,14 @@ class Cars {
         var current = current(id);
         if (current.id()!=roundId) throw conflict("该局已推进");
         if (car.status().equals("disbanded")) return;
-        if (!current.status().equals("confirmed") && scoringEnabled(id,car)) throw conflict("请先确认当前局");
         requireActive(car);
+        if (current.status().equals("open") && scoringEnabled(id,car)) {
+            if (scorecardDeadline(roundId)==null) throw conflict("请先登记全员名次，并处理重复名次");
+            markRoundConfirmed(roundId,actor.id());
+            applyRoundDepartures(roundId);
+            audit(id,actor.id(),"car.round_confirmed",Long.toString(roundId));
+            current=new Current(roundId,current.number(),"confirmed");
+        }
         close(id,current,"disbanded");
         audit(id,actor.id(),"car.disbanded");
     }
@@ -588,30 +604,36 @@ class Cars {
         db.sql("SELECT id FROM app_users WHERE id=? FOR UPDATE").param(player).query(Long.class).single();
     }
 
-    private java.util.Optional<Long> otherRecruitingCar(long player,long exceptCar) {
+    private java.util.Optional<Long> otherActiveCar(long player,long exceptCar) {
         return db.sql("""
             SELECT c.id FROM car_members m JOIN car_sessions c ON c.id=m.car_id
-            WHERE m.user_id=? AND m.left_at IS NULL AND c.status='recruiting' AND c.id<>?
-            ORDER BY c.id DESC LIMIT 1
+            WHERE m.user_id=? AND m.left_at IS NULL AND c.id<>?
+              AND (c.status='recruiting' OR (c.status='locked' AND c.capacity=8 AND 8=(
+                  SELECT COUNT(*) FROM car_round_players p
+                  WHERE p.round_id=(SELECT r.id FROM car_rounds r
+                      WHERE r.car_id=c.id ORDER BY r.round_no DESC LIMIT 1)
+                    AND p.excluded_at IS NULL
+              )))
+            ORDER BY (c.status='locked') DESC,c.id DESC LIMIT 1
             """).params(player,exceptCar).query(Long.class).optional();
     }
 
-    private void requireNoOtherRecruitingCar(long player,long exceptCar) {
-        otherRecruitingCar(player,exceptCar).ifPresent(car->{throw new RecruitingCarConflict(car);});
+    private void requireNoOtherActiveCar(long player,long exceptCar) {
+        otherActiveCar(player,exceptCar).ifPresent(car->{throw new RecruitingCarConflict(car);});
     }
 
     private boolean canReopen(long car) {
         var members=db.sql("SELECT user_id FROM car_members WHERE car_id=? AND left_at IS NULL ORDER BY user_id")
             .param(car).query(Long.class).list();
         members.forEach(this::lockPlayer);
-        return members.stream().noneMatch(player->otherRecruitingCar(player,car).isPresent());
+        return members.stream().noneMatch(player->otherActiveCar(player,car).isPresent());
     }
 
     static final class RecruitingCarConflict extends ResponseStatusException {
         final String carId;
 
         RecruitingCarConflict(long car) {
-            super(HttpStatus.CONFLICT,"你已在其他招募中的车队");
+            super(HttpStatus.CONFLICT,"你仍在其他车队，请先下车或结束原车队");
             this.carId=Long.toString(car);
         }
     }

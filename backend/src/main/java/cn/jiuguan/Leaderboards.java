@@ -32,9 +32,11 @@ class Leaderboards {
             case "competition" -> """
                 SELECT r.user_id,SUM(gr.points) AS points,COUNT(*) AS games
                 FROM event_registrations r
+                JOIN events e ON e.id=r.event_id
                 JOIN event_table_seats s ON s.registration_id=r.id
                 JOIN event_game_results gr ON gr.seat_id=s.id AND gr.state='confirmed'
                 JOIN event_games g ON g.id=gr.game_id AND g.status='confirmed'
+                WHERE e.status<>'cancelled'
                 GROUP BY r.user_id
                 """;
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请选择有效榜单");

@@ -56,7 +56,10 @@ class EventScoreSocket implements ServletContextListener {
         try {
             String origin = request.getHeaders().getOrDefault("Origin", List.of("")).getFirst();
             String host = request.getHeaders().getOrDefault("Host", List.of("")).getFirst();
-            if (origin.isEmpty()) return true;
+            // 浏览器和微信小程序都会带 Origin。不带的客户端一律拒绝，
+            // 否则任何人都能无凭证探测车队/赛事是否存在与活跃度。
+            // 握手失败时小程序会退回 refresh-version 轮询，不影响看成绩。
+            if (origin.isEmpty() || host.isEmpty()) return false;
             var uri = URI.create(origin);
             return ("https".equals(uri.getScheme()) && "servicewechat.com".equals(uri.getRawAuthority()))
                 || (("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))

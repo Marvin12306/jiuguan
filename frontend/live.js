@@ -361,24 +361,26 @@ function createCar() {
     <div class="actions full"><button class="primary">发布邀约</button></div></form></section>`;
 }
 
-function lockedCarsPanel(cars) {
+function activeCarsPanel(cars) {
   return `<section class="my-locked-cars" aria-labelledby="locked-cars-title">
     <div class="section-head"><h2 id="locked-cars-title">我的进行中车队</h2></div>
     ${cars.length?`<div class="cards live-card-list">${cars.map(car=>`<a class="card car-card locked-card" href="#cars/${car.id}">
-      <div class="car-card-status">${badge("已锁车","good")}<small>${car.captainId===me.id?"队长":"成员"}</small></div>
-      <h3>${escape(car.title)}</h3><div class="cardfoot"><small>${carTime(car.startsAt)} · ${car.memberCount} 人</small><strong>${car.memberCount===8?"查看并报分":"查看车队"} <span aria-hidden="true">→</span></strong></div>
-    </a>`).join("")}</div>`:'<p class="hall-empty">你还没有已锁车的队伍。</p>'}</section>`;
+      <div class="car-card-status">${badge(car.status==="locked"?"已锁车":car.memberCount>=car.capacity?"已满员":"招募中","good")}<small>${car.captainId===me.id?"队长":"成员"}</small></div>
+      <h3>${escape(car.title)}</h3><div class="cardfoot"><small>${carTime(car.startsAt)} · ${car.memberCount} 人</small><strong>${car.status==="locked"&&car.memberCount===8?"查看并报分":"查看车队"} <span aria-hidden="true">→</span></strong></div>
+    </a>`).join("")}</div>`:'<p class="hall-empty">你还没有进行中的车队。</p>'}</section>`;
 }
 
-async function myLockedCars() {
+async function myActiveCars() {
   if(!me) return identityForm();
-  return lockedCarsPanel(await api("/cars/mine/locked"));
+  return activeCarsPanel(await api("/cars/mine/active"));
 }
 
 async function hall() {
-  const [cars,locked] = await Promise.all([api("/cars"),me?api("/cars/mine/locked"):[]]);
+  const [allCars,active] = await Promise.all([api("/cars"),me?api("/cars/mine/active"):[]]);
+  const myCarIds = new Set(active.map(car=>car.id));
+  const cars = allCars.filter(car=>!myCarIds.has(car.id));
   return `<section class="hero hall-hero"><div><span class="eyebrow">国服酒馆战棋 · 单排</span><h1>组队大厅</h1><p>找人一起开打，满八人锁车可登记战绩。</p><div class="actions">${nav("cars/new","发起约局","primary")}${nav("leaderboard","积分排行","quiet")}</div></div><div class="hero-art" aria-hidden="true"></div></section>
-    ${me?lockedCarsPanel(locked):""}
+    ${me?activeCarsPanel(active):""}
     <section class="recruiting-cars" aria-labelledby="recruiting-title">
       <div class="section-head"><h2 id="recruiting-title">正在招募</h2><div class="mobile-hall-action actions">${nav("leaderboard","积分排行","quiet")}${nav("cars/new","发起约局","primary")}</div></div>
       ${cars.length?`<div class="cards live-card-list">${cars.map(car =>
@@ -896,7 +898,7 @@ async function carDetail(id, scoreOnly=false) {
   const leaveBlocked = deferLeave && !myScore?.rank;
   const duplicates = new Set(scores.map(score=>score.rank).filter(rank=>rank && scores.filter(s=>s.rank===rank).length > 1));
   const registered = scores.filter(score=>score.rank).length;
-  const canConfirm = scores.length > 0 && registered === scores.length && !duplicates.size;
+  const canConfirm = scores.length === 8 && registered === scores.length && !duplicates.size;
   const actions = [
     canShare && !member ? action("join","加入约局","primary") : "",
     canShare ? action("copy-invite-link","复制上车邀请","quiet") : "",
@@ -911,7 +913,7 @@ async function carDetail(id, scoreOnly=false) {
       ${autoConfirmAt?`<p class="note">名次已填齐。队长未确认时，系统将在 ${date(autoConfirmAt)}（北京时间）自动确认并解散车队。</p>`:""}
       ${!confirmed&&scores.length?scoreProgress("名次登记进度",registered,scores.length):""}
       <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${belowMaoFeather(achievementBadges?.[score.playerId])}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"已下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?renderRankPicker({ ...score, key: `${currentRound.id}:${score.playerId}`, group: "car-ranks", occupied: scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank) }):""}</div>`).join("")}</div>
-      ${active&&captain?`<div class="actions score-actions">${confirmed?action("next","开始下一局","primary")+action("disband","解散车队","danger"):`<button data-action="confirm" class="primary" ${canConfirm?"":"disabled"}>确认本局成绩</button>`}</div>`:""}</section>`:`<section class="panel"><h2>${car.status==="locked"?"日常约车":"成绩登记"}</h2><p>${!active?(autoConfirmedAndDisbanded?"系统已自动确认成绩并解散车队。":automaticallyDisbanded?"招募未满且连续 30 分钟无成员变动，车队已自动解散。":"车队已结束。"):car.status==="locked"?"锁车时未满 8 人，无需登记成绩。":"满 8 人并锁车后才开放成绩登记。"}</p></section>`}
+      ${active&&captain?`<div class="actions score-actions">${confirmed?action("next","开始下一局","primary")+action("disband","解散车队","danger"):`<button data-action="confirm" class="primary" ${canConfirm?"":"disabled"}>确认本局成绩</button> ${canConfirm?action("confirm-disband","确认并解散","danger"):""}`}</div>`:""}</section>`:`<section class="panel"><h2>${car.status==="locked"?"日常约车":"成绩登记"}</h2><p>${!active?(autoConfirmedAndDisbanded?"系统已自动确认成绩并解散车队。":automaticallyDisbanded?"招募未满且连续 30 分钟无成员变动，车队已自动解散。":"车队已结束。"):car.status==="locked"?"锁车时未满 8 人，无需登记成绩。":"满 8 人并锁车后才开放成绩登记。"}</p></section>`}
       ${scoringEnabled||history.length?`<section class="panel"><h2>历史积分</h2>${history.length?history.map(score=>`<div class="row"><strong>${escape(score.displayName)}</strong><small>第 ${score.roundNo} 局 · 第 ${score.rank} 名 · +${score.points} 分</small></div>`).join(""):"<p>暂无已确认战绩。</p>"}</section>`:""}</div>
       <div class="stack"><aside class="panel live-roster"><header class="car-roster-heading"><h2>本车阵容</h2><span>${members.length} / ${car.capacity} 人</span></header>
       <div class="car-roster-list">${members.map(person=>carRosterMember(person,car.captainId,
@@ -1001,7 +1003,7 @@ async function render() {
     else if (route === "leaderboard" || route === "leaderboard/events") html = await rankings(route.endsWith("/events")?"competition":"casual");
     else if (route === "me") html = me ? await profile() : identityForm();
     else if (route === "me/messages" || route.startsWith("me/messages?")) html = await reminderInbox(route.split("?")[1]);
-    else if (route === "me/cars") html = await myLockedCars();
+    else if (route === "me/cars") html = await myActiveCars();
     else if (route === "me/cases") html = await cases();
     else if (route === "me/invitations") html = await invitationInbox();
     else if (route === "cars/new") { if (!requireGameId()) return; html = createCar(); }
@@ -1329,7 +1331,8 @@ root.addEventListener("click", event => {
     else if (command === "lock" || command === "reopen") await api(path+"/recruitment","PUT",{locked:command==="lock"});
     else {
       if (command === "disband" && !await confirmAction("已确认的战绩会保留。",{title:"解散车队",confirmText:"解散车队",danger:true})) return;
-      await api(path+"/rounds/"+round+"/"+command,"POST");
+      if (command === "confirm-disband" && !await confirmAction("本局成绩将计入战绩，车队随即解散。",{title:"确认并解散",confirmText:"确认并解散",danger:true})) return;
+      await api(path+"/rounds/"+round+"/"+(command==="confirm-disband"?"disband":command),"POST");
     }
     await render();
   });

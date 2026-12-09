@@ -11,3 +11,13 @@ server:
   port: ${PORT:8080}
 jiuguan:
   surface: ${JIUGUAN_SURFACE:player}
+  auth:
+    # 同一 IP 每分钟允许的登录/注册/微信换票次数，超出返回 429。
+    rate-limit-per-minute: ${JIUGUAN_AUTH_RATE_LIMIT_PER_MINUTE:10}
+    throttle-sweep-ms: ${JIUGUAN_AUTH_THROTTLE_SWEEP_MS:300000}
+  session-cleanup:
+    # 过期会话清理间隔，默认 10 分钟一次。
+    interval-ms: ${JIUGUAN_SESSION_CLEANUP_INTERVAL_MS:600000}
+  achievements:
+    # 「低于小毛」成就参照的战网 ID。设为空字符串即可关闭该成就。
+    below-mao-game-id: ${JIUGUAN_BELOW_MAO_GAME_ID:小毛大王#51469}

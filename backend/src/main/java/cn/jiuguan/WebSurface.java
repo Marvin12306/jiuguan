@@ -22,11 +22,13 @@ class WebSurface implements WebMvcConfigurer {
         "/vendor/fonts/element-icons.woff", "/vendor/fonts/element-icons.ttf",
         "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/me");
     private final String name;
+    private final AuthThrottle throttle;
 
-    WebSurface(@Value("${jiuguan.surface:player}") String name) {
+    WebSurface(@Value("${jiuguan.surface:player}") String name, AuthThrottle throttle) {
         if (!Set.of("player","admin").contains(name))
             throw new IllegalArgumentException("JIUGUAN_SURFACE must be player or admin");
         this.name = name;
+        this.throttle = throttle;
     }
 
     boolean admin() {
@@ -55,6 +57,8 @@ class WebSurface implements WebMvcConfigurer {
                 return true;
             }
         });
+        // 放在 surface 拦截器之后：先让管理端路径返回 404，再对登录接口计数。
+        registry.addInterceptor(throttle).addPathPatterns("/api/v1/auth/**");
     }
 }
 

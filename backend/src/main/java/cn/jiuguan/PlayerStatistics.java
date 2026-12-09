@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Isolation;
@@ -19,11 +20,6 @@ class PlayerStatistics {
     private final JdbcClient db;
     private final Accounts accounts;
 
-    PlayerStatistics(JdbcClient db, Accounts accounts) {
-        this.db = db;
-        this.accounts = accounts;
-    }
-
     record Performance(long games, long points, long wins, long topFour) {}
     record Streak(long current, long best, int unlockedAt, Integer nextGoal) {}
     record Achievements(Streak wins, Streak eighths) {}
@@ -35,7 +31,15 @@ class PlayerStatistics {
 
     private static final int[] STREAK_GOALS = {2, 3, 5};
     private static final int GOLDEN_DRIVER_GOAL = 10;
-    private static final String MAO_GAME_ID = "小毛大王#51469";
+    /** 「低于小毛」成就参照的战网 ID。留空即关闭该成就，避免把真人 ID 写死在源码里。 */
+    private final String maoGameId;
+
+    PlayerStatistics(JdbcClient db, Accounts accounts,
+                     @Value("${jiuguan.achievements.below-mao-game-id:}") String maoGameId) {
+        this.db = db;
+        this.accounts = accounts;
+        this.maoGameId = maoGameId == null ? "" : maoGameId.strip();
+    }
 
     private static class StreakCounter {
         private long current;
@@ -124,7 +128,7 @@ class PlayerStatistics {
     }
 
     private Set<String> belowMao(List<String> ids) {
-        if (ids.isEmpty()) return Set.of();
+        if (ids.isEmpty() || maoGameId.isEmpty()) return Set.of();
         return Set.copyOf(db.sql("""
             SELECT player.user_id
             FROM confirmed_car_history mao
@@ -148,7 +152,7 @@ class PlayerStatistics {
               AND player_registration.user_id<>mao_registration.user_id
               AND player_registration.user_id IN (:players)
             """).param("players", ids.stream().map(Long::valueOf).toList())
-            .param("mao", MAO_GAME_ID).query(String.class).list());
+            .param("mao", maoGameId).query(String.class).list());
     }
 
     private Map<String, Long> completedCarsByCaptain(List<String> ids) {

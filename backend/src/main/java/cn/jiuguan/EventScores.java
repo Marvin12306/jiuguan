@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -50,41 +51,41 @@ class EventScores {
         boolean organizer=accounts.canManageEvent(actor,event.organizer());
         var stage=stage(id);
         boolean roundReplacement=stage.isPresent()&&(stage.get().number()==1||!teamAdvancement(id));
-        List<Desk> desks=stage.isEmpty()?List.of():tables(stage.get().id()).stream().map(table->{
-            long desk=table[0];
-            int next=nextGame(desk);
-            boolean complete=!readyForGame(stage.get(),desk,next);
-            boolean editing=event.started()&&List.of("drawn","running").contains(event.state())&&!complete;
-            var claims=db.sql("""
-                SELECT gr.seat_id,gr.`rank` FROM event_game_results gr JOIN event_games g ON g.id=gr.game_id
-                JOIN event_table_seats s ON s.id=gr.seat_id WHERE g.table_id=? AND g.game_no=? AND g.status='open'
-                  AND s.vacated_at IS NULL AND gr.`rank` IS NOT NULL
-                """).params(desk,next).query((rs,row)->new RankClaim(rs.getString(1),rs.getInt(2))).list();
-            boolean atTable=actor!=0 && db.sql("""
-                SELECT EXISTS(SELECT 1 FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
-                    WHERE s.table_id=? AND s.vacated_at IS NULL AND r.user_id=?)
-                """).params(desk,actor).query(Boolean.class).single();
-            Integer threshold=stage.get().checkThreshold();
-            var onCheck=threshold==null?Set.<Long>of():standings(desk).stream()
-                .filter(row->row.points()>=threshold).map(Standing::registration).collect(java.util.stream.Collectors.toSet());
-            var seats=db.sql("""
-                SELECT s.id,u.display_name,r.user_id,gr.`rank`,r.id,team.name,%s
-                FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id JOIN app_users u ON u.id=r.user_id
-                LEFT JOIN event_teams team ON team.id=r.team_id
-                LEFT JOIN event_games g ON g.table_id=s.table_id AND g.game_no=? AND g.status='open'
-                LEFT JOIN event_game_results gr ON gr.game_id=g.id AND gr.seat_id=s.id
-                WHERE s.table_id=? AND s.vacated_at IS NULL ORDER BY (r.team_id IS NULL),r.team_id,s.seat_no
-                """.formatted(CAPTAIN_SEAT)).params(next,desk).query((rs,row)->{
-                boolean canEdit=organizer||rs.getLong(3)==actor;
-                String seat=rs.getString(1);
-                var occupied=editing&&canEdit?claims.stream().filter(claim->!claim.seatId().equals(seat))
-                    .map(RankClaim::rank).distinct().toList():List.<Integer>of();
-                return new Seat(seat,rs.getString(2),rs.getString(3),organizer||atTable?rs.getObject(4,Integer.class):null,editing&&canEdit,rs.getLong(3)==actor,onCheck.contains(rs.getLong(5)),occupied,rs.getString(6),rs.getBoolean(7));
-            }).list();
-            boolean canReplace=organizer&&List.of("drawn","running").contains(event.state())&&!complete
-                &&roundReplacement&&!hasStartedReporting(desk);
-            return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,canReplace,editing&&(organizer||seats.stream().anyMatch(seat->seat.mine()&&seat.captain())),seats);
-        }).toList();
+        List<Desk> desks=List.of();
+        if (stage.isPresent()) {
+            Stage current=stage.get();
+            // 详情页是前端高频轮询的接口，这里把「每桌一查」改成整场批量预取，避免 N+1。
+            List<long[]> tableRows=tables(current.id());
+            List<Long> deskIds=tableRows.stream().map(row->row[0]).toList();
+            var nextGames=nextGames(deskIds);
+            var standingsByDesk=standingsByTable(deskIds);
+            var myDesks=actor==0?Set.<Long>of():desksWithPlayer(deskIds,actor);
+            var claimsByDesk=rankClaims(deskIds);
+            var seatsByDesk=seats(deskIds);
+            desks=tableRows.stream().map(table->{
+                long desk=table[0];
+                int next=nextGames.getOrDefault(desk,1);
+                List<Standing> scores=standingsByDesk.getOrDefault(desk,List.of());
+                boolean complete=!readyForGame(current,next,scores);
+                boolean editing=event.started()&&List.of("drawn","running").contains(event.state())&&!complete;
+                var claims=claimsByDesk.getOrDefault(desk,List.of());
+                boolean atTable=myDesks.contains(desk);
+                Integer threshold=current.checkThreshold();
+                var onCheck=threshold==null?Set.<Long>of():scores.stream()
+                    .filter(row->row.points()>=threshold).map(Standing::registration).collect(java.util.stream.Collectors.toSet());
+                var seats=seatsByDesk.getOrDefault(desk,List.of()).stream().map(raw->{
+                    boolean canEdit=organizer||raw.userId()==actor;
+                    var occupied=editing&&canEdit?claims.stream().filter(claim->!claim.seatId().equals(raw.seatId()))
+                        .map(RankClaim::rank).distinct().toList():List.<Integer>of();
+                    return new Seat(raw.seatId(),raw.name(),Long.toString(raw.userId()),
+                        organizer||atTable?raw.rank():null,editing&&canEdit,raw.userId()==actor,
+                        onCheck.contains(raw.registration()),occupied,raw.teamName(),raw.captain());
+                }).toList();
+                boolean canReplace=organizer&&List.of("drawn","running").contains(event.state())&&!complete
+                    &&roundReplacement&&!hasStartedReporting(desk);
+                return new Desk(Long.toString(desk),(int)table[1],next,complete,editing,atTable,canReplace,editing&&(organizer||seats.stream().anyMatch(seat->seat.mine()&&seat.captain())),seats);
+            }).toList();
+        }
         var results=db.sql("""
             SELECT u.display_name,f.final_rank,f.points,r.user_id FROM event_final_results f
             JOIN event_registrations r ON r.id=f.registration_id JOIN app_users u ON u.id=r.user_id
@@ -95,8 +96,12 @@ class EventScores {
     }
 
     Optional<Set<Long>> settledTableQualifiers(long desk,int quota,Integer gameLimit) {
-        if (quota<=0 || gameLimit==null || nextGame(desk)<=gameLimit) return Optional.empty();
-        return Optional.of(Set.copyOf(standings(desk).stream().limit(quota).map(Standing::registration).toList()));
+        return settledTableQualifiers(quota,gameLimit,nextGame(desk),standings(desk));
+    }
+
+    private Optional<Set<Long>> settledTableQualifiers(int quota,Integer gameLimit,int next,List<Standing> scores) {
+        if (quota<=0 || gameLimit==null || next<=gameLimit) return Optional.empty();
+        return Optional.of(Set.copyOf(scores.stream().limit(quota).map(Standing::registration).toList()));
     }
 
     private List<TableHistory> history(long eventId) {
@@ -113,13 +118,19 @@ class EventScores {
             """).param(eventId).query((rs,row)->new Table(rs.getLong(1),rs.getInt(2),rs.getInt(3),
                 rs.getInt(4),"completed".equals(rs.getString(5)),rs.getObject(6,Integer.class),rs.getLong(7),
                 rs.getObject(8,Integer.class),rs.getBoolean(9))).list();
+        if (tables.isEmpty()) return List.of();
+        // 历史页要按桌逐个算 standings，同样改成整场一次取回。
+        List<Long> deskIds=tables.stream().map(Table::id).toList();
+        var standingsByTable=standingsByTable(deskIds);
+        var nextGames=nextGames(deskIds);
         return tables.stream().map(table->{
             var rows=new ArrayList<TableStanding>();
             Optional<Set<Long>> qualified=table.settled()&&table.advanceCount()>0?Optional.of(Set.copyOf(db.sql("""
                 SELECT registration_id FROM event_stage_standings WHERE stage_id=? AND score_revision=1 AND advanced
                 """).param(table.stageId()).query(Long.class).list())):table.team()?Optional.empty():
-                settledTableQualifiers(table.id(),table.advanceCount(),table.gameLimit());
-            for(var standing:finalOrder(standings(table.id()),table.settled()?table.checkThreshold():null)) {
+                settledTableQualifiers(table.advanceCount(),table.gameLimit(),
+                    nextGames.getOrDefault(table.id(),1),standingsByTable.getOrDefault(table.id(),List.of()));
+            for(var standing:finalOrder(standingsByTable.getOrDefault(table.id(),List.of()),table.settled()?table.checkThreshold():null)) {
                 int place=rows.size()+1;
                 Boolean advanced=qualified.map(ids->ids.contains(standing.registration())).orElse(null);
                 rows.add(new TableStanding(place,standing.snapshot(),standing.points(),standing.games(),advanced));
@@ -423,6 +434,83 @@ class EventScores {
                 .thenComparing(Standing::ranks,EventScores::compareRanks).thenComparingInt(Standing::last)).toList();
     }
 
+    // ---- 批量查询：详情与历史页按桌循环时用，避免每桌一次往返 ----
+
+    private record RawSeat(long desk,String seatId,String name,long userId,Integer rank,long registration,String teamName,boolean captain) {}
+
+    private Map<Long,Integer> nextGames(List<Long> desks) {
+        if (desks.isEmpty()) return Map.of();
+        Map<Long,Integer> result=new HashMap<>();
+        db.sql("""
+            SELECT table_id,COALESCE(MAX(game_no),0)+1 FROM event_games
+            WHERE table_id IN (:desks) AND status='confirmed' GROUP BY table_id
+            """).param("desks",desks).query((RowCallbackHandler) rs -> result.put(rs.getLong(1),rs.getInt(2)));
+        return result;
+    }
+
+    private Set<Long> desksWithPlayer(List<Long> desks,long actor) {
+        if (desks.isEmpty()) return Set.of();
+        return Set.copyOf(db.sql("""
+            SELECT DISTINCT s.table_id FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id
+            WHERE s.table_id IN (:desks) AND s.vacated_at IS NULL AND r.user_id=:actor
+            """).param("desks",desks).param("actor",actor).query(Long.class).list());
+    }
+
+    /** 当前未确认对局里已登记的名次。每桌最多只有一局 open，所以不用再按局号过滤。 */
+    private Map<Long,List<RankClaim>> rankClaims(List<Long> desks) {
+        if (desks.isEmpty()) return Map.of();
+        Map<Long,List<RankClaim>> claims=new HashMap<>();
+        db.sql("""
+            SELECT g.table_id,gr.seat_id,gr.`rank` FROM event_game_results gr JOIN event_games g ON g.id=gr.game_id
+            JOIN event_table_seats s ON s.id=gr.seat_id WHERE g.table_id IN (:desks) AND g.status='open'
+              AND s.vacated_at IS NULL AND gr.`rank` IS NOT NULL
+            """).param("desks",desks).query((RowCallbackHandler) rs ->
+                claims.computeIfAbsent(rs.getLong(1),k->new ArrayList<>()).add(new RankClaim(rs.getString(2),rs.getInt(3))));
+        return claims;
+    }
+
+    private Map<Long,List<RawSeat>> seats(List<Long> desks) {
+        if (desks.isEmpty()) return Map.of();
+        Map<Long,List<RawSeat>> seats=new HashMap<>();
+        db.sql("""
+            SELECT s.table_id,s.id,u.display_name,r.user_id,gr.`rank`,r.id,team.name,%s
+            FROM event_table_seats s JOIN event_registrations r ON r.id=s.registration_id JOIN app_users u ON u.id=r.user_id
+            LEFT JOIN event_teams team ON team.id=r.team_id
+            LEFT JOIN event_games g ON g.table_id=s.table_id AND g.status='open'
+            LEFT JOIN event_game_results gr ON gr.game_id=g.id AND gr.seat_id=s.id
+            WHERE s.table_id IN (:desks) AND s.vacated_at IS NULL
+            ORDER BY s.table_id,(r.team_id IS NULL),r.team_id,s.seat_no
+            """.formatted(CAPTAIN_SEAT)).param("desks",desks).query((RowCallbackHandler) rs ->
+                seats.computeIfAbsent(rs.getLong(1),k->new ArrayList<>()).add(new RawSeat(rs.getLong(1),rs.getString(2),
+                    rs.getString(3),rs.getLong(4),rs.getObject(5,Integer.class),rs.getLong(6),rs.getString(7),rs.getBoolean(8))));
+        return seats;
+    }
+
+    private Map<Long,List<Standing>> standingsByTable(List<Long> desks) {
+        if (desks.isEmpty()) return Map.of();
+        record GameRank(long desk,long registration,String snapshot,int game,int rank,int points) {}
+        Map<Long,Map<Long,List<GameRank>>> byTable=new HashMap<>();
+        db.sql("""
+            SELECT g.table_id,s.registration_id,e.game_id_snapshot,g.game_no,r.`rank`,r.points FROM event_game_results r
+            JOIN event_games g ON g.id=r.game_id JOIN event_table_seats s ON s.id=r.seat_id
+            JOIN event_draw_entries e ON e.draw_id=s.draw_id AND e.registration_id=s.registration_id
+            WHERE g.table_id IN (:desks) AND g.status='confirmed' AND r.state='confirmed' ORDER BY g.table_id,g.game_no
+            """).param("desks",desks).query((RowCallbackHandler) rs -> {
+                var rank=new GameRank(rs.getLong(1),rs.getLong(2),rs.getString(3),rs.getInt(4),rs.getInt(5),rs.getInt(6));
+                byTable.computeIfAbsent(rank.desk(),k->new LinkedHashMap<>())
+                    .computeIfAbsent(rank.registration(),k->new ArrayList<>()).add(rank);
+            });
+        Map<Long,List<Standing>> result=new HashMap<>();
+        byTable.forEach((desk,byPlayer)->result.put(desk,byPlayer.values().stream().map(results->new Standing(
+            results.getFirst().registration(),results.getFirst().snapshot(),
+            results.stream().mapToInt(GameRank::points).sum(),
+            results.stream().map(GameRank::rank).sorted().toList(),results.getLast().rank(),
+            results.stream().map(game->new GameResult(game.game(),game.rank(),game.points())).toList()))
+            .sorted(Comparator.comparingInt(Standing::points).reversed()
+                .thenComparing(Standing::ranks,EventScores::compareRanks).thenComparingInt(Standing::last)).toList()));
+        return result;
+    }
+
     private Stage checkCurrent(long event,long desk,int number,Event state) {
         return checkCurrent(event,desk,number,state,true);
     }
@@ -437,10 +525,14 @@ class EventScores {
     }
 
     private boolean readyForGame(Stage stage,long desk,int number) {
+        return readyForGame(stage,number,standings(desk));
+    }
+
+    private boolean readyForGame(Stage stage,int number,List<Standing> scores) {
         if(stage.status().equals("completed")) return false;
-        if(stage.limit()==null) return standings(desk).stream().noneMatch(s->s.points()>=stage.threshold());
+        if(stage.limit()==null) return scores.stream().noneMatch(s->s.points()>=stage.threshold());
         return number<=stage.limit() && (stage.checkThreshold()==null
-            || checkWinner(standings(desk),stage.checkThreshold()).isEmpty());
+            || checkWinner(scores,stage.checkThreshold()).isEmpty());
     }
 
     private static Optional<Standing> checkWinner(List<Standing> scores,int threshold) {
