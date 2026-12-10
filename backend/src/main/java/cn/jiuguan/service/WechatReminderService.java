@@ -5,7 +5,9 @@ import cn.jiuguan.dto.WechatReminderOption;
 import cn.jiuguan.mapper.WechatReminderMapper;
 import cn.jiuguan.mapper.model.CarEligibilityRow;
 import cn.jiuguan.mapper.model.CarReminderDueRow;
+import cn.jiuguan.mapper.model.CarReminderStatusRow;
 import cn.jiuguan.mapper.model.EventReminderDueRow;
+import cn.jiuguan.mapper.model.EventReminderStatusRow;
 import cn.jiuguan.mapper.model.ReminderDeliveryRow;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -89,15 +91,26 @@ public class WechatReminderService {
 
     // ---------- 订阅入口 ----------
 
+    /**
+     * 车队提醒的订阅入口。
+     *
+     * <p>不可订阅时在 reason 里说明原因，让前端能对未订阅的用户给出准确提示。
+     * 车队不存在也按 closed 处理，不抛 404——前端用同一个入口展示提示。
+     */
     public WechatReminderOption option(long id, String authorization) {
         long user = accounts.requirePlayer(authorization).id();
-        Optional<Eligible> available = eligible(id, user);
-        if (available.isEmpty()) return new WechatReminderOption(null, false, null);
-        Eligible choice = available.get();
-        Template template = choice.template();
+        CarReminderStatusRow status = reminders.selectCarReminderStatus(appId, id, user);
+        if (status == null) return new WechatReminderOption(null, false, null, "closed");
+        if (!Boolean.TRUE.equals(status.open())) return new WechatReminderOption(null, false, null, "closed");
+        if (!Boolean.TRUE.equals(status.member())) return new WechatReminderOption(null, false, null, "not_member");
+        if (!Boolean.TRUE.equals(status.wechat())) return new WechatReminderOption(null, false, null, "no_wechat");
+        Template template = Boolean.TRUE.equals(status.unscheduled()) ? full : scheduled;
+        if (!enabled(template)) return new WechatReminderOption(null, false, null, "unconfigured");
         boolean subscribed = subscribed(id, user, template);
-        return new WechatReminderOption(!subscribed && choice.hasRoom() ? template.id() : null, subscribed,
-            template.kind());
+        boolean hasRoom = Boolean.TRUE.equals(status.hasRoom());
+        // 满员时不能再订阅满员提醒，但已订阅的仍要如实报告。
+        return new WechatReminderOption(!subscribed && hasRoom ? template.id() : null, subscribed, template.kind(),
+            !subscribed && !hasRoom ? "full" : null);
     }
 
     public void subscribe(long id, String authorization) {
@@ -108,9 +121,16 @@ public class WechatReminderService {
         reminders.insertCarSubscription(id, user, appId, choice.template().id());
     }
 
+    /** 赛事开赛提醒的订阅入口。reason 语义同 {@link #option}。 */
     public WechatReminderOption eventOption(long id, String authorization) {
         long user = accounts.requirePlayer(authorization).id();
-        if (!canSubscribeToEvent(id, user)) return new WechatReminderOption(null, false, null);
+        EventReminderStatusRow status = reminders.selectEventReminderStatus(appId, id, user);
+        if (status == null) return new WechatReminderOption(null, false, null, "closed");
+        if (!Boolean.TRUE.equals(status.open())) return new WechatReminderOption(null, false, null, "closed");
+        if (!Boolean.TRUE.equals(status.confirmed()))
+            return new WechatReminderOption(null, false, null, "not_member");
+        if (!Boolean.TRUE.equals(status.wechat())) return new WechatReminderOption(null, false, null, "no_wechat");
+        if (!enabled(scheduled)) return new WechatReminderOption(null, false, null, "unconfigured");
         boolean subscribed = reminders.existsEventSubscription(id, user, appId, scheduled.id());
         return new WechatReminderOption(subscribed ? null : scheduled.id(), subscribed, "event");
     }

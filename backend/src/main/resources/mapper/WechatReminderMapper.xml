@@ -35,6 +35,24 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="CarReminderStatusRow" type="cn.jiuguan.mapper.model.CarReminderStatusRow">
+        <constructor>
+            <idArg column="open" javaType="java.lang.Boolean"/>
+            <arg column="member" javaType="java.lang.Boolean"/>
+            <arg column="wechat" javaType="java.lang.Boolean"/>
+            <arg column="unscheduled" javaType="java.lang.Boolean"/>
+            <arg column="has_room" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventReminderStatusRow" type="cn.jiuguan.mapper.model.EventReminderStatusRow">
+        <constructor>
+            <idArg column="open" javaType="java.lang.Boolean"/>
+            <arg column="confirmed" javaType="java.lang.Boolean"/>
+            <arg column="wechat" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
     <!--
       满员提醒（full）和定时提醒的触发条件互斥：
       满员提醒要求没填发车时间且已坐满，定时提醒要求还没到发车时间。
@@ -88,6 +106,36 @@
         JOIN auth_identities i ON i.user_id = m.user_id AND i.provider = 'wechat_mini' AND i.provider_scope = #{appId}
         WHERE c.id = #{carId} AND m.user_id = #{userId} AND m.left_at IS NULL
           AND (c.starts_at IS NULL OR c.starts_at &gt; UTC_TIMESTAMP(6)) AND c.status IN ('recruiting', 'locked')
+    </select>
+
+    <!--
+      诊断用：每个条件单独成列，不塞进 WHERE。
+      selectCarEligibility 查不到就返回 null，service 分不清「没上车」还是「已满员」；
+      这里把原因拆开，前端才能对未订阅的用户给出准确提示。
+      车队不存在时仍返回 null（整行没有）。
+    -->
+    <select id="selectCarReminderStatus" resultMap="CarReminderStatusRow">
+        SELECT (c.status IN ('recruiting', 'locked')
+                AND (c.starts_at IS NULL OR c.starts_at &gt; UTC_TIMESTAMP(6))) AS open,
+               EXISTS(SELECT 1 FROM car_members m
+                      WHERE m.car_id = c.id AND m.user_id = #{userId} AND m.left_at IS NULL) AS member,
+               EXISTS(SELECT 1 FROM auth_identities i
+                      WHERE i.user_id = #{userId} AND i.provider = 'wechat_mini'
+                        AND i.provider_scope = #{appId}) AS wechat,
+               c.starts_at IS NULL AS unscheduled,
+               (c.starts_at IS NOT NULL OR c.capacity &gt; (
+                   SELECT COUNT(*) FROM car_members a WHERE a.car_id = c.id AND a.left_at IS NULL)) AS has_room
+        FROM car_sessions c WHERE c.id = #{carId}
+    </select>
+
+    <select id="selectEventReminderStatus" resultMap="EventReminderStatusRow">
+        SELECT (e.status IN ('registration_open', 'drawn') AND e.starts_at &gt; UTC_TIMESTAMP(6)) AS open,
+               EXISTS(SELECT 1 FROM event_registrations r
+                      WHERE r.event_id = e.id AND r.user_id = #{userId} AND r.status = 'confirmed') AS confirmed,
+               EXISTS(SELECT 1 FROM auth_identities i
+                      WHERE i.user_id = #{userId} AND i.provider = 'wechat_mini'
+                        AND i.provider_scope = #{appId}) AS wechat
+        FROM events e WHERE e.id = #{eventId}
     </select>
 
     <select id="selectDueCarReminders" resultMap="CarReminderDueRow">
