@@ -1,6 +1,5 @@
 package cn.jiuguan.dto;
 
-import cn.jiuguan.PlayerStatistics;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +11,7 @@ public record CarDetail(
     CarRoundView currentRound,
     List<CarScoreView> scores,
     boolean scoringEnabled,
-    Map<String, PlayerStatistics.Badges> achievementBadges,
+    Map<String, PlayerBadges> achievementBadges,
     boolean automaticallyDisbanded,
     Instant autoConfirmAt,
     boolean autoConfirmedAndDisbanded) {}

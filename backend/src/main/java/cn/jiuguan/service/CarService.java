@@ -2,7 +2,6 @@ package cn.jiuguan.service;
 
 import cn.jiuguan.common.Player;
 import cn.jiuguan.EventScoreSocket;
-import cn.jiuguan.PlayerStatistics;
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.common.RecruitingCarConflict;
 import cn.jiuguan.dto.CarCreate;
@@ -66,13 +65,13 @@ public class CarService {
     private final AuditEventMapper audits;
     private final AppUserMapper users;
     private final AccountService accounts;
-    private final PlayerStatistics statistics;
+    private final PlayerStatisticsService statistics;
     private final EventScoreSocket socket;
 
     public CarService(CarSessionMapper sessions, CarMemberMapper members, CarRoundMapper rounds,
                       CarRoundPlayerMapper players, CarInvitationMapper invitations,
                       CarDailySequenceMapper dailySequences, AuditEventMapper audits, AppUserMapper users,
-                      AccountService accounts, PlayerStatistics statistics, EventScoreSocket socket) {
+                      AccountService accounts, PlayerStatisticsService statistics, EventScoreSocket socket) {
         this.sessions = sessions;
         this.members = members;
         this.rounds = rounds;

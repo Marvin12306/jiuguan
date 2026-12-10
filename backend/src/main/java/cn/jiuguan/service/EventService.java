@@ -4,7 +4,6 @@ import cn.jiuguan.common.Player;
 import cn.jiuguan.dto.EventTeam;
 import cn.jiuguan.dto.EventTemplate;
 import cn.jiuguan.EventScoreSocket;
-import cn.jiuguan.PlayerStatistics;
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.dto.EventCancelRequest;
 import cn.jiuguan.dto.EventChampionTeam;
@@ -93,7 +92,7 @@ public class EventService {
     private final EventTemplateService templates;
     private final EventTeamService teams;
     private final EventScoreService scores;
-    private final PlayerStatistics statistics;
+    private final PlayerStatisticsService statistics;
     private final EventScoreSocket socket;
 
     public EventService(EventMapper events, EventRegistrationMapper registrations,
@@ -101,7 +100,7 @@ public class EventService {
                         EventReserveInvitationMapper reserveInvitations, EventDrawViewMapper drawViews,
                         AuditEventMapper audits, AppUserMapper users, AccountService accounts,
                         EventTemplateService templates, EventTeamService teams, EventScoreService scores,
-                        PlayerStatistics statistics, EventScoreSocket socket) {
+                        PlayerStatisticsService statistics, EventScoreSocket socket) {
         this.events = events;
         this.registrations = registrations;
         this.ruleVersions = ruleVersions;
