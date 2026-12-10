@@ -49,7 +49,7 @@
           <button wx:if="{{canEditCar}}" class="compact" data-row="car-{{item.playerId}}" bindtap="toggleRank" aria-expanded="{{selectedRow === 'car-' + item.playerId}}">{{item.rank ? '第 ' + item.rank + ' 名' : '选名次'}}</button>
           <text wx:else class="muted">{{item.rank ? '第 ' + item.rank + ' 名' : '待登记'}}</text>
         </view>
-        <template wx:if="{{canEditCar && selectedRow === 'car-' + item.playerId}}" is="ranks" data="{{options:item.options,player:item.playerId,roundId:round.id,selectedRank:item.rank,rankError:rankError,busy:busy}}" />
+        <template wx:if="{{canEditCar && selectedRow === 'car-' + item.playerId}}" is="ranks" data="{{options:item.options,player:item.playerId,roundId:round.id,version:item.version,selectedRank:item.rank,rankError:rankError,busy:busy}}" />
       </view>
     </view>
     <view wx:if="{{carActions.length}}" class="card action-grid">

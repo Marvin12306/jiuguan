@@ -243,7 +243,7 @@ Page({
   },
   async chooseRank(event) {
     if(this.data.busy) return;
-    const {desk,game,round,player,rank,clear} = event.currentTarget.dataset;
+    const {desk,game,round,player,rank,clear,version} = event.currentTarget.dataset;
     const table = this.data.desks.find(item => String(item.id)===String(desk));
     const isEvent = this.data.kind==="events";
     const current = isEvent ? table?.open && String(table.nextGame)===String(game)
@@ -258,12 +258,18 @@ Page({
       : `${this.path}/rounds/${round}/players/${player}`;
     this.setData({busy:true,rankError:""});
     try {
-      if (clear==="yes") await request(path+"?rank="+Number(rank),"DELETE");
-      else await request(path,"PUT",{rank:Number(rank)});
+      const payload = {rank:Number(rank)};
+      if (!isEvent && version != null && version !== "") payload.version = Number(version);
+      const query = "?" + Object.entries(payload).map(([key,value]) => key+"="+value).join("&");
+      if (clear==="yes") await request(path+query,"DELETE");
+      else await request(path,"PUT",payload);
       this.setData({selectedRow:""});
       await this.load();
     } catch (error) {
-      if (error.status===409) await this.load();
+      if (error.status===409) {
+        await this.load();
+        if (!isEvent) wx.showToast({title:"成绩已变动，请重新选择",icon:"none"});
+      }
       this.setData({rankError:error.message});
     } finally {
       this.setData({busy:false});
