@@ -158,4 +158,12 @@
         UPDATE event_stages SET status = 'running' WHERE id = #{stageId} AND status = 'drawn'
     </update>
 
+    <!-- game_limit 与 points_threshold 二选一，另一个传 null。 -->
+    <update id="updateForRedraw">
+        UPDATE event_stages
+        SET kind = #{kind}, game_limit = #{gameLimit,jdbcType=SMALLINT},
+            points_threshold = #{pointsThreshold,jdbcType=SMALLINT}, status = #{status}
+        WHERE id = #{stageId}
+    </update>
+
 </mapper>

@@ -140,4 +140,15 @@ public interface AuditEventMapper extends BaseMapper<AuditEvent> {
     int insertPasswordChanged(@Param("actorId") long actorId,
                               @Param("action") String action,
                               @Param("objectKey") String objectKey);
+
+    /** 抽签发布或因人数不足被拦下；抽签没有操作者，actor 为空。 */
+    int insertDrawAudit(@Param("eventId") long eventId,
+                        @Param("blocked") boolean blocked,
+                        @Param("objectKey") String objectKey);
+
+    /** 奖励方案与发放记录的动作流水，object_type 固定为 event_reward。 */
+    int insertRewardAudit(@Param("eventId") long eventId,
+                          @Param("actorId") long actorId,
+                          @Param("action") String action,
+                          @Param("objectKey") String objectKey);
 }

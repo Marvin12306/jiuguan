@@ -117,4 +117,14 @@
         VALUES (#{actorId}, #{action}, 'player', #{objectKey})
     </insert>
 
+    <insert id="insertDrawAudit">
+        INSERT INTO audit_events(event_id, action, object_type, object_key)
+        VALUES (#{eventId}, IF(#{blocked}, 'event.draw_blocked', 'event.draw_published'), 'event_draw', #{objectKey})
+    </insert>
+
+    <insert id="insertRewardAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key)
+        VALUES (#{eventId}, #{actorId}, #{action}, 'event_reward', #{objectKey})
+    </insert>
+
 </mapper>

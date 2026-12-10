@@ -1,6 +1,5 @@
 package cn.jiuguan.dto;
 
-import cn.jiuguan.EventTeams;
 import cn.jiuguan.PlayerStatistics;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +14,7 @@ public record EventDetail(
     List<EventDrawRound> rounds,
     List<EventRegistrant> registrants,
     Map<String, PlayerStatistics.Badges> achievementBadges,
-    List<EventTeams.Team> teams,
+    List<EventTeam> teams,
     List<EventTeamStanding> teamStandings,
     boolean canEdit,
     String editVersion) {}

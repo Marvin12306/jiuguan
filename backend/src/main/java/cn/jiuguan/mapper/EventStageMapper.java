@@ -1,9 +1,12 @@
 package cn.jiuguan.mapper;
 
+import cn.jiuguan.entity.EventStage;
 import cn.jiuguan.mapper.model.EventHistoryTableRow;
+import cn.jiuguan.mapper.model.EventScoreResultRow;
 import cn.jiuguan.mapper.model.EventStageRow;
 import cn.jiuguan.mapper.model.EventStageStandingRow;
 import cn.jiuguan.mapper.model.EventTableRow;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 
@@ -14,7 +17,7 @@ import org.apache.ibatis.annotations.Param;
  * 和 {@code TeamRankOrder}（团队总分相同时的决胜顺序）。跨命名空间 include 见
  * EventTableSeatMapper.xml 和 EventDrawViewMapper.xml。
  */
-public interface EventStageMapper {
+public interface EventStageMapper extends BaseMapper<EventStage> {
 
     /** 局号最大的阶段。赛事还没分桌时返回 null。 */
     EventStageRow selectCurrent(@Param("eventId") long eventId);
@@ -25,7 +28,7 @@ public interface EventStageMapper {
     List<Long> selectSettledQualifiers(@Param("stageId") long stageId);
 
     /** 决赛最终名次，取最新一次结算修订。 */
-    List<cn.jiuguan.mapper.model.EventScoreResultRow> selectFinalResults(@Param("eventId") long eventId);
+    List<EventScoreResultRow> selectFinalResults(@Param("eventId") long eventId);
 
     /** 历史页：有已确认对局的桌。 */
     List<EventHistoryTableRow> selectHistoryTables(@Param("eventId") long eventId);
@@ -44,6 +47,13 @@ public interface EventStageMapper {
                           @Param("actor") long actor);
 
     int complete(@Param("stageId") long stageId);
+
+    /** 报名延期后复用待定阶段：改赛制参数和状态，阶段 ID 不变。 */
+    int updateForRedraw(@Param("stageId") long stageId,
+                        @Param("kind") String kind,
+                        @Param("gameLimit") Integer gameLimit,
+                        @Param("pointsThreshold") Integer pointsThreshold,
+                        @Param("status") String status);
 
     int markRunning(@Param("stageId") long stageId);
 }

@@ -52,4 +52,8 @@
         LIMIT 1
     </update>
 
+    <update id="assignTeam">
+        UPDATE event_registrations SET team_id = #{teamId} WHERE id = #{registration}
+    </update>
+
 </mapper>

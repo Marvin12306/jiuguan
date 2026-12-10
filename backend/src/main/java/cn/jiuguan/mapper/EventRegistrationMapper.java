@@ -11,6 +11,9 @@ public interface EventRegistrationMapper extends BaseMapper<EventRegistration> {
 
     String selectStatus(@Param("eventId") long eventId, @Param("userId") long userId);
 
+    /** 随机分队时把报名挂到新建的战队上。 */
+    int assignTeam(@Param("registration") long registration, @Param("teamId") long teamId);
+
     int countConfirmed(@Param("eventId") long eventId);
 
     List<EventRegistrantRow> selectRegistrants(@Param("eventId") long eventId);

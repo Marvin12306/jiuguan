@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventTeamMapper">
+
+    <resultMap id="EventTeamMemberRow" type="cn.jiuguan.mapper.model.EventTeamMemberRow">
+        <constructor>
+            <idArg column="team_id" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="member" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectMembers" resultMap="EventTeamMemberRow">
+        SELECT CAST(t.id AS CHAR) AS team_id, t.name, u.display_name AS member
+        FROM event_teams t
+        LEFT JOIN event_registrations r ON r.team_id = t.id AND r.status = 'confirmed'
+        LEFT JOIN app_users u ON u.id = r.user_id
+        WHERE t.event_id = #{eventId}
+        ORDER BY t.id, r.id
+    </select>
+
+    <select id="selectJoinable" resultType="java.lang.Long">
+        SELECT t.id FROM event_teams t
+        WHERE t.event_id = #{eventId} AND t.id = #{teamId}
+          AND (SELECT COUNT(*) FROM event_registrations r
+               WHERE r.team_id = t.id AND r.status = 'confirmed') &lt; #{size}
+    </select>
+
+    <select id="countByEvent" resultType="long">
+        SELECT COUNT(*) FROM event_teams WHERE event_id = #{eventId}
+    </select>
+
+    <select id="existsName" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM event_teams WHERE event_id = #{eventId} AND LOWER(name) = LOWER(#{name}))
+    </select>
+
+    <delete id="deleteEmpty">
+        DELETE FROM event_teams
+        WHERE event_id = #{eventId} AND NOT EXISTS (
+            SELECT 1 FROM event_registrations r WHERE r.team_id = event_teams.id
+        )
+    </delete>
+
+</mapper>

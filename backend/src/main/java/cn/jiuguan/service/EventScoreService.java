@@ -1,8 +1,7 @@
 package cn.jiuguan.service;
 
 import cn.jiuguan.common.Player;
-import cn.jiuguan.EventDraws;
-import cn.jiuguan.EventRewards;
+import cn.jiuguan.common.DrawEntry;
 import cn.jiuguan.EventScoreSocket;
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.dto.EventScoreDesk;
@@ -64,13 +63,13 @@ public class EventScoreService {
     private final EventTableSeatMapper seats;
     private final AuditEventMapper audits;
     private final AccountService accounts;
-    private final EventDraws draws;
-    private final EventRewards rewards;
+    private final EventDrawService draws;
+    private final EventRewardService rewards;
     private final EventScoreSocket socket;
 
     public EventScoreService(EventMapper events, EventStageMapper stages, EventGameMapper games,
                              EventTableSeatMapper seats, AuditEventMapper audits, AccountService accounts,
-                             EventDraws draws, EventRewards rewards, EventScoreSocket socket) {
+                             EventDrawService draws, EventRewardService rewards, EventScoreSocket socket) {
         this.events = events;
         this.stages = stages;
         this.games = games;
@@ -252,7 +251,7 @@ public class EventScoreService {
 
     /** 本阶段所有桌都打完才结算：写阶段排名、决赛名次，然后抽下一轮或公开结果。 */
     private void settle(long event, long actor, EventStageRow stage, List<EventTableRow> tables) {
-        var advancing = new ArrayList<EventDraws.Entry>();
+        var advancing = new ArrayList<DrawEntry>();
         boolean teamRound = tables.getFirst().advanceCount() > 0 && events.isTeamAdvancement(event);
         Set<Long> teamQualifiers = teamRound ? teamQualifiers(event, stage, tables) : Set.of();
         for (EventTableRow table : tables) {
@@ -262,7 +261,7 @@ public class EventScoreService {
                 boolean advanced = teamRound
                     ? teamQualifiers.contains(standing.registration())
                     : index < table.advanceCount();
-                if (advanced) advancing.add(new EventDraws.Entry(standing.registration(), standing.snapshot()));
+                if (advanced) advancing.add(new DrawEntry(standing.registration(), standing.snapshot()));
                 stages.insertStanding(new EventStageStandingRow(event, stage.id(), standing.registration(),
                     index + 1, standing.points(), standing.ranks().toString(), standing.last(),
                     teamRound ? TEAM_TIE_BREAK

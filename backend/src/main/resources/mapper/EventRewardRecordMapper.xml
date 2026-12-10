@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventRewardRecordMapper">
+
+    <resultMap id="EventRewardPayout" type="cn.jiuguan.dto.EventRewardPayout">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="final_rank" javaType="_int"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="kind" javaType="java.lang.String"/>
+            <arg column="amount_fen" javaType="java.lang.Long"/>
+            <arg column="goods_name" javaType="java.lang.String"/>
+            <arg column="quantity" javaType="java.lang.Integer"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="note" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventRewardEventRow" type="cn.jiuguan.mapper.model.EventRewardEventRow">
+        <constructor>
+            <idArg column="organizer_id" javaType="java.lang.Long"/>
+            <arg column="locked" javaType="java.lang.Boolean"/>
+            <arg column="before_start" javaType="java.lang.Boolean"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 作废的记录不展示；note 是否可见由 Service 按权限决定。 -->
+    <select id="selectByEvent" resultMap="EventRewardPayout">
+        SELECT CAST(rr.id AS CHAR) AS id, p.final_rank, u.display_name, p.kind,
+               p.amount_fen, p.goods_name, p.quantity, rr.status, rr.note
+        FROM event_reward_records rr
+        JOIN event_prize_items p ON p.id = rr.prize_item_id
+        JOIN event_final_results f ON f.id = rr.final_result_id
+        JOIN event_registrations r ON r.id = f.registration_id
+        JOIN app_users u ON u.id = r.user_id
+        WHERE rr.event_id = #{eventId} AND rr.status &lt;&gt; 'void'
+        ORDER BY p.final_rank, p.id
+    </select>
+
+    <!-- before_start 是按当前时间算的，不落库。 -->
+    <select id="selectEvent" resultMap="EventRewardEventRow">
+        SELECT organizer_id, prize_locked_at IS NOT NULL AS locked,
+               starts_at &gt; UTC_TIMESTAMP(6) AS before_start, status
+        FROM events WHERE id = #{eventId}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="selectPool" resultType="long">
+        SELECT pool_fen FROM event_prize_balances WHERE event_id = #{eventId}
+    </select>
+
+    <select id="selectStatus" resultType="java.lang.String">
+        SELECT status FROM event_reward_records WHERE event_id = #{eventId} AND id = #{payout}
+    </select>
+
+    <!-- issued_at 只在状态变成 issued 时写，回退到 pending 会清空。 -->
+    <update id="updateStatus">
+        UPDATE event_reward_records
+        SET status = #{status}, note = #{note,jdbcType=VARCHAR}, recorded_by = #{actor},
+            issued_at = IF(#{status} = 'issued', UTC_TIMESTAMP(6), NULL)
+        WHERE event_id = #{eventId} AND id = #{payout}
+    </update>
+
+    <update id="lockAtStart">
+        UPDATE events SET prize_locked_at = starts_at
+        WHERE id = #{eventId} AND prize_locked_at IS NULL AND starts_at &lt;= UTC_TIMESTAMP(6)
+          AND status IN ('drawn', 'running')
+    </update>
+
+    <!-- 只取最新一次结算修订（result_revision = 1）的最终名次。 -->
+    <insert id="createPayouts">
+        INSERT INTO event_reward_records(event_id, prize_item_id, final_result_id)
+        SELECT p.event_id, p.id, f.id
+        FROM event_prize_items p
+        JOIN events ev ON ev.id = p.event_id
+        JOIN event_final_results f ON f.event_id = p.event_id AND f.final_rank = p.final_rank
+             AND f.result_revision = 1
+        WHERE p.event_id = #{eventId} AND ev.prize_locked_at IS NOT NULL
+    </insert>
+
+</mapper>

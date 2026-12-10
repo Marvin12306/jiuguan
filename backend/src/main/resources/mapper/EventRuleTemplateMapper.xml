@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventRuleTemplateMapper">
+
+    <resultMap id="EventTemplate" type="cn.jiuguan.dto.EventTemplate">
+        <constructor>
+            <idArg column="id" javaType="_int"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="version" javaType="_int"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="regular_games" javaType="_int"/>
+            <arg column="advance_per_table" javaType="java.lang.Integer"/>
+            <!-- 库里 check 赛制存成 fixed_games + final_games=5，check_threshold 有值才归一成 check_bo5。 -->
+            <arg column="final_kind" javaType="java.lang.String"/>
+            <arg column="final_games" javaType="java.lang.Integer"/>
+            <arg column="final_threshold" javaType="java.lang.Integer"/>
+            <arg column="single_table" javaType="_boolean"/>
+            <arg column="source_url" javaType="java.lang.String"/>
+            <arg column="custom" javaType="_boolean"/>
+            <arg column="check_threshold" javaType="java.lang.Integer"/>
+            <arg column="team_mode" javaType="java.lang.String"/>
+            <arg column="team_size" javaType="java.lang.Integer"/>
+            <arg column="teammates_together" javaType="java.lang.Boolean"/>
+            <arg column="advance_by_team_score" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="TemplateColumns">
+        SELECT id, code, version, title, regular_games, advance_per_table,
+               IF(check_threshold IS NULL, final_kind, 'check_bo5') AS final_kind,
+               final_games, final_threshold, single_table, source_url,
+               (owner_id IS NOT NULL) AS custom, check_threshold,
+               team_mode, team_size, teammates_together, advance_by_team_score
+        FROM event_rule_templates
+    </sql>
+
+    <select id="selectVisible" resultMap="EventTemplate">
+        <include refid="TemplateColumns"/>
+        WHERE owner_id IS NULL OR owner_id = #{owner}
+        ORDER BY owner_id IS NOT NULL, id
+    </select>
+
+    <select id="selectAllowed" resultMap="EventTemplate">
+        <include refid="TemplateColumns"/>
+        WHERE id = #{id} AND (owner_id IS NULL OR owner_id = #{owner})
+    </select>
+
+    <!--
+      单桌赛不看常规局数和晋级人数（它们为空），所以用 #{singleTable} 短路；
+      其余可空列用 &lt;=&gt; 做 NULL 安全比较，参数相同才算重复。
+    -->
+    <select id="selectDuplicateTitle" resultType="java.lang.String">
+        SELECT title FROM event_rule_templates
+        WHERE (owner_id IS NULL OR owner_id = #{owner}) AND single_table = #{singleTable}
+          AND (#{singleTable} OR (regular_games = #{regularGames} AND advance_per_table &lt;=&gt; #{advancePerTable,jdbcType=SMALLINT}))
+          AND final_kind = #{finalKind} AND final_games &lt;=&gt; #{finalGames,jdbcType=SMALLINT}
+          AND final_threshold &lt;=&gt; #{finalThreshold,jdbcType=SMALLINT} AND check_threshold &lt;=&gt; #{checkThreshold,jdbcType=SMALLINT}
+          AND team_mode = #{teamMode} AND team_size &lt;=&gt; #{teamSize,jdbcType=SMALLINT}
+          AND teammates_together &lt;=&gt; #{teammatesTogether,jdbcType=BOOLEAN} AND advance_by_team_score = #{advanceByTeamScore}
+        ORDER BY owner_id IS NOT NULL, id
+        LIMIT 1
+    </select>
+
+</mapper>

@@ -1,8 +1,8 @@
 package cn.jiuguan.service;
 
 import cn.jiuguan.common.Player;
-import cn.jiuguan.EventTeams;
-import cn.jiuguan.EventTemplates;
+import cn.jiuguan.dto.EventTeam;
+import cn.jiuguan.dto.EventTemplate;
 import cn.jiuguan.EventScoreSocket;
 import cn.jiuguan.PlayerStatistics;
 import cn.jiuguan.common.Problems;
@@ -90,8 +90,8 @@ public class EventService {
     private final AuditEventMapper audits;
     private final AppUserMapper users;
     private final AccountService accounts;
-    private final EventTemplates templates;
-    private final EventTeams teams;
+    private final EventTemplateService templates;
+    private final EventTeamService teams;
     private final EventScoreService scores;
     private final PlayerStatistics statistics;
     private final EventScoreSocket socket;
@@ -100,7 +100,7 @@ public class EventService {
                         EventRuleVersionMapper ruleVersions, EventSponsorshipMapper sponsorships,
                         EventReserveInvitationMapper reserveInvitations, EventDrawViewMapper drawViews,
                         AuditEventMapper audits, AppUserMapper users, AccountService accounts,
-                        EventTemplates templates, EventTeams teams, EventScoreService scores,
+                        EventTemplateService templates, EventTeamService teams, EventScoreService scores,
                         PlayerStatistics statistics, EventScoreSocket socket) {
         this.events = events;
         this.registrations = registrations;
@@ -205,17 +205,17 @@ public class EventService {
         if (opens != null && !opens.isBefore(closes))
             throw badRequest("报名开始须早于报名截止");
 
-        EventTemplates.Template template = templates.allowed(input.templateId(), actor);
+        EventTemplate template = templates.allowed(input.templateId(), actor);
         Integer size = template.teamSize();
         if (size != null && (input.capacity() % size != 0 || input.capacity() / size < 2))
             throw badRequest("按模板配置，参赛人数须能整分且至少有两队");
         if (template.singleTable() && input.capacity() != 8)
             throw badRequest("单桌赛须设置 8 个参赛名额");
         if ((template.custom() || template.checkThreshold() != null) && !template.singleTable()
-            && (input.capacity() == 8 || !EventTemplates.canReachFinal(input.capacity(), template.advancePerTable())))
+            && (input.capacity() == 8 || !EventTemplateService.canReachFinal(input.capacity(), template.advancePerTable())))
             throw badRequest("该人数和晋级规则无法产生 8 人决赛");
         if (template.advanceByTeamScore()
-            && !EventTemplates.canReachTeamFinal(input.capacity(), template.advancePerTable(), size))
+            && !EventTemplateService.canReachTeamFinal(input.capacity(), template.advancePerTable(), size))
             throw badRequest("该人数与晋级配额无法让整队晋级至八人决赛");
         if (Boolean.TRUE.equals(template.teammatesTogether()) && input.capacity() % 8 != 0)
             throw badRequest("同队选手同桌时，参赛人数须为 8 的倍数");
