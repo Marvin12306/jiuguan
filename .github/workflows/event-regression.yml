@@ -72,6 +72,12 @@ jobs:
           }
           assert.notEqual(shareLobby("cars").imageUrl, shareLobby("events").imageUrl);
           JS
+      # 小程序页面跑不了 Node，这个脚本用 Module._load 拦截依赖、mock 全局 wx 和 Page，
+      # 直接调用页面配置里的方法，验证未订阅用户的提醒提示和主动建议的频次控制。
+      # 只在小程序分支有意义：main 的 miniapp/ 只有 project.private.config.json。
+      - name: Check mini-program reminder prompts
+        if: github.ref_name == 'release/personal-miniapp' || github.base_ref == 'release/personal-miniapp'
+        run: node backend/scripts/miniapp_reminder_prompt_smoke.cjs
       - name: Build backend
         run: mvn -B -f backend/pom.xml package
       - name: Run car, event, moderation and WebSocket regression against MySQL

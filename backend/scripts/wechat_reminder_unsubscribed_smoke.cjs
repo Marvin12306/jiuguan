@@ -129,8 +129,8 @@ async function run() {
   // bystander 上车前先看 option：它还不是成员，应当什么都拿不到。
   const beforeJoin = await option(fullCar, bystander.token);
   console.log(`  bystander option（未加入车队）: ${JSON.stringify(beforeJoin)}`);
-  assert.deepEqual(beforeJoin,{templateId:null,subscribed:false,kind:null});
-  note("不是车队成员时 option 全为空，不会误显示订阅入口");
+  assert.deepEqual(beforeJoin,{templateId:null,subscribed:false,kind:null,reason:"not_member"});
+  note("不是车队成员时 option 不给 templateId，reason 说明原因");
 
   // bystander 上车，凑满 3 人触发满员提醒。
   await call("/cars/"+fullCar+"/join","POST",{},bystander.token,204);
@@ -138,6 +138,7 @@ async function run() {
   console.log(`  bystander option（满员后）: ${JSON.stringify(bystanderOption)}`);
   assert.equal(bystanderOption.subscribed,false);
   assert.equal(bystanderOption.templateId,null,"满员后不能再订阅满员提醒");
+  assert.equal(bystanderOption.reason,"full");
   note("满员后未订阅者的 templateId 为 null，无法再订阅");
 
   const sent = await untilCount(1);
@@ -169,8 +170,8 @@ async function run() {
   await call("/cars/"+noWechatCar+"/join","POST",{},noWechat.token,204);
   const noWechatOption = await option(noWechatCar, noWechat.token);
   console.log(`  option: ${JSON.stringify(noWechatOption)}`);
-  assert.deepEqual(noWechatOption,{templateId:null,subscribed:false,kind:null});
-  note("没绑微信时 templateId 为 null，前端不显示订阅按钮");
+  assert.deepEqual(noWechatOption,{templateId:null,subscribed:false,kind:null,reason:"no_wechat"});
+  note("没绑微信时 templateId 为 null，reason 为 no_wechat");
 
   // 直接调订阅接口应当被拒，而不是静默写入一条永远发不出去的订阅。
   const rejected = await call(reminder(noWechatCar),"POST",{},noWechat.token,409);

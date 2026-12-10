@@ -16,7 +16,7 @@ function confirmAction({title,content,confirmText="确认",cancelText="取消",d
 }
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,showInvite:false,inviteBusy:false },
+  data:{ busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false },
   onLoad(options) {
     if (!["cars","events"].includes(options.type) || !/^\d+$/.test(options.id || "")) {
       this.setData({ error:"记录地址无效" }); return;
@@ -38,12 +38,12 @@ Page({
     const sync = versionedRefresh(() => request(this.path+"/refresh-version"),refresh);
     this.stopScoreWatch = watchScores(this.path, pushed => available() ? sync(pushed) : false);
     await this.load();
-    if (suggestReminder) {
-      await this.reminderLoad;
-      if (generation===this.visibilityGeneration) {
-        this.pendingReminderSuggestion = false;
-        this.suggestCarReminder();
-      }
+    // 带参进来（建车后跳转）时必定建议；其余情况对未订阅且可订阅的用户主动建议一次，
+    // 同一个车队/赛事只弹一次。join/registration 成功后自己会调用 suggestReminder(true)，不经过这里。
+    await this.reminderLoad;
+    if (generation===this.visibilityGeneration) {
+      if (suggestReminder) this.pendingReminderSuggestion = false;
+      this.suggestReminder(Boolean(suggestReminder));
     }
   },
   onHide() {
@@ -93,7 +93,6 @@ Page({
         if(detail.scoringEnabled && round.status==="open") carActions.push({key:"confirm",label:"确认本局",disabled:carScores.length!==8||carScores.some(score=>!score.rank)});
         if(!detail.scoringEnabled || round.status==="confirmed") carActions.push({key:"disband",label:"解散车队"});
       } else if(activeCar && joined && !leaveBlocked) carActions.push({key:"leave",label:deferLeave?"下车":"退出约局"});
-      const reminderEligible=isCar&&joined&&activeCar || !isCar&&detail.myRegistration==="confirmed";
       const achievementBadges = detail.achievementBadges || {};
       const achievementThemes = Object.fromEntries(Object.entries(achievementBadges).map(([id, badges]) => {
         const trim = badges.goldenDriver ? " achievement-driver-trim" : "";
@@ -148,10 +147,12 @@ Page({
         button:canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
         joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":""
       });
-      if (!reminderEligible || !background) {
-        this.setData({reminder:null,reminderError:"",reminderAuthorized:false});
+      // 提醒状态每次都读：未订阅的用户也要能拿到「为什么还不能订阅」的提示，
+      // 后端用 reason 区分（没上车 / 没绑微信 / 已满员 / 已结束），前端据此给文案。
+      if (!background) {
+        this.setData({reminder:null,reminderError:"",reminderAuthorized:false,reminderHint:""});
       }
-      this.reminderLoad = reminderEligible ? this.loadReminder(revision) : null;
+      this.reminderLoad = this.loadReminder(revision);
     } catch (error) {
       if (signedIn && error.status===401 && !wx.getStorageSync(sessionKey) && revision===this.detailRevision) {
         if (background && this.data.busy) return false;
@@ -166,18 +167,34 @@ Page({
       }
     }
   },
+  // 不可订阅时给未订阅用户的提示。closed 和 unconfigured 不提示：
+  // 车队已发车/解散、赛事已结束没必要再提醒订阅；模板没配是运维问题，不该暴露给用户。
+  reminderBlockedHint(reason) {
+    const isCar = this.data.kind === "cars";
+    if (reason === "not_member") return isCar ? "加入约局后可以订阅微信提醒。" : "报名成功后可以订阅开赛提醒。";
+    if (reason === "no_wechat") return "绑定微信后可以订阅提醒。";
+    if (reason === "full") return "车队已满员，下次记得提前订阅。";
+    return "";
+  },
   async loadReminder(revision) {
     const generation = this.visibilityGeneration;
     const writeRevision = this.reminderWriteRevision;
     const current = () => revision===this.detailRevision && generation===this.visibilityGeneration
       && writeRevision===this.reminderWriteRevision && !this.data.reminderBusy;
+    // 未登录不请求接口（会 401），直接在本地给出提示。
+    if (!wx.getStorageSync(sessionKey)) {
+      if (current()) this.setData({reminder:null,reminderError:"",reminderAuthorized:false,
+        reminderHint:"登录后可以订阅微信提醒。"});
+      return;
+    }
     try {
       const reminder = await request(this.path+"/wechat-reminder");
       if (!current()) return;
       const reminderAuthorized = Boolean(reminder?.templateId && this.authorizedReminderTemplate===reminder.templateId);
-      this.setData({reminder,reminderError:"",reminderAuthorized});
+      this.setData({reminder,reminderError:"",reminderAuthorized,
+        reminderHint:this.reminderBlockedHint(reminder?.reason)});
     } catch {
-      if (current()) this.setData({reminderError:"暂时无法读取提醒状态"});
+      if (current()) this.setData({reminderError:"暂时无法读取提醒状态",reminderHint:""});
     }
   },
   selectTeam(event) { this.setData({teamIndex:Number(event.detail.value)}); },
@@ -194,14 +211,13 @@ Page({
     try {
       await request(this.path + (this.data.kind === "cars" ? "/join" : "/registration"),"POST",team);
       const generation = this.visibilityGeneration;
-      this.pendingReminderSuggestion = this.data.kind==="cars";
+      // 车队和赛事加入成功后都建议订阅：报名后立刻能订阅开赛提醒是顺理成章的。
+      this.pendingReminderSuggestion = true;
       await this.load();
-      if (this.data.kind === "cars") {
-        await this.reminderLoad;
-        if (generation===this.visibilityGeneration) {
-          this.pendingReminderSuggestion = false;
-          this.suggestCarReminder();
-        }
+      await this.reminderLoad;
+      if (generation===this.visibilityGeneration) {
+        this.pendingReminderSuggestion = false;
+        this.suggestReminder(true);
       }
     } catch (error) {
       if (error.status===401 && !wx.getStorageSync(sessionKey)) {
@@ -267,16 +283,24 @@ Page({
     }
     await this.mutate(this.path+"/rounds/"+this.data.round.id+"/"+key,"POST");
   },
-  async suggestCarReminder() {
+  // force=true：建车后或刚加入成功，用户刚做完动作，此刻建议是顺理成章的。
+  // force=false：普通进入页面，主动建议一次；同一个车队/赛事只提示一次，
+  // 用户拒绝或已订阅后不再打扰。
+  async suggestReminder(force) {
     const {reminder, error, reminderBusy} = this.data;
     if (error || reminderBusy || this.reminderDialogOpen || !reminder?.templateId || reminder.subscribed) return;
+    const key = `jiuguan-reminder-suggested-${this.data.kind}-${this.path.split("/").pop()}`;
+    if (!force && wx.getStorageSync(key)) return;
     this.reminderDialogOpen = true;
     try {
       const approved = await confirmAction({
         title:"订阅微信提醒",
-        content:reminder.kind === "full" ? "车队人满时，微信会通知你。" : "约局开打前，微信会提醒你。",
+        content:reminder.kind === "full" ? "车队人满时，微信会通知你。"
+          : reminder.kind === "event" ? "赛事开赛时，微信会通知你。" : "约局开打前，微信会提醒你。",
         confirmText:"去订阅",cancelText:"暂不"
       });
+      // 无论选哪个都记下来：拒绝过就不再反复弹窗。
+      wx.setStorageSync(key, true);
       if (approved) await this.subscribeReminder();
     } finally {
       this.reminderDialogOpen = false;
@@ -300,7 +324,7 @@ Page({
       }
       await request(this.path+"/wechat-reminder","POST");
       this.authorizedReminderTemplate=null;
-      this.setData({reminder:{subscribed:true,kind:reminder.kind},reminderAuthorized:false});
+      this.setData({reminder:{subscribed:true,kind:reminder.kind},reminderAuthorized:false,reminderHint:""});
       wx.showToast({title:"提醒已订阅"});
     } catch(error) {
       const approved=this.authorizedReminderTemplate===templateId;

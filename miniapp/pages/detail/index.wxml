@@ -26,14 +26,15 @@
         <button wx:if="{{shareable}}" open-type="share" disabled="{{busy}}">{{canShare ? (kind === 'events' ? '分享参赛邀请' : '分享上车邀请') : '分享详情'}}</button>
       </view>
     </view>
-    <view wx:if="{{reminder.kind || reminderError}}" class="card stack reminder-card">
+    <view wx:if="{{reminder.kind || reminderHint || reminderError}}" class="card stack reminder-card">
       <view class="row reminder-heading">
         <text class="heading">{{reminder.kind === 'full' ? '满员提醒' : reminder.kind === 'event' ? '开赛提醒' : reminder.kind ? '开打提醒' : '微信提醒'}}</text>
         <text wx:if="{{reminder.subscribed}}" class="status-pill">已订阅</text>
       </view>
       <text wx:if="{{reminderError}}" class="reminder-feedback" role="alert">{{reminderError}}</text>
       <text wx:elif="{{reminder.subscribed}}" class="muted">已登记本次微信提醒。</text>
-      <text wx:elif="{{reminder.templateId}}" class="muted">{{reminder.kind === 'full' ? '车队人满时通过微信通知你。' : '开始前通过微信通知你。'}}</text>
+      <text wx:elif="{{reminder.templateId}}" class="muted">{{reminder.kind === 'full' ? '车队人满时通过微信通知你。' : reminder.kind === 'event' ? '赛事开赛时通过微信通知你。' : '开始前通过微信通知你。'}}</text>
+      <text wx:elif="{{reminderHint}}" class="muted">{{reminderHint}}</text>
       <text wx:else class="muted">当前无法订阅。</text>
       <button wx:if="{{reminder.templateId && !reminder.subscribed}}" class="reminder-action" bindtap="subscribeReminder"
         loading="{{reminderBusy}}" disabled="{{busy || reminderBusy}}">{{reminderAuthorized ? '重试登记' : '订阅微信提醒'}}</button>
