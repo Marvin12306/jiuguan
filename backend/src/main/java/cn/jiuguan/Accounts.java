@@ -249,7 +249,7 @@ public class Accounts {
             """).params(actor.id(),administrator?"admin.password_changed":"player.password_changed",Long.toString(actor.id())).update();
     }
 
-    void replacePassword(long id,String password) {
+    public void replacePassword(long id,String password) {
         validatePassword(password);
         int updated=db.sql("UPDATE web_credentials SET password_hash=? WHERE user_id=?")
             .params(passwords.encode(password),id).update();

@@ -1,7 +1,21 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.jiuguan.mapper.AppUserMapper">
+
+    <resultMap id="AdminPlayerRow" type="cn.jiuguan.mapper.model.AdminPlayerRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="game_id" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="is_platform_admin" javaType="java.lang.Boolean"/>
+            <arg column="username" javaType="java.lang.String"/>
+            <arg column="web_password" javaType="java.lang.Boolean"/>
+            <arg column="wechat_bound" javaType="java.lang.Boolean"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
 
     <select id="selectIdForUpdate" resultType="java.lang.Long">
         SELECT id FROM app_users WHERE id = #{userId} FOR UPDATE
@@ -9,6 +23,29 @@
 
     <select id="selectIdByGameId" resultType="java.lang.Long">
         SELECT id FROM app_users WHERE active_game_id = LOWER(#{gameId}) AND status = 'active'
+    </select>
+
+    <select id="selectIdsForUpdate" resultType="java.lang.Long">
+        SELECT id FROM app_users WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <!--
+      网页登录名取自 auth_identities；一个账号最多一个 local 网页身份，所以不需要去重。
+      lock 为真时只锁 app_users 行，auth_identities 只是被读。
+    -->
+    <select id="selectAdminRecord" resultMap="AdminPlayerRow">
+        SELECT u.id, u.display_name, u.game_id, u.status, u.is_platform_admin,
+               i.provider_subject AS username,
+               EXISTS(SELECT 1 FROM web_credentials w WHERE w.user_id = u.id) AS web_password,
+               EXISTS(SELECT 1 FROM auth_identities wi WHERE wi.user_id = u.id AND wi.provider = 'wechat_mini') AS wechat_bound,
+               u.created_at
+        FROM app_users u
+        LEFT JOIN auth_identities i
+          ON i.user_id = u.id AND i.provider = 'web' AND i.provider_scope = 'local'
+        WHERE u.id = #{id}
+        <if test="lock">FOR UPDATE OF u</if>
     </select>
 
 </mapper>

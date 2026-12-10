@@ -95,4 +95,26 @@
                 JSON_OBJECT('registrationId', #{afterRegistrationId}, 'seatNumber', #{afterSeatNumber}))
     </insert>
 
+    <insert id="insertPlayerStatusUpdated">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, 'player.status_updated', 'player', #{objectKey}, #{reason},
+                JSON_OBJECT('status', #{beforeStatus}), JSON_OBJECT('status', #{afterStatus}))
+    </insert>
+
+    <insert id="insertPlayerPermissionsUpdated">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, 'player.permissions_updated', 'player', #{objectKey}, #{reason},
+                JSON_OBJECT('administrator', #{beforeAdministrator}), JSON_OBJECT('administrator', #{afterAdministrator}))
+    </insert>
+
+    <insert id="insertAdminPasswordReset">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, reason)
+        VALUES (#{actorId}, 'admin.password_reset', 'player', #{objectKey}, #{reason})
+    </insert>
+
+    <insert id="insertPasswordChanged">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key)
+        VALUES (#{actorId}, #{action}, 'player', #{objectKey})
+    </insert>
+
 </mapper>

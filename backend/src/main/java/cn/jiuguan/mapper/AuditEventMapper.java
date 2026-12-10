@@ -116,4 +116,28 @@ public interface AuditEventMapper extends BaseMapper<AuditEvent> {
                                   @Param("tableId") long tableId,
                                   @Param("afterRegistrationId") long afterRegistrationId,
                                   @Param("afterSeatNumber") int afterSeatNumber);
+
+    /** 运营变更玩家状态，前后状态各记一份。 */
+    int insertPlayerStatusUpdated(@Param("actorId") long actorId,
+                                  @Param("objectKey") String objectKey,
+                                  @Param("reason") String reason,
+                                  @Param("beforeStatus") String beforeStatus,
+                                  @Param("afterStatus") String afterStatus);
+
+    /** 授予或撤销平台管理员权限。 */
+    int insertPlayerPermissionsUpdated(@Param("actorId") long actorId,
+                                       @Param("objectKey") String objectKey,
+                                       @Param("reason") String reason,
+                                       @Param("beforeAdministrator") boolean beforeAdministrator,
+                                       @Param("afterAdministrator") boolean afterAdministrator);
+
+    /** 运营重置玩家网页密码；不记密码本身，只记动作和理由。 */
+    int insertAdminPasswordReset(@Param("actorId") long actorId,
+                                 @Param("objectKey") String objectKey,
+                                 @Param("reason") String reason);
+
+    /** 玩家或管理员自己改密码。 */
+    int insertPasswordChanged(@Param("actorId") long actorId,
+                              @Param("action") String action,
+                              @Param("objectKey") String objectKey);
 }
