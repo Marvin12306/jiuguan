@@ -1,6 +1,6 @@
 # 酒馆战棋后端
 
-首批可运行接口使用 Java 21、Spring Boot、Spring JDBC、Flyway 和 MySQL 8.4。API 默认监听本机。微信登录、真实附件存储及运营后台其余模块后续实现。当前抽签扫描随 Spring Boot Web 进程启动，独立任务进程后续部署。网页已接入下表接口。
+首批可运行接口使用 Java 21、Spring Boot、MyBatis-Plus、Flyway 和 MySQL 8.4。API 默认监听本机。微信登录、真实附件存储及运营后台其余模块后续实现。当前抽签扫描随 Spring Boot Web 进程启动，独立任务进程后续部署。网页已接入下表接口。
 
 ## 本地运行
 
@@ -26,6 +26,22 @@ PORT=8082 JIUGUAN_SURFACE=admin \
 玩家端使用 `http://127.0.0.1:8081/`，运营后台使用 `http://127.0.0.1:8082/`。两个进程共享 MySQL，登录会话绑定各自端。后台仅接受管理员登录，抽签定时任务只在玩家进程运行。车队、赛事和反馈的原记录在后台内查看。
 
 `V1__baseline.sql` 是原数据库方案的冻结副本，新改动使用新增迁移。首次启动前请选用空库，已有按方案手动建表的库需要独立核对迁移基线。MySQL 的业务连接使用 UTC 和 READ COMMITTED。车队写操作先锁父记录，随后读取最新名单和当前局。
+
+## 代码分层
+
+接口按 `controller / service / mapper / dto / entity` 分层。Mapper 接口在 `cn.jiuguan.mapper`，SQL 在 `src/main/resources/mapper/*.xml`。
+
+| 层 | 职责 |
+|---|---|
+| `controller` | 只做参数绑定与委派，不写业务判断 |
+| `service` | 业务规则、事务边界和状态流转 |
+| `mapper` | 数据访问。单表读写用 MyBatis-Plus 的 `BaseMapper` 和 `LambdaQueryWrapper` |
+| `dto` | 请求体与响应体 |
+| `entity` | 单表实体 |
+
+加锁、CTE、窗口函数、JSON 字段、生成列、复合主键和保留字相关的语句一律写在 XML 里，对应的 Mapper 不继承 `BaseMapper`。生成列不映射成实体字段，避免被写进 INSERT。跨模块传递的当前登录者放在 `common`。
+
+根包 `cn.jiuguan` 只保留启动类、配置、定时任务和 WebSocket 入口。
 
 ## 内置的登录限流与会话清理
 
@@ -130,3 +146,5 @@ python3 scripts/event_smoke.py
 ```
 
 脚本会创建测试账号和车队，验证并发抢位、代填名次、冲突拦截、队长确认、下一局重试、锁定后补位、解散和历史积分。可通过 `JIUGUAN_API` 指定测试 API 地址。
+
+`scripts/` 下还有三个脚本：`moderation_smoke.py` 验证举报与成绩异议，需要用 `JIUGUAN_ADMIN_API` 指向管理端；`score_socket_smoke.cjs` 验证 WebSocket 推送；`wechat_reminder_smoke.cjs` 验证微信订阅提醒，需要另起一个把 `JIUGUAN_WECHAT_API_ORIGIN` 指向本地 mock 的玩家端实例，并提供 `JIUGUAN_TEST_SOCKET`、`JIUGUAN_TEST_MYSQL` 和 `WECHAT_MOCK_PORT`。CI 在 `.github/workflows/event-regression.yml` 里跑前四个。
