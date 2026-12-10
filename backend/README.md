@@ -147,6 +147,6 @@ python3 scripts/event_smoke.py
 
 脚本会创建测试账号和车队，验证并发抢位、代填名次、冲突拦截、队长确认、下一局重试、锁定后补位、解散和历史积分。可通过 `JIUGUAN_API` 指定测试 API 地址。
 
-`scripts/` 下还有这些脚本：`moderation_smoke.py` 验证举报与成绩异议，需要用 `JIUGUAN_ADMIN_API` 指向管理端；`score_socket_smoke.cjs` 验证 WebSocket 推送；`nginx_e2e_smoke.cjs` 验证 nginx 反代行为，需要先用 `nginx_e2e.sh` 起一个用仓库 `deploy/nginx` 配置的反代；`wechat_reminder_smoke.cjs` 与 `wechat_reminder_failure_smoke.cjs` 验证微信订阅提醒的成功路径与失败路径，需要另起一个把 `JIUGUAN_WECHAT_API_ORIGIN` 指向本地 mock 的玩家端实例，并提供 `JIUGUAN_TEST_MYSQL`、`WECHAT_MOCK_PORT`，以及 `JIUGUAN_TEST_SOCKET`（本地）或 `JIUGUAN_TEST_MYSQL_HOST` 等 TCP 参数（CI）。
+`scripts/` 下还有这些脚本：`moderation_smoke.py` 验证举报与成绩异议，需要用 `JIUGUAN_ADMIN_API` 指向管理端；`score_socket_smoke.cjs` 验证 WebSocket 推送；`nginx_e2e_smoke.cjs` 验证 nginx 反代行为，需要先用 `nginx_e2e.sh` 起一个用仓库 `deploy/nginx` 配置的反代；`wechat_reminder_smoke.cjs`、`wechat_reminder_failure_smoke.cjs` 与 `wechat_reminder_unsubscribed_smoke.cjs` 分别验证微信订阅提醒的成功路径、失败路径（token 失效、授权保留、失败后可重订）和未订阅者不收到提醒，需要另起一个把 `JIUGUAN_WECHAT_API_ORIGIN` 指向本地 mock 的玩家端实例，并提供 `JIUGUAN_TEST_MYSQL`、`WECHAT_MOCK_PORT`，以及 `JIUGUAN_TEST_SOCKET`（本地）或 `JIUGUAN_TEST_MYSQL_HOST` 等 TCP 参数（CI）。
 
-CI 在 `.github/workflows/event-regression.yml` 里分三个 job 跑：`event-regression` 跑前四个脚本，`nginx-proxy` 跑 nginx 反代验证，`wechat-reminder` 跑两个微信脚本。两个微信脚本都要把 `JIUGUAN_DRAW_INTERVAL_MS` 调小，默认 5s 超过脚本的等待窗口会假失败。
+CI 在 `.github/workflows/event-regression.yml` 里分三个 job 跑：`event-regression` 跑前四个脚本，`nginx-proxy` 跑 nginx 反代验证，`wechat-reminder` 跑三个微信脚本。三个微信脚本都要把 `JIUGUAN_DRAW_INTERVAL_MS` 调小，默认 5s 超过脚本的等待窗口会假失败。
