@@ -116,3 +116,71 @@ jobs:
           for log in "$RUNNER_TEMP/jiuguan.log" "$RUNNER_TEMP/jiuguan-admin.log"; do
             if test -f "$log"; then echo "===== $log ====="; cat "$log"; fi
           done
+
+  # 上面那个 job 直连 Spring Boot，覆盖不到 nginx 的转发行为。
+  # 这个 job 用仓库里真实的 deploy/nginx 配置起一个反代，验证三件事：
+  #   /ws/ 转发 Host 后 WebSocket 能保持连接、X-Forwarded-For 被覆盖后无法伪造、
+  #   轻量轮询接口有独立额度（共用出口 IP 的玩家不会被误伤）。
+  # 三个断言都按持续速率发请求，一次性突发会落在 burst 缓冲里，测不出差别。
+  nginx-proxy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-root-password
+          MYSQL_DATABASE: jiuguan
+          MYSQL_USER: jiuguan
+          MYSQL_PASSWORD: disposable-test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysql --user=jiuguan --password=disposable-test-password --database=jiuguan --execute='SELECT 1'"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      JIUGUAN_DB_URL: jdbc:mysql://127.0.0.1:3306/jiuguan?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      JIUGUAN_DB_USER: jiuguan
+      JIUGUAN_DB_PASSWORD: disposable-test-password
+      JIUGUAN_ORIGIN: https://jiuguan.astocklab.com:8443
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # 仓库配置用了 http2 on（需要 1.25.1+），alpine 镜像自带自签证书所需的 openssl。
+      - name: Install nginx
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes nginx openssl
+          nginx -v
+      - name: Build backend
+        run: mvn -B -f backend/pom.xml package
+      - name: Start backend and nginx, then verify proxying behaviour
+        shell: bash
+        run: |
+          # 限流按真实值跑：这个 job 验的就是限流行为，不能放宽。
+          PORT=8081 java -jar backend/target/jiuguan-backend-0.1.0-SNAPSHOT.jar > "$RUNNER_TEMP/jiuguan.log" 2>&1 &
+          server_pid=$!
+          nginx_root="$RUNNER_TEMP/nginx"
+          trap 'kill "$server_pid" 2>/dev/null || true; sudo nginx -s stop -c "$nginx_root/nginx.conf" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:8081/api/v1/leaderboards > /dev/null; then break; fi
+            kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan.log"; exit 1; }
+            sleep 1
+          done
+          sudo bash backend/scripts/nginx_e2e.sh "$nginx_root" 8081 \
+            deploy/nginx/jiuguan.astocklab.com.conf "$JIUGUAN_ORIGIN"
+          node backend/scripts/nginx_e2e_smoke.cjs
+      - name: Print logs on failure
+        if: failure()
+        run: |
+          for log in "$RUNNER_TEMP/jiuguan.log" "$RUNNER_TEMP/nginx/logs/error.log"; do
+            if test -f "$log"; then echo "===== $log ====="; cat "$log"; fi
+          done
