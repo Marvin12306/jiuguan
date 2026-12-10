@@ -14,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/event-rule-templates")
-class EventTemplates {
+public class EventTemplates {
     private final JdbcClient db;
     private final Accounts accounts;
     private static final String SELECT="""
@@ -28,7 +28,7 @@ class EventTemplates {
         this.accounts=accounts;
     }
 
-    record Template(int id,String code,int version,String title,int regularGames,Integer advancePerTable,
+    public record Template(int id,String code,int version,String title,int regularGames,Integer advancePerTable,
                     String finalKind,Integer finalGames,Integer finalThreshold,boolean singleTable,String sourceUrl,
                     boolean custom,Integer checkThreshold,String teamMode,Integer teamSize,Boolean teammatesTogether,boolean advanceByTeamScore) {}
     record Create(@NotBlank @Size(max=160) String title,@NotNull Boolean singleTable,
@@ -99,12 +99,12 @@ class EventTemplates {
         return allowed(id,owner);
     }
 
-    Template allowed(long id,long owner) {
+    public Template allowed(long id,long owner) {
         return db.sql(SELECT+" WHERE id=? AND (owner_id IS NULL OR owner_id=?)").params(id,owner)
             .query(EventTemplates::map).optional().orElseThrow(()->invalid("请选择有效赛制"));
     }
 
-    static boolean canReachTeamFinal(int players,int advance,int members) {
+    public static boolean canReachTeamFinal(int players,int advance,int members) {
         while(players>8) {
             if(players%8!=0) return false;
             players=players/8*advance;
@@ -113,7 +113,7 @@ class EventTemplates {
         return players==8;
     }
 
-    static boolean canReachFinal(int size,int advance) {
+    public static boolean canReachFinal(int size,int advance) {
         int count=size;
         while(count>8) {
             int tables=(count+7)/8;

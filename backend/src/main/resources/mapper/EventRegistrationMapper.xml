@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventRegistrationMapper">
+
+    <resultMap id="EventRegistrantRow" type="cn.jiuguan.mapper.model.EventRegistrantRow">
+        <constructor>
+            <idArg column="display_name" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="player_id" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectStatus" resultType="java.lang.String">
+        SELECT status FROM event_registrations WHERE event_id = #{eventId} AND user_id = #{userId}
+    </select>
+
+    <select id="countConfirmed" resultType="int">
+        SELECT COUNT(*) FROM event_registrations WHERE event_id = #{eventId} AND status = 'confirmed'
+    </select>
+
+    <select id="selectRegistrants" resultMap="EventRegistrantRow">
+        SELECT u.display_name, r.status, r.user_id AS player_id
+        FROM event_registrations r
+        JOIN app_users u ON u.id = r.user_id
+        WHERE r.event_id = #{eventId} AND r.status IN ('confirmed', 'waitlisted', 'removed')
+        ORDER BY (r.status = 'confirmed') DESC, r.applied_at, r.id
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO event_registrations(event_id, user_id, status, confirmed_at, team_id)
+        VALUES (#{eventId}, #{userId}, #{status},
+                IF(#{status} = 'confirmed', UTC_TIMESTAMP(6), NULL), #{teamId,jdbcType=BIGINT})
+        ON DUPLICATE KEY UPDATE status = #{status}, applied_at = UTC_TIMESTAMP(6),
+            confirmed_at = IF(#{status} = 'confirmed', UTC_TIMESTAMP(6), NULL), team_id = #{teamId,jdbcType=BIGINT}
+    </insert>
+
+    <insert id="upsertWaitlisted">
+        INSERT INTO event_registrations(event_id, user_id, status) VALUES (#{eventId}, #{userId}, 'waitlisted')
+        ON DUPLICATE KEY UPDATE status = 'waitlisted', applied_at = UTC_TIMESTAMP(6), confirmed_at = NULL, team_id = NULL
+    </insert>
+
+    <update id="withdraw">
+        UPDATE event_registrations SET status = 'withdrawn', team_id = NULL
+        WHERE event_id = #{eventId} AND user_id = #{userId}
+    </update>
+
+    <update id="promoteNextWaitlisted">
+        UPDATE event_registrations SET status = 'confirmed', confirmed_at = UTC_TIMESTAMP(6)
+        WHERE event_id = #{eventId} AND status = 'waitlisted'
+        ORDER BY applied_at, id
+        LIMIT 1
+    </update>
+
+</mapper>

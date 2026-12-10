@@ -1,5 +1,6 @@
 package cn.jiuguan;
 
+import cn.jiuguan.dto.EventJoin;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -13,17 +14,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class EventTeams {
+public class EventTeams {
     private final JdbcClient db;
 
     EventTeams(JdbcClient db) {
         this.db = db;
     }
 
-    record Team(String id, String name, List<String> members) {}
+    public record Team(String id, String name, List<String> members) {}
     record Settings(String mode, Integer size) {}
 
-    List<Team> list(long event) {
+    public List<Team> list(long event) {
         var teams = new LinkedHashMap<String, Team>();
         db.sql("""
             SELECT t.id,t.name,u.display_name FROM event_teams t
@@ -40,7 +41,7 @@ class EventTeams {
         return List.copyOf(teams.values());
     }
 
-    long choose(long event, int capacity, int size, Events.Join input) {
+    public long choose(long event, int capacity, int size, EventJoin input) {
         String name = input == null || input.teamName() == null ? "" : input.teamName().strip();
         String team = input == null || input.teamId() == null ? "" : input.teamId();
         if (name.isEmpty() == team.isEmpty()) throw conflict("请选择一支战队，或填写名称创建战队");
@@ -58,7 +59,7 @@ class EventTeams {
         return create(event,name);
     }
 
-    void removeEmpty(long event) {
+    public void removeEmpty(long event) {
         db.sql("""
             DELETE FROM event_teams WHERE event_id=? AND NOT EXISTS (
                 SELECT 1 FROM event_registrations r WHERE r.team_id=event_teams.id

@@ -34,4 +34,33 @@
         SELECT EXISTS(SELECT 1 FROM audit_events WHERE car_id = #{carId} AND action = #{action})
     </select>
 
+    <insert id="insertEventAction">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key)
+        VALUES (#{actorId}, #{eventId}, #{action}, 'event', #{objectKey})
+    </insert>
+
+    <insert id="insertEventDetailsUpdated">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.details_updated', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('status', #{beforeStatus}, 'title', #{beforeTitle},
+                            'instructions', #{beforeInstructions},
+                            'signupClosesAt', #{beforeSignupClosesAt}, 'startsAt', #{beforeStartsAt}),
+                JSON_OBJECT('status', #{afterStatus}, 'title', #{afterTitle},
+                            'instructions', #{afterInstructions},
+                            'signupClosesAt', #{afterSignupClosesAt}, 'startsAt', #{afterStartsAt}))
+    </insert>
+
+    <insert id="insertEventCancelled">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.cancelled', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('closedPendingSponsorships', #{closedPendingSponsorships}))
+    </insert>
+
+    <insert id="insertEventSponsorRefunded">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.sponsor_refunded', 'event_sponsor', #{objectKey},
+                #{note,jdbcType=VARCHAR},
+                JSON_OBJECT('status', 'confirmed'), JSON_OBJECT('status', 'refunded'))
+    </insert>
+
 </mapper>

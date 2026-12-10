@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventMapper">
+
+    <resultMap id="EventRow" type="cn.jiuguan.mapper.model.EventRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="organizer_id" javaType="java.lang.String"/>
+            <arg column="organizer" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="capacity" javaType="java.lang.Integer"/>
+            <arg column="confirmed" javaType="java.lang.Integer"/>
+            <arg column="waiting" javaType="java.lang.Integer"/>
+            <arg column="signup_closes_at" javaType="java.time.LocalDateTime"/>
+            <arg column="starts_at" javaType="java.time.LocalDateTime"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="template" javaType="java.lang.String"/>
+            <arg column="instructions" javaType="java.lang.String"/>
+            <arg column="pool_fen" javaType="java.lang.Long"/>
+            <arg column="signup_opens_at" javaType="java.time.LocalDateTime"/>
+            <arg column="team_mode" javaType="java.lang.String"/>
+            <arg column="team_size" javaType="java.lang.Integer"/>
+            <arg column="teammates_together" javaType="java.lang.Boolean"/>
+            <arg column="advance_by_team_score" javaType="java.lang.Boolean"/>
+            <arg column="instant_event" javaType="java.lang.Boolean"/>
+            <arg column="champion" javaType="java.lang.String"/>
+            <arg column="champion_team_name" javaType="java.lang.String"/>
+            <arg column="champion_team_members" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="LockedEvent" type="cn.jiuguan.mapper.model.LockedEvent">
+        <constructor>
+            <idArg column="organizer" javaType="java.lang.Long"/>
+            <arg column="capacity" javaType="java.lang.Integer"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="registration_open" javaType="java.lang.Boolean"/>
+            <arg column="prize_closed" javaType="java.lang.Boolean"/>
+            <arg column="registration_pending" javaType="java.lang.Boolean"/>
+            <arg column="team_mode" javaType="java.lang.String"/>
+            <arg column="team_size" javaType="java.lang.Integer"/>
+            <arg column="instant_event" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventRefreshRow" type="cn.jiuguan.mapper.model.EventRefreshRow">
+        <constructor>
+            <idArg column="revision" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="signup_open" javaType="java.lang.Boolean"/>
+            <arg column="started" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 冠军取最新一次结算的 final_rank = 1，冠军队成员在数据库侧聚成 JSON 数组。 -->
+    <sql id="Summary">
+        SELECT e.id, e.organizer_id, u.display_name AS organizer, e.title, e.capacity,
+               e.signup_closes_at, e.starts_at, e.status, t.title AS template, v.instructions,
+               b.pool_fen, e.signup_opens_at, e.team_mode, e.team_size, e.teammates_together,
+               e.advance_by_team_score, e.instant_event,
+               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.status = 'confirmed') AS confirmed,
+               (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.status = 'waitlisted') AS waiting,
+               winner.display_name AS champion, champion_team.name AS champion_team_name,
+               CASE WHEN champion_team.id IS NOT NULL THEN (
+                   SELECT JSON_ARRAYAGG(member.display_name)
+                   FROM event_registrations teammate
+                   JOIN app_users member ON member.id = teammate.user_id
+                   WHERE teammate.event_id = e.id AND teammate.team_id = champion_team.id AND teammate.status = 'confirmed'
+               ) END AS champion_team_members
+        FROM events e
+        JOIN app_users u ON u.id = e.organizer_id
+        JOIN event_rule_versions v ON v.id = e.active_rule_version_id
+        JOIN event_rule_templates t ON t.id = v.template_id
+        JOIN event_prize_balances b ON b.event_id = e.id
+        LEFT JOIN LATERAL (
+            SELECT player.display_name, registration.team_id
+            FROM event_final_results result
+            JOIN event_registrations registration ON registration.id = result.registration_id
+            JOIN app_users player ON player.id = registration.user_id
+            WHERE result.event_id = e.id AND result.final_rank = 1
+              AND e.status IN ('results_public', 'completed')
+              AND result.result_revision = (SELECT MAX(latest.result_revision)
+                  FROM event_final_results latest WHERE latest.event_id = e.id)
+            LIMIT 1
+        ) winner ON TRUE
+        LEFT JOIN event_teams champion_team
+            ON champion_team.id = winner.team_id AND champion_team.event_id = e.id
+    </sql>
+
+    <select id="selectSummaries" resultMap="EventRow">
+        <include refid="Summary"/>
+        WHERE e.status &lt;&gt; 'cancelled'
+        ORDER BY e.starts_at DESC, e.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectSummary" resultMap="EventRow">
+        <include refid="Summary"/>
+        WHERE e.id = #{id}
+    </select>
+
+    <select id="selectLocked" resultMap="LockedEvent">
+        SELECT organizer_id AS organizer, capacity, status,
+               status = 'registration_open' AND signup_closes_at &gt; UTC_TIMESTAMP(6)
+                 AND (signup_opens_at IS NULL OR signup_opens_at &lt;= UTC_TIMESTAMP(6)) AS registration_open,
+               prize_locked_at IS NOT NULL OR starts_at &lt;= UTC_TIMESTAMP(6) AS prize_closed,
+               status = 'registration_open' AND COALESCE(signup_opens_at &gt; UTC_TIMESTAMP(6), FALSE) AS registration_pending,
+               team_mode, team_size, instant_event
+        FROM events
+        WHERE id = #{id}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="selectRefreshVersion" resultMap="EventRefreshRow">
+        SELECT COALESCE((SELECT a.id FROM audit_events a WHERE a.event_id = e.id ORDER BY a.id DESC LIMIT 1), 0) AS revision,
+               e.status,
+               e.status = 'registration_open' AND e.signup_closes_at &gt; UTC_TIMESTAMP(6)
+                 AND (e.signup_opens_at IS NULL OR e.signup_opens_at &lt;= UTC_TIMESTAMP(6)) AS signup_open,
+               e.starts_at &lt;= UTC_TIMESTAMP(6) AS started
+        FROM events e
+        WHERE e.id = #{id}
+    </select>
+
+    <select id="selectDrawIssueReason" resultType="java.lang.String">
+        SELECT reason FROM event_draws WHERE event_id = #{id} AND status = 'blocked' ORDER BY id DESC LIMIT 1
+    </select>
+
+    <select id="selectCancellationReason" resultType="java.lang.String">
+        SELECT reason FROM audit_events WHERE event_id = #{id} AND action = 'event.cancelled' ORDER BY id DESC LIMIT 1
+    </select>
+
+    <select id="isReserveWindowOpen" resultType="boolean">
+        SELECT NOT advance_by_team_score
+               OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id = events.id) = 1
+        FROM events
+        WHERE id = #{id}
+    </select>
+
+    <update id="activateRuleVersion">
+        UPDATE events SET active_rule_version_id = #{versionId}, status = 'registration_open' WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE events SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <update id="updateDetails">
+        UPDATE events
+        SET title = #{title}, signup_closes_at = #{signupClosesAt}, starts_at = #{startsAt}, status = #{status},
+            signup_locked_at = IF(#{status} = 'registration_open', NULL, signup_locked_at)
+        WHERE id = #{id}
+    </update>
+
+    <!-- SET 从左到右求值：starts_at 用的是本条语句刚写入的新 signup_closes_at，顺序不能调。 -->
+    <update id="closeSignupWhenFull">
+        UPDATE events
+        SET signup_closes_at = GREATEST(UTC_TIMESTAMP(6),
+                COALESCE(signup_opens_at + INTERVAL 1 MICROSECOND, UTC_TIMESTAMP(6))),
+            starts_at = signup_closes_at + INTERVAL 1 MICROSECOND
+        WHERE id = #{id}
+    </update>
+
+</mapper>

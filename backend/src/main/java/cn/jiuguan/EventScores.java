@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/events/{id}/scores")
-class EventScores {
+public class EventScores {
     private final JdbcClient db;
     private final Accounts accounts;
     private final EventDraws draws;
@@ -95,7 +95,7 @@ class EventScores {
         return new Scoreboard(stage.map(Stage::number).orElse(0),stage.map(Stage::limit).orElse(null),stage.map(Stage::threshold).orElse(null),stage.map(Stage::checkThreshold).orElse(null),organizer,desks,results,history(id));
     }
 
-    Optional<Set<Long>> settledTableQualifiers(long desk,int quota,Integer gameLimit) {
+    public Optional<Set<Long>> settledTableQualifiers(long desk,int quota,Integer gameLimit) {
         return settledTableQualifiers(quota,gameLimit,nextGame(desk),standings(desk));
     }
 
@@ -152,7 +152,7 @@ class EventScores {
         return vacateSeat(id,desk,seat,actor,event,false);
     }
 
-    void withdrawFromDraw(long id,long actor) {
+    public void withdrawFromDraw(long id,long actor) {
         var state=event(id,true);
         record Assignment(long desk,long seat) {}
         var assignment=db.sql("""

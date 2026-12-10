@@ -16,7 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import cn.jiuguan.dto.CarDetail;
 import cn.jiuguan.dto.CarHistoryView;
+import cn.jiuguan.dto.EventDetail;
+import cn.jiuguan.dto.EventEditRequest;
+import cn.jiuguan.dto.EventReserveInviteRequest;
 import cn.jiuguan.service.CarService;
+import cn.jiuguan.service.EventService;
 
 @RestController
 @RequestMapping("/api/v1/admin")
@@ -26,10 +30,10 @@ class Admin {
     private final JdbcClient db;
 
     private final CarService cars;
-    private final Events events;
+    private final EventService events;
     private final EventScores scores;
 
-    Admin(Accounts accounts, JdbcClient db, CarService cars, Events events, EventScores scores) {
+    Admin(Accounts accounts, JdbcClient db, CarService cars, EventService events, EventScores scores) {
         this.accounts = accounts;
         this.db = db;
         this.cars = cars;
@@ -56,7 +60,7 @@ class Admin {
     }
 
     record CarRecord(CarDetail detail, List<CarHistoryView> history) {}
-    record EventRecord(Events.Detail detail, List<EventScores.Result> results, EventScores.Scoreboard scoreboard) {}
+    record EventRecord(EventDetail detail, List<EventScores.Result> results, EventScores.Scoreboard scoreboard) {}
 
     @GetMapping("/cars/{id}")
     CarRecord car(@PathVariable long id, @RequestHeader(value="Authorization", required=false) String auth) {
@@ -206,7 +210,7 @@ class Admin {
     @PutMapping("/events/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
-    void editEvent(@PathVariable long id, @Valid @RequestBody Events.Edit input,
+    void editEvent(@PathVariable long id, @Valid @RequestBody EventEditRequest input,
                    @RequestHeader(value="Authorization", required=false) String auth) {
         events.edit(id,input,accounts.requireAdministrator(auth).id(),true);
     }
@@ -214,7 +218,7 @@ class Admin {
     @PostMapping("/events/{id}/reserve-invitations")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
-    void inviteReserve(@PathVariable long id,@Valid @RequestBody Events.ReserveInvite input,
+    void inviteReserve(@PathVariable long id,@Valid @RequestBody EventReserveInviteRequest input,
                        @RequestHeader(value="Authorization",required=false) String auth) {
         events.inviteReserve(id,input,accounts.requireAdministrator(auth).id(),true);
     }

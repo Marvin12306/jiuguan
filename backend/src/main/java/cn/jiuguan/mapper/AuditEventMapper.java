@@ -46,4 +46,38 @@ public interface AuditEventMapper extends BaseMapper<AuditEvent> {
 
     /** 车队是否产生过某个动作，用于详情页区分「系统解散」和「队长解散」。 */
     boolean existsCarAction(@Param("carId") long carId, @Param("action") String action);
+
+    /** 赛事动作流水：发布、报名、赞助登记等，不带前后状态。 */
+    int insertEventAction(@Param("actorId") long actorId,
+                          @Param("eventId") long eventId,
+                          @Param("action") String action,
+                          @Param("objectKey") String objectKey);
+
+    /** 改赛事标题和时间，同时记录改动前后的完整快照。 */
+    int insertEventDetailsUpdated(@Param("actorId") long actorId,
+                                  @Param("eventId") long eventId,
+                                  @Param("objectKey") String objectKey,
+                                  @Param("reason") String reason,
+                                  @Param("beforeStatus") String beforeStatus,
+                                  @Param("beforeTitle") String beforeTitle,
+                                  @Param("beforeInstructions") String beforeInstructions,
+                                  @Param("beforeSignupClosesAt") String beforeSignupClosesAt,
+                                  @Param("beforeStartsAt") String beforeStartsAt,
+                                  @Param("afterStatus") String afterStatus,
+                                  @Param("afterTitle") String afterTitle,
+                                  @Param("afterInstructions") String afterInstructions,
+                                  @Param("afterSignupClosesAt") String afterSignupClosesAt,
+                                  @Param("afterStartsAt") String afterStartsAt);
+
+    /** 取消赛事，顺带记下被一并关闭的待确认赞助笔数。 */
+    int insertEventCancelled(@Param("actorId") long actorId,
+                             @Param("eventId") long eventId,
+                             @Param("objectKey") String objectKey,
+                             @Param("reason") String reason,
+                             @Param("closedPendingSponsorships") int closedPendingSponsorships);
+
+    int insertEventSponsorRefunded(@Param("actorId") long actorId,
+                                   @Param("eventId") long eventId,
+                                   @Param("objectKey") String objectKey,
+                                   @Param("note") String note);
 }
