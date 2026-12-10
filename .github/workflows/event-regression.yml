@@ -1,4 +1,4 @@
-name: Event regression
+name: Backend regression
 
 on:
   push:
@@ -74,13 +74,23 @@ jobs:
           JS
       - name: Build backend
         run: mvn -B -f backend/pom.xml package
-      - name: Run event, moderation and WebSocket regression against MySQL
+      - name: Run car, event, moderation and WebSocket regression against MySQL
         shell: bash
         env:
           JIUGUAN_DB_HOST: 127.0.0.1
           JIUGUAN_DB_USER: jiuguan
           JIUGUAN_DB_PASSWORD: disposable-test-password
           JIUGUAN_DB_NAME: jiuguan
+          # The suites register dozens of accounts from one IP; lift the login throttle
+          # and tighten the scheduled scans so the automatic-confirmation branch settles
+          # inside the script's polling window.
+          JIUGUAN_AUTH_RATE_LIMIT_PER_MINUTE: '100000'
+          JIUGUAN_CAR_AUTO_CONFIRM_INTERVAL_MS: '500'
+          JIUGUAN_CAR_RECRUITMENT_INTERVAL_MS: '1000'
+          JIUGUAN_TEST_MYSQL_HOST: 127.0.0.1
+          JIUGUAN_TEST_MYSQL_USER: jiuguan
+          JIUGUAN_TEST_MYSQL_PASSWORD: disposable-test-password
+          JIUGUAN_TEST_DB_NAME: jiuguan
         run: |
           java -jar backend/target/jiuguan-backend-0.1.0-SNAPSHOT.jar > "$RUNNER_TEMP/jiuguan.log" 2>&1 &
           server_pid=$!
@@ -90,6 +100,7 @@ jobs:
           for attempt in {1..60}; do
             if curl --fail --silent http://127.0.0.1:8080/api/v1/events > /dev/null \
                && curl --fail --silent http://127.0.0.1:8082/ > /dev/null; then
+              python3 backend/scripts/smoke.py
               python3 backend/scripts/event_smoke.py
               JIUGUAN_ADMIN_API=http://127.0.0.1:8082/api/v1 python3 backend/scripts/moderation_smoke.py
               node backend/scripts/score_socket_smoke.cjs

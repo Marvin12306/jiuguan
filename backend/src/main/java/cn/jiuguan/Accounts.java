@@ -311,7 +311,7 @@ public class Accounts {
         }
     }
 
-    static String validateGameId(String value) {
+    public static String validateGameId(String value) {
         if (value == null || value.length() > 100
             || !value.matches("(?U)[^#\\s\\p{Cc}]+#[0-9]+")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请输入完整的战网 ID，例如 麦芽#2026");

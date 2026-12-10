@@ -14,6 +14,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import cn.jiuguan.dto.CarDetail;
+import cn.jiuguan.dto.CarHistoryView;
+import cn.jiuguan.service.CarService;
 
 @RestController
 @RequestMapping("/api/v1/admin")
@@ -22,11 +25,11 @@ class Admin {
     private final Accounts accounts;
     private final JdbcClient db;
 
-    private final Cars cars;
+    private final CarService cars;
     private final Events events;
     private final EventScores scores;
 
-    Admin(Accounts accounts, JdbcClient db, Cars cars, Events events, EventScores scores) {
+    Admin(Accounts accounts, JdbcClient db, CarService cars, Events events, EventScores scores) {
         this.accounts = accounts;
         this.db = db;
         this.cars = cars;
@@ -52,7 +55,7 @@ class Admin {
             """).query((rs,row)->new Overview(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4),rs.getLong(5))).single();
     }
 
-    record CarRecord(Cars.Detail detail, List<Cars.History> history) {}
+    record CarRecord(CarDetail detail, List<CarHistoryView> history) {}
     record EventRecord(Events.Detail detail, List<EventScores.Result> results, EventScores.Scoreboard scoreboard) {}
 
     @GetMapping("/cars/{id}")

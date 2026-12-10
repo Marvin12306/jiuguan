@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
-class EventScoreSocket implements ServletContextListener {
+public class EventScoreSocket implements ServletContextListener {
     private final WebSurface surface;
     private final ConcurrentHashMap<ScoreChannel, ConcurrentHashMap<Session, Subscriber>> channels =
         new ConcurrentHashMap<>();
@@ -74,7 +74,7 @@ class EventScoreSocket implements ServletContextListener {
         changedAfterCommit("events",eventId);
     }
 
-    void changedAfterCommit(String kind,long id) {
+    public void changedAfterCommit(String kind,long id) {
         var channel = new ScoreChannel(kind,id);
         for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             if (synchronization instanceof Broadcast broadcast && broadcast.channel.equals(channel)) return;

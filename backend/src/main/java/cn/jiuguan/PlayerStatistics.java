@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/me/stats")
-class PlayerStatistics {
+public class PlayerStatistics {
     private final JdbcClient db;
     private final Accounts accounts;
 
@@ -107,11 +107,11 @@ class PlayerStatistics {
                 performance(rs,2),performance(rs,6),achievements)).single();
     }
 
-    record Badges(int wins, int eighths,
+    public record Badges(int wins, int eighths,
                   @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean goldenDriver,
                               @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean belowMao) {}
 
-    Map<String, Badges> publicBadges(List<String> ids, boolean competition) {
+    public Map<String, Badges> publicBadges(List<String> ids, boolean competition) {
         Map<String, Badges> badges = new HashMap<>();
         Map<String, Long> hosted = competition ? Map.of() : completedCarsByCaptain(ids);
         Set<String> belowMao = belowMao(ids);

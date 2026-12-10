@@ -9,4 +9,29 @@
                 JSON_OBJECT('status', #{beforeStatus}), JSON_OBJECT('status', #{afterStatus}))
     </insert>
 
+    <insert id="insertCarAction">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, car_id)
+        VALUES (#{actorId}, #{action}, 'car', #{objectKey}, #{carId})
+    </insert>
+
+    <insert id="insertCarRoundAutoConfirmed">
+        INSERT INTO audit_events(car_id, action, object_type, object_key, reason)
+        VALUES (#{carId}, 'car.round_auto_confirmed', 'car_round', #{objectKey}, #{reason})
+    </insert>
+
+    <insert id="insertCarModerationCancelled">
+        INSERT INTO audit_events(actor_id, car_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{carId}, 'car.moderation_cancelled', 'car', #{objectKey}, #{reason},
+                JSON_OBJECT('status', #{beforeStatus}), JSON_OBJECT('status', 'cancelled'))
+    </insert>
+
+    <insert id="insertCarIdleDisbanded">
+        INSERT INTO audit_events(car_id, action, object_type, object_key, reason)
+        VALUES (#{carId}, 'car.idle_disbanded', 'car', #{objectKey}, #{reason})
+    </insert>
+
+    <select id="existsCarAction" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM audit_events WHERE car_id = #{carId} AND action = #{action})
+    </select>
+
 </mapper>

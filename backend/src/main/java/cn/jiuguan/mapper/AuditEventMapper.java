@@ -20,4 +20,30 @@ public interface AuditEventMapper extends BaseMapper<AuditEvent> {
                            @Param("reason") String reason,
                            @Param("beforeStatus") String beforeStatus,
                            @Param("afterStatus") String afterStatus);
+
+    /** 车队动作流水：发车、上车、锁车、确认本局等，不带前后状态。 */
+    int insertCarAction(@Param("actorId") long actorId,
+                        @Param("action") String action,
+                        @Param("objectKey") String objectKey,
+                        @Param("carId") long carId);
+
+    /** 系统自动确认成绩并解散车队，actor 为空。 */
+    int insertCarRoundAutoConfirmed(@Param("carId") long carId,
+                                    @Param("objectKey") String objectKey,
+                                    @Param("reason") String reason);
+
+    /** 运营取消车队，带取消前状态。 */
+    int insertCarModerationCancelled(@Param("actorId") long actorId,
+                                     @Param("carId") long carId,
+                                     @Param("objectKey") String objectKey,
+                                     @Param("reason") String reason,
+                                     @Param("beforeStatus") String beforeStatus);
+
+    /** 招募闲置自动解散，actor 为空。 */
+    int insertCarIdleDisbanded(@Param("carId") long carId,
+                               @Param("objectKey") String objectKey,
+                               @Param("reason") String reason);
+
+    /** 车队是否产生过某个动作，用于详情页区分「系统解散」和「队长解散」。 */
+    boolean existsCarAction(@Param("carId") long carId, @Param("action") String action);
 }

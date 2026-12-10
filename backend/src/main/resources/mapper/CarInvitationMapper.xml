@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.CarInvitationMapper">
+
+    <resultMap id="CarInvitationRow" type="cn.jiuguan.mapper.model.CarInvitationRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="car_id" javaType="java.lang.String"/>
+            <arg column="car_title" javaType="java.lang.String"/>
+            <arg column="inviter" javaType="java.lang.String"/>
+            <arg column="invitee" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="starts_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PendingInvitation" type="cn.jiuguan.mapper.model.PendingInvitation">
+        <constructor>
+            <idArg column="car_id" javaType="java.lang.Long"/>
+            <arg column="invitee_id" javaType="java.lang.Long"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="InvitationView">
+        SELECT i.id, i.car_id, c.title AS car_title, s.display_name AS inviter, r.display_name AS invitee,
+               i.status, c.starts_at
+        FROM car_invitations i
+        JOIN car_sessions c ON c.id = i.car_id
+        JOIN app_users s ON s.id = i.inviter_id
+        JOIN app_users r ON r.id = i.invitee_id
+    </sql>
+
+    <select id="selectByInvitee" resultMap="CarInvitationRow">
+        <include refid="InvitationView"/>
+        WHERE i.invitee_id = #{inviteeId}
+        ORDER BY i.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectByCar" resultMap="CarInvitationRow">
+        <include refid="InvitationView"/>
+        WHERE i.car_id = #{carId}
+        ORDER BY i.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectPending" resultMap="PendingInvitation">
+        SELECT car_id, invitee_id, status FROM car_invitations WHERE id = #{id}
+    </select>
+
+    <select id="selectStatus" resultType="java.lang.String">
+        SELECT status FROM car_invitations WHERE id = #{id}
+    </select>
+
+    <select id="existsPending" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM car_invitations WHERE car_id = #{carId} AND pending_invitee_id = #{inviteeId})
+    </select>
+
+    <update id="acceptPending">
+        UPDATE car_invitations SET status = 'accepted', resolved_at = UTC_TIMESTAMP(6)
+        WHERE car_id = #{carId} AND pending_invitee_id = #{inviteeId}
+    </update>
+
+    <update id="resolve">
+        UPDATE car_invitations SET status = #{status}, resolved_at = UTC_TIMESTAMP(6) WHERE id = #{id}
+    </update>
+
+    <update id="expirePending">
+        UPDATE car_invitations SET status = 'expired', resolved_at = UTC_TIMESTAMP(6)
+        WHERE car_id = #{carId} AND status = 'pending'
+    </update>
+
+</mapper>

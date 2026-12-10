@@ -1,5 +1,6 @@
 package cn.jiuguan;
 
+import cn.jiuguan.common.RecruitingCarConflict;
 import java.util.Objects;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -24,9 +25,9 @@ class ApiErrors {
 
     record CarConflict(String message,String carId) {}
 
-    @ExceptionHandler(Cars.RecruitingCarConflict.class)
-    ResponseEntity<CarConflict> recruiting(Cars.RecruitingCarConflict error) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new CarConflict(error.getReason(),error.carId));
+    @ExceptionHandler(RecruitingCarConflict.class)
+    ResponseEntity<CarConflict> recruiting(RecruitingCarConflict error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new CarConflict(error.getReason(),error.carId()));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

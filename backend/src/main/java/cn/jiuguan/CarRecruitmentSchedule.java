@@ -1,14 +1,15 @@
 package cn.jiuguan;
 
+import cn.jiuguan.service.CarService;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
 class CarRecruitmentSchedule {
-    private final Cars cars;
+    private final CarService cars;
 
-    CarRecruitmentSchedule(Cars cars) {
+    CarRecruitmentSchedule(CarService cars) {
         this.cars = cars;
     }
 
