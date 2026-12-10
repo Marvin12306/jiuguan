@@ -33,7 +33,7 @@ class DrawSchedule {
 }
 
 @Service
-class EventDraws {
+public class EventDraws {
     private final JdbcClient db;
     private final EventTeams teams;
     private final SecureRandom random=new SecureRandom();
@@ -47,8 +47,8 @@ class EventDraws {
     }
 
     private record Rule(long version,int regular,int advance,boolean single,Integer finalGames,Integer threshold,boolean custom) {}
-    record Entry(long registration,String gameId,Long teamId) {
-        Entry(long registration,String gameId) { this(registration,gameId,null); }
+    public record Entry(long registration,String gameId,Long teamId) {
+        public Entry(long registration,String gameId) { this(registration,gameId,null); }
     }
 
     @Transactional
@@ -77,7 +77,7 @@ class EventDraws {
         publish(event,1,rule,entries,"cutoff",settings,issue);
     }
 
-    void drawNext(long event,long version,int stageNo,List<Entry> entries) {
+    public void drawNext(long event,long version,int stageNo,List<Entry> entries) {
         Rule rule=db.sql("""
             SELECT v.id,CAST(v.rules->>'$.regularGames' AS UNSIGNED),
                    CAST(v.rules->>'$.advancePerTable' AS UNSIGNED),t.single_table,t.final_games,t.final_threshold,(t.owner_id IS NOT NULL OR t.check_threshold IS NOT NULL)

@@ -161,4 +161,35 @@
         WHERE id = #{id}
     </update>
 
+    <resultMap id="EventStateRow" type="cn.jiuguan.mapper.model.EventStateRow">
+        <constructor>
+            <idArg column="organizer" javaType="java.lang.Long"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="started" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectState" resultMap="EventStateRow">
+        SELECT organizer_id AS organizer, status, starts_at &lt;= UTC_TIMESTAMP(6) AS started
+        FROM events
+        WHERE id = #{id}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="isTeamAdvancement" resultType="boolean">
+        SELECT advance_by_team_score FROM events WHERE id = #{id}
+    </select>
+
+    <select id="selectTeamSize" resultType="java.lang.Integer">
+        SELECT team_size FROM events WHERE id = #{id}
+    </select>
+
+    <update id="markRunning">
+        UPDATE events SET status = 'running' WHERE id = #{id} AND status = 'drawn'
+    </update>
+
+    <update id="publishResults">
+        UPDATE events SET status = 'results_public' WHERE id = #{id}
+    </update>
+
 </mapper>

@@ -80,4 +80,40 @@ public interface AuditEventMapper extends BaseMapper<AuditEvent> {
                                    @Param("eventId") long eventId,
                                    @Param("objectKey") String objectKey,
                                    @Param("note") String note);
+
+    /** 登记对局名次；改之前的名次从库里现取，所以这里要在 SQL 里带子查询。 */
+    int insertScoreReportedAudit(@Param("eventId") long eventId,
+                                 @Param("actorId") long actorId,
+                                 @Param("objectKey") String objectKey,
+                                 @Param("game") long game,
+                                 @Param("seat") long seat,
+                                 @Param("rank") int rank);
+
+    int insertRankClearedAudit(@Param("eventId") long eventId,
+                               @Param("actorId") long actorId,
+                               @Param("objectKey") String objectKey,
+                               @Param("rank") int rank);
+
+    int insertGameConfirmedAudit(@Param("eventId") long eventId,
+                                 @Param("actorId") long actorId,
+                                 @Param("objectKey") String objectKey);
+
+    /** 只移除选手、没有补位。 */
+    int insertAbsentRemovedAudit(@Param("actorId") long actorId,
+                                 @Param("eventId") long eventId,
+                                 @Param("objectKey") String objectKey,
+                                 @Param("reason") String reason,
+                                 @Param("registrationId") long registrationId,
+                                 @Param("seatNumber") int seatNumber,
+                                 @Param("tableId") long tableId);
+
+    int insertAbsentReplacedAudit(@Param("actorId") long actorId,
+                                  @Param("eventId") long eventId,
+                                  @Param("objectKey") String objectKey,
+                                  @Param("reason") String reason,
+                                  @Param("beforeRegistrationId") long beforeRegistrationId,
+                                  @Param("beforeSeatNumber") int beforeSeatNumber,
+                                  @Param("tableId") long tableId,
+                                  @Param("afterRegistrationId") long afterRegistrationId,
+                                  @Param("afterSeatNumber") int afterSeatNumber);
 }

@@ -46,4 +46,17 @@ public interface EventMapper extends BaseMapper<Event> {
 
     /** 即时赛报满名额后把截止和开赛时间挪到当前时刻。 */
     int closeSignupWhenFull(@Param("id") long id);
+
+    /** 成绩模块要的主办方、状态和是否已开赛，可选择加行锁。 */
+    cn.jiuguan.mapper.model.EventStateRow selectState(@Param("id") long id, @Param("lock") boolean lock);
+
+    boolean isTeamAdvancement(@Param("id") long id);
+
+    Integer selectTeamSize(@Param("id") long id);
+
+    /** 首次报分把赛事从「已抽签」推进到「进行中」。 */
+    int markRunning(@Param("id") long id);
+
+    /** 决赛结算后公开结果。 */
+    int publishResults(@Param("id") long id);
 }

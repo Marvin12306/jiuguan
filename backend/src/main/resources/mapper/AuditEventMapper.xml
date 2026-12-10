@@ -63,4 +63,36 @@
                 JSON_OBJECT('status', 'confirmed'), JSON_OBJECT('status', 'refunded'))
     </insert>
 
+    <!-- 改之前的名次从库里现取，子查询查不到（该座位本局还没登记）时 before_data 为 NULL。 -->
+    <insert id="insertScoreReportedAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key, before_data, after_data)
+        VALUES (#{eventId}, #{actorId}, 'event.score_reported', 'event_game', #{objectKey},
+                (SELECT JSON_OBJECT('rank', `rank`) FROM event_game_results WHERE game_id = #{game} AND seat_id = #{seat}),
+                JSON_OBJECT('rank', #{rank}))
+    </insert>
+
+    <insert id="insertRankClearedAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key, before_data, after_data)
+        VALUES (#{eventId}, #{actorId}, 'event.rank_cleared', 'event_game', #{objectKey},
+                JSON_OBJECT('rank', #{rank}), JSON_OBJECT('rank', NULL))
+    </insert>
+
+    <insert id="insertGameConfirmedAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key)
+        VALUES (#{eventId}, #{actorId}, 'event.game_confirmed', 'event_game', #{objectKey})
+    </insert>
+
+    <insert id="insertAbsentRemovedAudit">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data)
+        VALUES (#{actorId}, #{eventId}, 'event.absent_removed', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('registrationId', #{registrationId}, 'seatNumber', #{seatNumber}, 'tableId', #{tableId}))
+    </insert>
+
+    <insert id="insertAbsentReplacedAudit">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.absent_replaced', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('registrationId', #{beforeRegistrationId}, 'seatNumber', #{beforeSeatNumber}, 'tableId', #{tableId}),
+                JSON_OBJECT('registrationId', #{afterRegistrationId}, 'seatNumber', #{afterSeatNumber}))
+    </insert>
+
 </mapper>

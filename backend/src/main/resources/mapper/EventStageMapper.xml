@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventStageMapper">
+
+    <resultMap id="EventStageRow" type="cn.jiuguan.mapper.model.EventStageRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="rule_version_id" javaType="java.lang.Long"/>
+            <arg column="stage_no" javaType="java.lang.Integer"/>
+            <arg column="game_limit" javaType="java.lang.Integer"/>
+            <arg column="points_threshold" javaType="java.lang.Integer"/>
+            <arg column="check_threshold" javaType="java.lang.Integer"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventTableRow" type="cn.jiuguan.mapper.model.EventTableRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="table_no" javaType="java.lang.Integer"/>
+            <arg column="advance_count" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventHistoryTableRow" type="cn.jiuguan.mapper.model.EventHistoryTableRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="stage_no" javaType="java.lang.Integer"/>
+            <arg column="table_no" javaType="java.lang.Integer"/>
+            <arg column="advance_count" javaType="java.lang.Integer"/>
+            <arg column="settled" javaType="java.lang.Boolean"/>
+            <arg column="check_threshold" javaType="java.lang.Integer"/>
+            <arg column="stage_id" javaType="java.lang.Long"/>
+            <arg column="game_limit" javaType="java.lang.Integer"/>
+            <arg column="team" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      跨命名空间共用的两段规则。改这里就等于改全站，别处一律 include，不要再抄一份。
+      CaptainSeat：每桌的队长是当前在座选手中座位号最小的那位。
+      TeamRankOrder：团队总分相同时依次比较各名次的个数，再比较拿到该名次的最早对局
+      （越晚越优先）。逐档计数等价于比较合并后的排序名次序列。
+    -->
+    <sql id="CaptainSeat">
+        s.seat_no = (SELECT MIN(active_seat.seat_no) FROM event_table_seats active_seat
+                     WHERE active_seat.table_id = s.table_id AND active_seat.vacated_at IS NULL)
+    </sql>
+
+    <sql id="TeamRankOrder">
+        SUM(gr.`rank` = 1) DESC, SUM(gr.`rank` = 2) DESC, SUM(gr.`rank` = 3) DESC, SUM(gr.`rank` = 4) DESC,
+        SUM(gr.`rank` = 5) DESC, SUM(gr.`rank` = 6) DESC, SUM(gr.`rank` = 7) DESC, SUM(gr.`rank` = 8) DESC,
+        MIN(CASE WHEN gr.`rank` = 1 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank` = 2 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank` = 3 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank` = 4 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank` = 5 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank` = 6 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank` = 7 THEN g.game_no END) DESC,
+        MIN(CASE WHEN gr.`rank` = 8 THEN g.game_no END) DESC
+    </sql>
+
+    <select id="selectCurrent" resultMap="EventStageRow">
+        SELECT s.id, s.rule_version_id, s.stage_no, s.game_limit, s.points_threshold,
+               CASE WHEN s.kind = 'final' THEN JSON_VALUE(v.rules, '$.checkThreshold' RETURNING UNSIGNED) END AS check_threshold,
+               s.status
+        FROM event_stages s
+        JOIN event_rule_versions v ON v.id = s.rule_version_id
+        WHERE s.event_id = #{eventId}
+        ORDER BY s.stage_no DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectTables" resultMap="EventTableRow">
+        SELECT t.id, t.table_no, t.advance_count
+        FROM event_tables t
+        JOIN event_draws d ON d.id = t.draw_id
+        WHERE d.stage_id = #{stageId} AND d.status = 'published'
+        ORDER BY t.table_no
+    </select>
+
+    <select id="selectSettledQualifiers" resultType="java.lang.Long">
+        SELECT registration_id FROM event_stage_standings
+        WHERE stage_id = #{stageId} AND score_revision = 1 AND advanced
+    </select>
+
+    <resultMap id="EventScoreResultRow" type="cn.jiuguan.mapper.model.EventScoreResultRow">
+        <constructor>
+            <idArg column="display_name" javaType="java.lang.String"/>
+            <arg column="final_rank" javaType="java.lang.Integer"/>
+            <arg column="points" javaType="java.lang.Integer"/>
+            <arg column="player_id" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectFinalResults" resultMap="EventScoreResultRow">
+        SELECT u.display_name, f.final_rank, f.points, r.user_id AS player_id
+        FROM event_final_results f
+        JOIN event_registrations r ON r.id = f.registration_id
+        JOIN app_users u ON u.id = r.user_id
+        WHERE f.event_id = #{eventId}
+          AND f.result_revision = (SELECT MAX(result_revision) FROM event_final_results WHERE event_id = #{eventId})
+          AND f.final_rank IS NOT NULL
+        ORDER BY f.final_rank
+    </select>
+
+    <select id="selectHistoryTables" resultMap="EventHistoryTableRow">
+        SELECT t.id, s.stage_no, t.table_no, t.advance_count, (s.status = 'completed') AS settled,
+               CASE WHEN s.kind = 'final' THEN JSON_VALUE(v.rules, '$.checkThreshold' RETURNING UNSIGNED) END AS check_threshold,
+               s.id AS stage_id, s.game_limit, e.advance_by_team_score AS team
+        FROM event_tables t
+        JOIN event_draws d ON d.id = t.draw_id
+        JOIN event_stages s ON s.id = d.stage_id
+        JOIN event_rule_versions v ON v.id = s.rule_version_id
+        JOIN events e ON e.id = s.event_id
+        WHERE s.event_id = #{eventId} AND d.status = 'published' AND EXISTS (
+            SELECT 1 FROM event_games g WHERE g.table_id = t.id AND g.status = 'confirmed')
+        ORDER BY s.stage_no DESC, t.table_no
+    </select>
+
+    <select id="selectTeamQualifiers" resultType="java.lang.Long">
+        WITH ranked_teams AS (
+            SELECT r.team_id, SUM(gr.points) AS total
+            FROM event_games g
+            JOIN event_tables t ON t.id = g.table_id
+            JOIN event_draws d ON d.id = t.draw_id
+            JOIN event_game_results gr ON gr.game_id = g.id AND gr.state = 'confirmed'
+            JOIN event_table_seats s ON s.id = gr.seat_id
+            JOIN event_registrations r ON r.id = s.registration_id
+            WHERE d.stage_id = #{stageId} AND d.status = 'published' AND g.status = 'confirmed' AND r.team_id IS NOT NULL
+            GROUP BY r.team_id
+            ORDER BY total DESC, <include refid="TeamRankOrder"/>, r.team_id
+            LIMIT #{quota}
+        )
+        SELECT r.id FROM event_registrations r
+        JOIN ranked_teams q ON q.team_id = r.team_id
+        WHERE r.event_id = #{eventId} AND r.status = 'confirmed'
+    </select>
+
+    <insert id="insertStanding">
+        INSERT INTO event_stage_standings(event_id, stage_id, registration_id, score_revision, table_place,
+            stage_points, ordered_ranks, last_game_rank, tie_break_note, advanced)
+        VALUES (#{eventId}, #{stageId}, #{registration}, 1, #{tablePlace}, #{stagePoints},
+                #{orderedRanks}, #{lastGameRank}, #{tieBreakNote}, #{advanced})
+    </insert>
+
+    <insert id="insertFinalResult">
+        INSERT INTO event_final_results(event_id, registration_id, result_revision, final_rank, points, outcome, confirmed_by)
+        VALUES (#{eventId}, #{registration}, 1, #{finalRank}, #{points}, 'ranked', #{actor})
+    </insert>
+
+    <update id="complete">
+        UPDATE event_stages SET status = 'completed' WHERE id = #{stageId}
+    </update>
+
+    <update id="markRunning">
+        UPDATE event_stages SET status = 'running' WHERE id = #{stageId} AND status = 'drawn'
+    </update>
+
+</mapper>

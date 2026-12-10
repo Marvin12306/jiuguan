@@ -17,9 +17,14 @@ import org.springframework.web.server.ResponseStatusException;
 import cn.jiuguan.dto.CarDetail;
 import cn.jiuguan.dto.CarHistoryView;
 import cn.jiuguan.dto.EventDetail;
+import cn.jiuguan.dto.EventScoreReport;
+import cn.jiuguan.dto.EventScoreResult;
+import cn.jiuguan.dto.EventScoreboard;
+import cn.jiuguan.dto.EventSeatReplacement;
 import cn.jiuguan.dto.EventEditRequest;
 import cn.jiuguan.dto.EventReserveInviteRequest;
 import cn.jiuguan.service.CarService;
+import cn.jiuguan.service.EventScoreService;
 import cn.jiuguan.service.EventService;
 
 @RestController
@@ -31,9 +36,9 @@ class Admin {
 
     private final CarService cars;
     private final EventService events;
-    private final EventScores scores;
+    private final EventScoreService scores;
 
-    Admin(Accounts accounts, JdbcClient db, CarService cars, EventService events, EventScores scores) {
+    Admin(Accounts accounts, JdbcClient db, CarService cars, EventService events, EventScoreService scores) {
         this.accounts = accounts;
         this.db = db;
         this.cars = cars;
@@ -60,7 +65,7 @@ class Admin {
     }
 
     record CarRecord(CarDetail detail, List<CarHistoryView> history) {}
-    record EventRecord(EventDetail detail, List<EventScores.Result> results, EventScores.Scoreboard scoreboard) {}
+    record EventRecord(EventDetail detail, List<EventScoreResult> results, EventScoreboard scoreboard) {}
 
     @GetMapping("/cars/{id}")
     CarRecord car(@PathVariable long id, @RequestHeader(value="Authorization", required=false) String auth) {
@@ -78,7 +83,7 @@ class Admin {
     @PutMapping("/events/{id}/scores/desks/{desk}/games/{number}/seats/{seat}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void reportEventRank(@PathVariable long id,@PathVariable long desk,@PathVariable int number,
-                         @PathVariable long seat,@RequestBody @Valid EventScores.Report input,
+                         @PathVariable long seat,@RequestBody @Valid EventScoreReport input,
                          @RequestHeader(value="Authorization",required=false) String auth) {
         accounts.requireAdministrator(auth);
         scores.report(id,desk,number,seat,input,auth);
@@ -102,7 +107,7 @@ class Admin {
     }
 
     @PostMapping("/events/{id}/scores/desks/{desk}/seats/{seat}/replace")
-    EventScores.Replacement replaceEventSeat(@PathVariable long id,@PathVariable long desk,
+    EventSeatReplacement replaceEventSeat(@PathVariable long id,@PathVariable long desk,
                                              @PathVariable long seat,
                                              @RequestHeader(value="Authorization",required=false) String auth) {
         accounts.requireAdministrator(auth);

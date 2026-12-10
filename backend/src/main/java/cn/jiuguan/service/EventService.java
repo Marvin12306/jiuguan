@@ -1,7 +1,6 @@
 package cn.jiuguan.service;
 
 import cn.jiuguan.Accounts;
-import cn.jiuguan.EventScores;
 import cn.jiuguan.EventTeams;
 import cn.jiuguan.EventTemplates;
 import cn.jiuguan.EventScoreSocket;
@@ -65,7 +64,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 赛事：发布、报名与候补、替补邀请、赞助与奖池、取消与退款。
  *
  * <p>所有写操作先 {@link #lock(long)} 锁住赛事行再读最新状态；
- * 抽签、录分和结算在 {@link EventScores} 里，这里只管报名和奖池。
+ * 抽签、录分和结算在 {@link EventScoreService} 里，这里只管报名和奖池。
  */
 @Service
 public class EventService {
@@ -93,7 +92,7 @@ public class EventService {
     private final Accounts accounts;
     private final EventTemplates templates;
     private final EventTeams teams;
-    private final EventScores scores;
+    private final EventScoreService scores;
     private final PlayerStatistics statistics;
     private final EventScoreSocket socket;
 
@@ -101,7 +100,7 @@ public class EventService {
                         EventRuleVersionMapper ruleVersions, EventSponsorshipMapper sponsorships,
                         EventReserveInvitationMapper reserveInvitations, EventDrawViewMapper drawViews,
                         AuditEventMapper audits, AppUserMapper users, Accounts accounts,
-                        EventTemplates templates, EventTeams teams, EventScores scores,
+                        EventTemplates templates, EventTeams teams, EventScoreService scores,
                         PlayerStatistics statistics, EventScoreSocket socket) {
         this.events = events;
         this.registrations = registrations;

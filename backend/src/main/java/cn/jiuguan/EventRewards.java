@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/events/{id}/rewards")
-class EventRewards {
+public class EventRewards {
     private final JdbcClient db;
     private final Accounts accounts;
 
@@ -119,7 +119,7 @@ class EventRewards {
         audit(id,actor,"event.reward_"+body.status(),payout);
     }
 
-    void lockAtStart(long event) {
+    public void lockAtStart(long event) {
         db.sql("""
             UPDATE events SET prize_locked_at=starts_at
             WHERE id=? AND prize_locked_at IS NULL AND starts_at<=UTC_TIMESTAMP(6)
@@ -127,7 +127,7 @@ class EventRewards {
             """).param(event).update();
     }
 
-    void createPayouts(long event) {
+    public void createPayouts(long event) {
         db.sql("""
             INSERT INTO event_reward_records(event_id,prize_item_id,final_result_id)
             SELECT p.event_id,p.id,f.id FROM event_prize_items p JOIN events ev ON ev.id=p.event_id

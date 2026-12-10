@@ -33,16 +33,6 @@
     </resultMap>
 
     <!--
-      每桌的队长是当前在座选手中座位号最小的那位。
-      与 EventScores.CAPTAIN_SEAT 是同一段规则；EventScores 迁到 XML 后改为 include 这个片段，
-      在那之前两份必须同步修改。
-    -->
-    <sql id="CaptainSeat">
-        s.seat_no = (SELECT MIN(active_seat.seat_no) FROM event_table_seats active_seat
-                     WHERE active_seat.table_id = s.table_id AND active_seat.vacated_at IS NULL)
-    </sql>
-
-    <!--
       结算标记取该阶段该选手的最新一次修订。
       advanced 可能为空（该桌还没结算），Service 靠它区分「未晋级」和「未定」。
     -->
@@ -50,7 +40,7 @@
         SELECT st.stage_no, st.status AS stage_status, t.table_no, t.advance_count, s.seat_no, u.display_name,
                q.advanced, r.user_id AS player_id, t.id AS table_id, r.id AS registration_id, st.game_limit,
                e.advance_by_team_score AS team, de.source = 'replacement' AS replacement,
-               team.name AS team_name, (<include refid="CaptainSeat"/>) AS captain
+               team.name AS team_name, (<include refid="cn.jiuguan.mapper.EventStageMapper.CaptainSeat"/>) AS captain
         FROM event_stages st
         JOIN events e ON e.id = st.event_id
         JOIN event_draws d ON d.stage_id = st.id AND d.status = 'published'
@@ -67,24 +57,6 @@
         ORDER BY st.stage_no, t.table_no, (r.team_id IS NULL), r.team_id, s.seat_no
     </select>
 
-    <!--
-      团队总分相同时依次比较各名次的个数，再比较拿到该名次的最早对局。
-      与 EventScores.TEAM_RANK_ORDER 是同一段规则；EventScores 迁到 XML 后改为 include 这个片段，
-      在那之前两份必须同步修改。
-    -->
-    <sql id="TeamRankOrder">
-        SUM(gr.`rank` = 1) DESC, SUM(gr.`rank` = 2) DESC, SUM(gr.`rank` = 3) DESC, SUM(gr.`rank` = 4) DESC,
-        SUM(gr.`rank` = 5) DESC, SUM(gr.`rank` = 6) DESC, SUM(gr.`rank` = 7) DESC, SUM(gr.`rank` = 8) DESC,
-        MIN(CASE WHEN gr.`rank` = 1 THEN g.game_no END) DESC,
-        MIN(CASE WHEN gr.`rank` = 2 THEN g.game_no END) DESC,
-        MIN(CASE WHEN gr.`rank` = 3 THEN g.game_no END) DESC,
-        MIN(CASE WHEN gr.`rank` = 4 THEN g.game_no END) DESC,
-        MIN(CASE WHEN gr.`rank` = 5 THEN g.game_no END) DESC,
-        MIN(CASE WHEN gr.`rank` = 6 THEN g.game_no END) DESC,
-        MIN(CASE WHEN gr.`rank` = 7 THEN g.game_no END) DESC,
-        MIN(CASE WHEN gr.`rank` = 8 THEN g.game_no END) DESC
-    </sql>
-
     <select id="selectTeamStandings" resultMap="EventTeamStandingRow">
         SELECT st.stage_no, team.name, SUM(gr.points) AS team_points, MAX(q.advanced) AS qualified
         FROM event_stages st
@@ -98,7 +70,7 @@
         JOIN event_stage_standings q ON q.stage_id = st.id AND q.registration_id = r.id AND q.score_revision = 1
         WHERE st.event_id = #{eventId} AND st.kind = 'qualifier'
         GROUP BY st.stage_no, team.id, team.name
-        ORDER BY st.stage_no DESC, team_points DESC, <include refid="TeamRankOrder"/>, team.id
+        ORDER BY st.stage_no DESC, team_points DESC, <include refid="cn.jiuguan.mapper.EventStageMapper.TeamRankOrder"/>, team.id
     </select>
 
 </mapper>
