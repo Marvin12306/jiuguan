@@ -2,7 +2,9 @@ package cn.jiuguan.mapper;
 
 import cn.jiuguan.mapper.model.CarEligibilityRow;
 import cn.jiuguan.mapper.model.CarReminderDueRow;
+import cn.jiuguan.mapper.model.CarReminderStatusRow;
 import cn.jiuguan.mapper.model.EventReminderDueRow;
+import cn.jiuguan.mapper.model.EventReminderStatusRow;
 import cn.jiuguan.mapper.model.ReminderDeliveryRow;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
@@ -27,6 +29,19 @@ public interface WechatReminderMapper {
     /** 车队是否可订阅，以及该用哪个模板。查不到返回 null。 */
     CarEligibilityRow selectCarEligibility(@Param("appId") String appId, @Param("carId") long carId,
                                            @Param("userId") long userId);
+
+    /**
+     * 车队提醒的可订阅性诊断：每个条件单独成列，用来区分不可订阅的原因。
+     * 车队不存在时返回 null。
+     */
+    CarReminderStatusRow selectCarReminderStatus(@Param("appId") String appId, @Param("carId") long carId,
+                                                 @Param("userId") long userId);
+
+    /**
+     * 赛事提醒的可订阅性诊断。赛事不存在时返回 null。
+     */
+    EventReminderStatusRow selectEventReminderStatus(@Param("appId") String appId, @Param("eventId") long eventId,
+                                                     @Param("userId") long userId);
 
     // ---- 车队：投递 ----
 

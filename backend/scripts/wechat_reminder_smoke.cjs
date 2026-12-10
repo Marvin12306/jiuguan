@@ -6,7 +6,19 @@ const {setTimeout: wait} = require("node:timers/promises");
 
 const api = process.env.JIUGUAN_API;
 assert.equal(new URL(api).hostname,"127.0.0.1","Use an isolated loopback API");
-assert.ok(process.env.JIUGUAN_TEST_SOCKET,"Provide the isolated MySQL socket");
+// MySQL 连接：给了 JIUGUAN_TEST_MYSQL_HOST 走 TCP（CI 里的容器），否则走本地 socket。
+const mysqlArgs = () => {
+  const host = process.env.JIUGUAN_TEST_MYSQL_HOST;
+  if (host) {
+    const args = ["--no-defaults","-h",host,"-P",process.env.JIUGUAN_TEST_MYSQL_PORT||"3306",
+      "-u",process.env.JIUGUAN_TEST_MYSQL_USER||"root"];
+    const password = process.env.JIUGUAN_TEST_MYSQL_PASSWORD;
+    if (password) args.push("-p"+password);
+    return args;
+  }
+  assert.ok(process.env.JIUGUAN_TEST_SOCKET,"Provide JIUGUAN_TEST_SOCKET or JIUGUAN_TEST_MYSQL_HOST");
+  return ["--no-defaults","--socket="+process.env.JIUGUAN_TEST_SOCKET,"-uroot"];
+};
 const mockPort = Number(process.env.WECHAT_MOCK_PORT);
 const messages = [];
 
@@ -49,8 +61,7 @@ async function untilCount(count) {
 async function run() {
   const host=await player("reminder_host","提醒队长#1001");
   const guest=await player("reminder_guest","提醒队员#1002");
-  execFileSync(process.env.JIUGUAN_TEST_MYSQL,["--no-defaults","--socket="+process.env.JIUGUAN_TEST_SOCKET,
-    "-uroot","jiuguan"],{input:`INSERT INTO auth_identities(user_id,provider,provider_scope,provider_subject) VALUES
+  execFileSync(process.env.JIUGUAN_TEST_MYSQL,[...mysqlArgs(),"jiuguan"],{input:`INSERT INTO auth_identities(user_id,provider,provider_scope,provider_subject) VALUES
       (${Number(host.id)},'wechat_mini','local-test','mock-openid');`});
   const car=async(title,startsAt)=>(await call("/cars","POST",{title,capacity:2,startsAt},host.token,201)).car.id;
   const reminder=id=>"/cars/"+id+"/wechat-reminder";
@@ -91,8 +102,7 @@ async function run() {
   await wait(850);
   assert.equal(messages.length,2,"已解散车队不应发送");
   const legacy=await car("旧订阅测试");
-  execFileSync(process.env.JIUGUAN_TEST_MYSQL,["--no-defaults","--socket="+process.env.JIUGUAN_TEST_SOCKET,
-    "-uroot","jiuguan"],{input:`INSERT INTO car_wechat_reminders(car_id,user_id,app_id,template_id,send_at)
+  execFileSync(process.env.JIUGUAN_TEST_MYSQL,[...mysqlArgs(),"jiuguan"],{input:`INSERT INTO car_wechat_reminders(car_id,user_id,app_id,template_id,send_at)
       VALUES (${Number(legacy)},${Number(host.id)},'local-test','mock-full',UTC_TIMESTAMP(6));`});
   assert.deepEqual(await option(legacy),{templateId:null,subscribed:true,kind:"full"});
   await subscribe(legacy);
@@ -116,8 +126,7 @@ async function run() {
   assert.equal((await call(eventReminder,"GET",undefined,guest.token)).templateId,null);
   await call(eventReminder,"POST",{},host.token,204);
   await call(eventReminder,"POST",{},host.token,204);
-  execFileSync(process.env.JIUGUAN_TEST_MYSQL,["--no-defaults","--socket="+process.env.JIUGUAN_TEST_SOCKET,
-    "-uroot","jiuguan","-e",`UPDATE events SET signup_closes_at=UTC_TIMESTAMP(6)-INTERVAL 2 SECOND,
+  execFileSync(process.env.JIUGUAN_TEST_MYSQL,[...mysqlArgs(),"jiuguan","-e",`UPDATE events SET signup_closes_at=UTC_TIMESTAMP(6)-INTERVAL 2 SECOND,
       starts_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=${Number(event.id)}`]);
   await untilCount(4);
   assert.equal(messages[3].template_id,"mock-scheduled");

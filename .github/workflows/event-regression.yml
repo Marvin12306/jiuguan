@@ -184,3 +184,133 @@ jobs:
           for log in "$RUNNER_TEMP/jiuguan.log" "$RUNNER_TEMP/nginx/logs/error.log"; do
             if test -f "$log"; then echo "===== $log ====="; cat "$log"; fi
           done
+
+  # 微信订阅提醒需要一个指向本地 mock 的实例，不能和上面两个 job 共用。
+  # 三个脚本各管一段：wechat_reminder_smoke.cjs 验成功路径（共享模板、两种触发、
+  # 旧订阅兼容、重复抑制、解散不发送），wechat_reminder_failure_smoke.cjs 验失败路径
+  # （token 拿不到时保留授权、40001 刷新重试、failed/expired 后可重新订阅），
+  # wechat_reminder_unsubscribed_smoke.cjs 验未订阅者不收到任何提醒。
+  # 这三块之前都不在 CI 里，失败路径的三个问题因此漏检。
+  #
+  # 三个脚本各用独立的库和端口：订阅行会互相干扰「谁该收到提醒」的断言。
+  wechat-reminder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-root-password
+          MYSQL_DATABASE: jiuguan
+          MYSQL_USER: jiuguan
+          MYSQL_PASSWORD: disposable-test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysql --user=jiuguan --password=disposable-test-password --database=jiuguan --execute='SELECT 1'"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      JIUGUAN_DB_URL: jdbc:mysql://127.0.0.1:3306/jiuguan?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      JIUGUAN_DB_USER: jiuguan
+      JIUGUAN_DB_PASSWORD: disposable-test-password
+      # 脚本用 mysql 客户端直连库做夹具。MySQL 是 service 容器，socket 不在宿主机上，
+      # 所以走 TCP；与 event-regression 里 smoke.py 的连法保持一致。
+      JIUGUAN_TEST_MYSQL: mysql
+      JIUGUAN_TEST_MYSQL_HOST: 127.0.0.1
+      JIUGUAN_TEST_MYSQL_PORT: '3306'
+      JIUGUAN_TEST_MYSQL_USER: root
+      JIUGUAN_TEST_MYSQL_PASSWORD: disposable-root-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build backend
+        run: mvn -B -f backend/pom.xml package
+      - name: Run success-path regression
+        shell: bash
+        run: |
+          # 脚本自带 mock，端口由 WECHAT_MOCK_PORT 指定。
+          # 抽签间隔要调小：默认 5s 超过脚本 3.5s 的等待窗口，会假失败。
+          PORT=8083 JIUGUAN_AUTH_RATE_LIMIT_PER_MINUTE=100000 JIUGUAN_DRAW_INTERVAL_MS=500 \
+            JIUGUAN_WECHAT_API_ORIGIN=http://127.0.0.1:8099 \
+            JIUGUAN_WECHAT_APP_ID=local-test JIUGUAN_WECHAT_APP_SECRET=local-secret \
+            JIUGUAN_WECHAT_CAR_TEMPLATE_ID=mock-scheduled \
+            JIUGUAN_WECHAT_CAR_TITLE_FIELD=thing1 JIUGUAN_WECHAT_CAR_TIME_FIELD=time2 \
+            JIUGUAN_WECHAT_CAR_FULL_TEMPLATE_ID=mock-full \
+            JIUGUAN_WECHAT_CAR_FULL_TITLE_FIELD=thing1 JIUGUAN_WECHAT_CAR_FULL_TIME_FIELD=time2 \
+            JIUGUAN_WECHAT_REMINDER_INTERVAL_MS=300 \
+            java -jar backend/target/jiuguan-backend-0.1.0-SNAPSHOT.jar > "$RUNNER_TEMP/jiuguan.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:8083/api/v1/leaderboards > /dev/null; then break; fi
+            kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan.log"; exit 1; }
+            sleep 1
+          done
+          JIUGUAN_API=http://127.0.0.1:8083/api/v1 WECHAT_MOCK_PORT=8099 \
+            node backend/scripts/wechat_reminder_smoke.cjs
+      - name: Run failure-path regression
+        shell: bash
+        run: |
+          # 换一个新库：上一个脚本留下的订阅行会干扰失败路径的断言。
+          # 必须带 -h：MySQL 是 service 容器，宿主机上没有它的 socket。
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=disposable-root-password \
+            --execute="DROP DATABASE IF EXISTS jiuguan; CREATE DATABASE jiuguan CHARACTER SET utf8mb4;
+                       GRANT ALL ON jiuguan.* TO 'jiuguan'@'%'; FLUSH PRIVILEGES;"
+          PORT=8084 JIUGUAN_AUTH_RATE_LIMIT_PER_MINUTE=100000 JIUGUAN_DRAW_INTERVAL_MS=500 \
+            JIUGUAN_WECHAT_API_ORIGIN=http://127.0.0.1:8098 \
+            JIUGUAN_WECHAT_APP_ID=local-test JIUGUAN_WECHAT_APP_SECRET=local-secret \
+            JIUGUAN_WECHAT_CAR_TEMPLATE_ID=mock-scheduled \
+            JIUGUAN_WECHAT_CAR_TITLE_FIELD=thing1 JIUGUAN_WECHAT_CAR_TIME_FIELD=time2 \
+            JIUGUAN_WECHAT_CAR_FULL_TEMPLATE_ID=mock-full \
+            JIUGUAN_WECHAT_CAR_FULL_TITLE_FIELD=thing1 JIUGUAN_WECHAT_CAR_FULL_TIME_FIELD=time2 \
+            JIUGUAN_WECHAT_REMINDER_INTERVAL_MS=300 \
+            java -jar backend/target/jiuguan-backend-0.1.0-SNAPSHOT.jar > "$RUNNER_TEMP/jiuguan-failure.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:8084/api/v1/leaderboards > /dev/null; then break; fi
+            kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan-failure.log"; exit 1; }
+            sleep 1
+          done
+          JIUGUAN_API=http://127.0.0.1:8084/api/v1 WECHAT_MOCK_PORT=8098 \
+            node backend/scripts/wechat_reminder_failure_smoke.cjs
+      - name: Run unsubscribed-user regression
+        shell: bash
+        run: |
+          # 再换一个新库：前两个脚本留下的订阅行会干扰「谁该收到提醒」的断言。
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=disposable-root-password \
+            --execute="DROP DATABASE IF EXISTS jiuguan; CREATE DATABASE jiuguan CHARACTER SET utf8mb4;
+                       GRANT ALL ON jiuguan.* TO 'jiuguan'@'%'; FLUSH PRIVILEGES;"
+          PORT=8085 JIUGUAN_AUTH_RATE_LIMIT_PER_MINUTE=100000 JIUGUAN_DRAW_INTERVAL_MS=500 \
+            JIUGUAN_WECHAT_API_ORIGIN=http://127.0.0.1:8097 \
+            JIUGUAN_WECHAT_APP_ID=local-test JIUGUAN_WECHAT_APP_SECRET=local-secret \
+            JIUGUAN_WECHAT_CAR_TEMPLATE_ID=mock-scheduled \
+            JIUGUAN_WECHAT_CAR_TITLE_FIELD=thing1 JIUGUAN_WECHAT_CAR_TIME_FIELD=time2 \
+            JIUGUAN_WECHAT_CAR_FULL_TEMPLATE_ID=mock-full \
+            JIUGUAN_WECHAT_CAR_FULL_TITLE_FIELD=thing1 JIUGUAN_WECHAT_CAR_FULL_TIME_FIELD=time2 \
+            JIUGUAN_WECHAT_REMINDER_INTERVAL_MS=300 \
+            java -jar backend/target/jiuguan-backend-0.1.0-SNAPSHOT.jar > "$RUNNER_TEMP/jiuguan-unsub.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:8085/api/v1/leaderboards > /dev/null; then break; fi
+            kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan-unsub.log"; exit 1; }
+            sleep 1
+          done
+          JIUGUAN_API=http://127.0.0.1:8085/api/v1 WECHAT_MOCK_PORT=8097 \
+            node backend/scripts/wechat_reminder_unsubscribed_smoke.cjs
+      - name: Print backend logs on failure
+        if: failure()
+        run: |
+          for log in "$RUNNER_TEMP/jiuguan.log" "$RUNNER_TEMP/jiuguan-failure.log" \
+                     "$RUNNER_TEMP/jiuguan-unsub.log"; do
+            if test -f "$log"; then echo "===== $log ====="; cat "$log"; fi
+          done
