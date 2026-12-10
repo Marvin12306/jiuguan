@@ -85,7 +85,7 @@ async function run() {
   assert.ok((await activeCars(host)).some(item=>item.id===car && item.status==="locked"));
   const carDetail = await request(carPath, { token: host });
   const carSeat = `${carPath}/rounds/${carDetail.currentRound.id}/players/${carDetail.scores[0].playerId}`;
-  await request(carSeat, { token: host, method: "PUT", status: 204, body: { rank: 1 } });
+  await request(carSeat, { token: host, method: "PUT", status: 204, body: { rank: 1, version: carDetail.scores[0].version } });
   assert.notEqual((await request(carPath + "/refresh-version")).revision, beforeRank.revision);
 
   for (const token of players) await request(eventPath + "/registration", { token, method: "POST" });
@@ -110,13 +110,16 @@ async function run() {
   assert.equal(otherEventMessages.length, 0, "Score reached another event channel");
   await request(seatPath(0) + "?rank=1", { token: host, method: "DELETE", status: 204 });
   await until(() => eventMessages.length > afterScore, "Missing rank cancellation notification");
-  await request(carSeat + "?rank=1", { token: host, method: "DELETE", status: 204 });
+  const rankedCar = await request(carPath, { token: host });
+  await request(carSeat + "?rank=1&version=" + rankedCar.scores[0].version, { token: host, method: "DELETE", status: 204 });
   const carRound = `${carPath}/rounds/${carDetail.currentRound.id}`;
   const departingToken = players[0];
   const departing = await request("/me", { token: departingToken });
-  const rankedSeats = carDetail.scores.filter(score => score.playerId!==departing.id);
+  const currentCar = await request(carPath, { token: host });
+  const rankedSeats = currentCar.scores.filter(score => score.playerId!==departing.id);
   await request(carRound + "/players/" + departing.id, {
-    token: departingToken, method: "PUT", status: 204, body: { rank: 8 }
+    token: departingToken, method: "PUT", status: 204,
+    body: { rank: 8, version: currentCar.scores.find(score => score.playerId===departing.id).version }
   });
   const duplicateCar = await request("/cars", { token: departingToken, method: "POST", status: 409, body: {} });
   assert.equal(duplicateCar.carId, car);
@@ -132,7 +135,7 @@ async function run() {
   await request(carRound + "/disband", { token: host, method: "POST", status: 409 });
   for (const [index,score] of rankedSeats.entries()) {
     await request(carRound + "/players/" + score.playerId, {
-      token: host, method: "PUT", status: 204, body: { rank: index+1 }
+      token: host, method: "PUT", status: 204, body: { rank: index+1, version: score.version }
     });
   }
   await request(carRound + "/disband", { token: host, method: "POST", status: 204 });

@@ -892,24 +892,30 @@ async function carDetail(id, scoreOnly=false) {
   const active = car.status === "recruiting" || car.status === "locked";
   const canShare = car.status === "recruiting" && car.memberCount < car.capacity;
   const confirmed = currentRound.status === "confirmed";
-  const deferLeave = member && !captain && scoringEnabled && currentRound.status === "open";
+  const deferLeave = member && scoringEnabled && currentRound.status === "open";
   const myScore = scores.find(score=>score.playerId===me?.id);
   const hasDepartures = currentRound.status==="open" && scores.some(score=>score.leaving);
-  const leaveBlocked = deferLeave && !myScore?.rank;
+  const captainRankEnteredByAnother = captain && myScore?.rank && !myScore.selfReported;
+  const leaveBlocked = deferLeave && (!myScore?.rank || captainRankEnteredByAnother);
+  const leaveBlockedMessage = captainRankEnteredByAnother
+    ? "当前名次由队友代填。取消后亲自选择名次，即可下车。"
+    : "登记自己的本局名次后即可下车，成绩会保留。";
   const duplicates = new Set(scores.map(score=>score.rank).filter(rank=>rank && scores.filter(s=>s.rank===rank).length > 1));
   const registered = scores.filter(score=>score.rank).length;
   const canConfirm = scores.length === 8 && registered === scores.length && !duplicates.size;
+  const canLeave = active && member && !leaveBlocked && (!captain || (deferLeave && !canConfirm));
   const actions = [
     canShare && !member ? action("join","加入约局","primary") : "",
     canShare ? action("copy-invite-link","复制上车邀请","quiet") : "",
-    active && member && !captain && !leaveBlocked ? action("leave",deferLeave?"下车":"退出约局") : "",
+    canLeave ? action("leave",deferLeave?"下车":"退出约局") : "",
     active && captain && !scoringEnabled ? action("disband","解散车队","danger") : "",
-    active && captain && !hasDepartures ? action(car.status==="locked"?"reopen":"lock",car.status==="locked"?"开放招募":"锁车") : "",
+    active && captain && member && !hasDepartures ? action(car.status==="locked"?"reopen":"lock",car.status==="locked"?"开放招募":"锁车") : "",
   ].join("");
   return pageHead(car.title,`${carTime(car.startsAt)} · ${statusLabel[car.status]} · ${car.memberCount}/${car.capacity} 人`,actions+action("retry","刷新成绩","quiet")+nav("cars","返回大厅","quiet")) +
-    `<div class="score-layout" data-car="${id}" data-share-title="${escape(car.title)}" data-share-start="${escape(carTime(car.startsAt))}" data-share-slots="${Math.max(0,car.capacity-car.memberCount)}" data-round="${currentRound.id}" data-car-status="${car.status}" data-member-count="${car.memberCount}" data-roster="${members.map(person=>person.id).join(",")}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
-      <div class="stack" data-score-sync>${leaveBlocked?'<p class="note">登记自己的本局名次后即可下车，成绩会保留。</p>':""}${scoringEnabled&&active?`<section class="panel current-score"><div class="score-title"><h2>第 ${currentRound.number} 局</h2>${badge(confirmed?"已确认":"登记中",confirmed?"good":"dim")}</div>
+    `<div class="score-layout" data-car="${id}" data-share-title="${escape(car.title)}" data-share-start="${escape(carTime(car.startsAt))}" data-share-slots="${Math.max(0,car.capacity-car.memberCount)}" data-round="${currentRound.id}" data-car-status="${car.status}" data-member-count="${car.memberCount}" data-roster="${members.map(person=>person.id).join(",")}" data-has-departures="${hasDepartures}" data-leave-blocked="${leaveBlocked}" data-can-leave="${canLeave}" ${automaticallyDisbanded?'data-auto-disbanded':""}>
+      <div class="stack" data-score-sync>${leaveBlocked?`<p class="note">${leaveBlockedMessage}</p>`:""}${scoringEnabled&&active?`<section class="panel current-score"><div class="score-title"><h2>第 ${currentRound.number} 局</h2>${badge(confirmed?"已确认":"登记中",confirmed?"good":"dim")}</div>
       <p>${confirmed?"本局成绩已结算。":member?"选择名次后自动保存，再次点击已选名次可取消，同车成员可同步查看。":"开放局的成绩由车队成员共同登记。"}</p>
+      ${active&&captain&&deferLeave&&!leaveBlocked&&!canConfirm?'<p class="note">队长下车后，名次填齐时系统会自动确认成绩并解散车队。</p>':""}
       ${autoConfirmAt?`<p class="note">名次已填齐。队长未确认时，系统将在 ${date(autoConfirmAt)}（北京时间）自动确认并解散车队。</p>`:""}
       ${!confirmed&&scores.length?scoreProgress("名次登记进度",registered,scores.length):""}
       <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${belowMaoFeather(achievementBadges?.[score.playerId])}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"已下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?renderRankPicker({ ...score, key: `${currentRound.id}:${score.playerId}`, group: "car-ranks", occupied: scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank) }):""}</div>`).join("")}</div>
@@ -1374,7 +1380,7 @@ async function syncScores(force=false) {
     const replacement=event?fragment.content:fragment.content.querySelector("[data-score-sync]");
     if (!replacement) return;
     if(car && ((!car.hasAttribute("data-auto-disbanded") && fragment.content.querySelector("[data-auto-disbanded]")) ||
-      ["carStatus","memberCount","roster","hasDepartures","leaveBlocked"].some(key=>car.dataset[key]!==fragment.content.querySelector("[data-car]").dataset[key]))) {
+      ["carStatus","memberCount","roster","hasDepartures","leaveBlocked","canLeave"].some(key=>car.dataset[key]!==fragment.content.querySelector("[data-car]").dataset[key]))) {
       await render();
       return;
     }
@@ -1444,12 +1450,14 @@ bindRankPicker(root, {
     const path = eventId
       ? `/events/${eventId}/scores/desks/${deskOrRound}/games/${gameOrPlayer}/seats/${seat}`
       : `/cars/${car.car}/rounds/${deskOrRound}/players/${gameOrPlayer}`;
+    const version = eventId ? undefined : Number(picker.dataset.scoreVersion);
+    const clearQuery = eventId ? `?rank=${rank}` : `?rank=${rank}&version=${version}`;
     perform(async () => {
       try {
-        await save(() => clear ? api(path + "?rank=" + rank, "DELETE") : api(path, "PUT", {rank}));
+        await save(() => clear ? api(path + clearQuery, "DELETE") : api(path, "PUT", {rank, version}));
         showNotice(clear ? "已取消名次" : "名次已自动保存");
       } catch (error) {
-        if (!picker.open || !picker.isConnected) showNotice(error.message, true);
+        if (!eventId || !picker.open || !picker.isConnected) showNotice(error.message, true);
       }
       await syncScores(true).catch(() => {
         if (!picker.open) showNotice("暂时无法刷新最新名次，恢复连接后会自动同步",true);

@@ -36,6 +36,19 @@ def mysql_command(statement):
 
 
 def call(path, method="GET", body=None, token=None, expected=200):
+    # The usual workflow reads the current scorecard before editing. Tests for
+    # delayed writes supply the captured version explicitly.
+    if path.startswith("/cars/") and "/rounds/" in path and "/players/" in path:
+        seat, _, query = path.partition("?")
+        car_path = seat.split("/rounds/", 1)[0]
+        player = seat.rsplit("/", 1)[1]
+        if (method == "PUT" and "version" not in body) or (method == "DELETE" and "version=" not in query):
+            scores = call(car_path, token=token)["scores"]
+            version = next((score["version"] for score in scores if score["playerId"] == player), 0)
+            if method == "PUT":
+                body = {**body, "version": version}
+            else:
+                path += f"&version={version}"
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -116,7 +129,7 @@ call(first + "/confirm", "POST", token=captain_token, expected=409)
 def claim_first(player_id):
     request=Request(base+first+"/players/"+player_id,method="PUT",
         headers={"Authorization":"Bearer "+member_token,"Content-Type":"application/json"},
-        data=b'{"rank":1}')
+        data=b'{"rank":1,"version":0}')
     try:
         with urlopen(request,timeout=10) as response: return response.status
     except HTTPError as error:
@@ -178,7 +191,7 @@ assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]==
 assert call(path)["achievementBadges"][captain]["wins"]==2
 third = call(second_path + "/next", "POST", token=captain_token)
 third_path = path + "/rounds/" + third["id"]
-call(third_path+"/players/"+captain,"PUT",{"rank":2},captain_token,204)
+call(third_path+"/players/"+captain,"PUT",{"rank":2},outsider_token,204)
 call(third_path+"/players/"+outsider,"PUT",{"rank":8},outsider_token,204)
 call(path+"/members/"+outsider,"DELETE",token=outsider_token,expected=204)
 pending=call(path,token=captain_token)
@@ -248,6 +261,48 @@ call("/auth/logout", "POST", token=member_token, expected=204)
 call("/me", token=member_token, expected=401)
 print("PASS: MySQL migrations, accounts, concurrent capacity, round reporting, replacement, and history")
 
+instant=call("/cars","POST",{"title":prefix+"即时结算"},captain_token,201)
+instant_path="/cars/"+instant["car"]["id"]
+instant_round=instant_path+"/rounds/"+instant["currentRound"]["id"]
+for _,token in [*extras,(outsider,outsider_token)]:
+    call(instant_path+"/join","POST",token=token,expected=204)
+call(instant_path+"/recruitment","PUT",{"locked":True},captain_token,204)
+call(instant_path+"/members/"+captain,"DELETE",token=captain_token,expected=409)
+call(instant_round+"/players/"+captain,"PUT",{"rank":1},outsider_token,204)
+assert "亲自登记" in call(instant_path+"/members/"+captain,"DELETE",token=captain_token,expected=409)["message"]
+call(instant_round+"/players/"+captain,"PUT",{"rank":1},captain_token,204)
+call(instant_round+"/players/"+captain,"PUT",{"rank":1},outsider_token,204)
+captain_score = instant_round+"/players/"+captain
+before_edit = next(score for score in call(instant_path,token=captain_token)["scores"] if score["playerId"]==captain)
+assert before_edit["selfReported"]
+call(captain_score,"PUT",{"rank":2,"version":before_edit["version"]},captain_token,204)
+stale_result = call(captain_score,"PUT",{"rank":1,"version":before_edit["version"]},outsider_token,409)
+assert "名次已更新" in stale_result["message"]
+after_edit = next(score for score in call(instant_path,token=captain_token)["scores"] if score["playerId"]==captain)
+assert after_edit["rank"]==2 and after_edit["selfReported"] and after_edit["version"]>before_edit["version"]
+call(captain_score,"PUT",{"rank":1,"version":after_edit["version"]},captain_token,204)
+call(f'{captain_score}?rank=1&version={before_edit["version"]}',"DELETE",token=outsider_token,expected=409)
+for rank,(pid,token) in enumerate(extras,2):
+    call(instant_round+"/players/"+pid,"PUT",{"rank":rank},token,204)
+call(instant_round+"/players/"+outsider,"PUT",{"rank":8},outsider_token,204)
+assert call(instant_path,token=captain_token)["autoConfirmAt"]
+call(instant_round+"/players/"+outsider+"?rank=8","DELETE",token=outsider_token,expected=204)
+call(instant_path+"/members/"+captain,"DELETE",token=captain_token,expected=204)
+call(instant_path+"/members/"+captain,"DELETE",token=captain_token,expected=204)
+remaining=call(instant_path,token=outsider_token)
+assert remaining["car"]["memberCount"]==7 and remaining["scoringEnabled"]
+assert next(score for score in remaining["scores"] if score["playerId"]==captain)["leaving"]
+assert call(instant_path)["car"]["status"]=="locked"
+assert call(instant_path+"/history")==[]
+call(instant_round+"/players/"+outsider,"PUT",{"rank":8},outsider_token,204)
+instant_finished=call(instant_path)
+assert instant_finished["car"]["status"]=="disbanded"
+assert instant_finished["currentRound"]["status"]=="confirmed"
+assert instant_finished["autoConfirmedAndDisbanded"]
+assert len(call(instant_path+"/history"))==8
+call(instant_path+"/members/"+captain,"DELETE",token=captain_token,expected=204)
+print("PASS: the last rank immediately closes the car only after the captain reports and leaves")
+
 if os.environ.get("JIUGUAN_TEST_SOCKET") or os.environ.get("JIUGUAN_TEST_MYSQL_HOST"):
     auto=call("/cars","POST",{"title":prefix+"自动结算"},captain_token,201)
     auto_path="/cars/"+auto["car"]["id"]
@@ -259,8 +314,9 @@ if os.environ.get("JIUGUAN_TEST_SOCKET") or os.environ.get("JIUGUAN_TEST_MYSQL_H
     call(auto_path+"/members/"+outsider,"DELETE",token=outsider_token,expected=409)
     call(score_path+"/players/"+outsider,"PUT",{"rank":8},outsider_token,204)
     call(auto_path+"/members/"+outsider,"DELETE",token=outsider_token,expected=204)
-    for rank,(pid,_) in enumerate([(captain,captain_token),*extras],1):
+    for rank,(pid,_) in enumerate(extras,2):
         call(score_path+"/players/"+pid,"PUT",{"rank":rank},captain_token,204)
+    call(score_path+"/players/"+captain,"PUT",{"rank":1},captain_token,204)
     deadline=call(auto_path,token=captain_token)["autoConfirmAt"]
     assert deadline and call(auto_path)["car"]["status"]=="locked"
     call(score_path+"/players/"+captain,"PUT",{"rank":1},captain_token,204)

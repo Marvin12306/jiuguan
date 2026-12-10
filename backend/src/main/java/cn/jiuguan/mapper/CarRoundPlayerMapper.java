@@ -15,6 +15,8 @@ public interface CarRoundPlayerMapper {
 
     List<CarScoreRow> selectScores(@Param("roundId") long roundId);
 
+    Long selectScoreVersion(@Param("roundId") long roundId, @Param("userId") long userId);
+
     /**
      * 全员名次登记完整时的自动确认截止时间（最后一次登记 + 15 分钟）；
      * 名单不满 8 人或名次有重复时返回 null。
@@ -29,6 +31,13 @@ public interface CarRoundPlayerMapper {
                             @Param("userId") long userId);
 
     boolean existsReported(@Param("roundId") long roundId, @Param("userId") long userId);
+
+    boolean existsSelfReported(@Param("roundId") long roundId, @Param("userId") long userId);
+
+    boolean existsRequestedLeave(@Param("roundId") long roundId, @Param("userId") long userId);
+
+    /** 本次填补空缺前，队长已保留本局成绩并提前下车。 */
+    boolean canAutoConfirmOnReport(@Param("roundId") long roundId, @Param("userId") long userId);
 
     boolean existsPendingDeparture(@Param("roundId") long roundId);
 

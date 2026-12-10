@@ -131,9 +131,9 @@ public class CarController {
     @DeleteMapping("/{id}/rounds/{roundId}/players/{playerId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void clearRank(@PathVariable long id, @PathVariable long roundId, @PathVariable long playerId,
-                          @RequestParam int rank,
+                          @RequestParam int rank, @RequestParam long version,
                           @RequestHeader(value = "Authorization", required = false) String authorization) {
-        cars.clearRank(id, roundId, playerId, rank, authorization);
+        cars.clearRank(id, roundId, playerId, rank, version, authorization);
     }
 
     @PostMapping("/{id}/rounds/{roundId}/confirm")

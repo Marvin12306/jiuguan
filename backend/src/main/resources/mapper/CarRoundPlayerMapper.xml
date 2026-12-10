@@ -10,6 +10,8 @@
             <arg column="rank" javaType="java.lang.Integer"/>
             <arg column="points" javaType="java.lang.Integer"/>
             <arg column="leaving" javaType="java.lang.Boolean"/>
+            <arg column="self_reported" javaType="java.lang.Boolean"/>
+            <arg column="score_version" javaType="java.lang.Long"/>
         </constructor>
     </resultMap>
 
@@ -20,12 +22,19 @@
 
     <select id="selectScores" resultMap="CarScoreRow">
         SELECT CAST(u.id AS CHAR) AS player_id, u.display_name, p.`rank`, p.points,
-               (m.left_at IS NOT NULL) AS leaving
+               (m.left_at IS NOT NULL) AS leaving,
+               (p.`rank` IS NOT NULL AND (p.reported_by &lt;=&gt; p.user_id)) AS self_reported,
+               p.score_version
         FROM car_round_players p
         JOIN app_users u ON u.id = p.user_id
         JOIN car_members m ON m.id = p.membership_id
         WHERE p.round_id = #{roundId} AND p.excluded_at IS NULL
         ORDER BY p.membership_id
+    </select>
+
+    <select id="selectScoreVersion" resultType="java.lang.Long">
+        SELECT score_version FROM car_round_players
+        WHERE round_id = #{roundId} AND user_id = #{userId} AND excluded_at IS NULL
     </select>
 
     <select id="selectScorecardDeadline" resultType="java.time.LocalDateTime">
@@ -66,11 +75,40 @@
         SELECT EXISTS(SELECT 1 FROM car_round_players WHERE round_id = #{roundId} AND leave_requested_at IS NOT NULL)
     </select>
 
+    <select id="existsSelfReported" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM car_round_players
+            WHERE round_id = #{roundId} AND user_id = #{userId}
+              AND excluded_at IS NULL AND `rank` IS NOT NULL AND reported_by = user_id
+        )
+    </select>
+
+    <select id="existsRequestedLeave" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM car_round_players
+            WHERE round_id = #{roundId} AND user_id = #{userId}
+              AND leave_requested_at IS NOT NULL
+        )
+    </select>
+
+    <select id="canAutoConfirmOnReport" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1
+            FROM car_round_players target
+            JOIN car_sessions c ON c.id = target.car_id
+            JOIN car_round_players captain ON captain.round_id = target.round_id AND captain.user_id = c.captain_id
+            WHERE target.round_id = #{roundId} AND target.user_id = #{userId}
+              AND target.excluded_at IS NULL AND target.`rank` IS NULL
+              AND captain.excluded_at IS NULL AND captain.leave_requested_at IS NOT NULL
+        )
+    </select>
+
     <insert id="upsertForJoin">
         INSERT INTO car_round_players(round_id, car_id, membership_id, user_id, game_id_snapshot)
         VALUES (#{roundId}, #{carId}, #{membershipId}, #{userId}, #{gameId})
         ON DUPLICATE KEY UPDATE membership_id = #{membershipId}, game_id_snapshot = #{gameId}, excluded_at = NULL,
-            `rank` = NULL, reported_by = NULL, reported_at = NULL, screenshot_file_id = NULL
+            `rank` = NULL, reported_by = NULL, reported_at = NULL, screenshot_file_id = NULL,
+            score_version = score_version + 1
     </insert>
 
     <insert id="insertForNewRound">
@@ -91,15 +129,18 @@
 
     <update id="updateRank">
         UPDATE car_round_players
-        SET reported_at = IF(`rank` &lt;=&gt; #{rank}, reported_at, UTC_TIMESTAMP(6)),
-            reported_by = #{actorId},
+        SET score_version = score_version + IF(
+                NOT (`rank` &lt;=&gt; #{rank}) OR (#{actorId} = user_id AND NOT (reported_by &lt;=&gt; user_id)), 1, 0),
+            reported_at = IF(`rank` &lt;=&gt; #{rank}, reported_at, UTC_TIMESTAMP(6)),
+            reported_by = IF((`rank` &lt;=&gt; #{rank}) AND #{actorId} &lt;&gt; user_id, reported_by, #{actorId}),
             `rank` = #{rank}
         WHERE round_id = #{roundId} AND user_id = #{userId}
     </update>
 
     <update id="clearRank">
         UPDATE car_round_players
-        SET `rank` = NULL, reported_by = NULL, reported_at = NULL, screenshot_file_id = NULL
+        SET `rank` = NULL, reported_by = NULL, reported_at = NULL, screenshot_file_id = NULL,
+            score_version = score_version + 1
         WHERE round_id = #{roundId} AND user_id = #{userId} AND excluded_at IS NULL AND `rank` = #{rank}
     </update>
 

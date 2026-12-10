@@ -1,8 +1,8 @@
 import { escape } from "./player-ui.js";
 
-export function renderRankPicker({key, group, displayName, rank: selectedRank, occupied, open = false}) {
+export function renderRankPicker({key, group, displayName, rank: selectedRank, occupied, version, open = false}) {
   const available = 8 - new Set(occupied.filter(rank => rank !== selectedRank)).size;
-  return `<details class="rank-picker" data-registered="${Boolean(selectedRank)}" name="${escape(group)}" data-rank-key="${escape(key)}"${open?" open":""}>
+  return `<details class="rank-picker" data-registered="${Boolean(selectedRank)}" name="${escape(group)}" data-rank-key="${escape(key)}"${version == null?"":` data-score-version="${escape(String(version))}"`}${open?" open":""}>
     <summary aria-label="${escape(displayName)}的名次，${selectedRank?`当前第 ${selectedRank} 名`:"待登记"}">
       <span>${selectedRank?`第 ${selectedRank} 名`:"选名次"}</span><span class="rank-chevron" aria-hidden="true"></span>
     </summary>

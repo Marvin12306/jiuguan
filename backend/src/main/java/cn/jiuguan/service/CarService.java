@@ -265,12 +265,15 @@ public class CarService {
         var actor = accounts.requireGameId(authorization);
         var car = lock(id);
         if (actor.id() != playerId) requireCaptain(car, actor.id());
-        requireActive(car);
-        if (playerId == car.captainId()) throw conflict("队长请确认本局后解散车队");
         boolean voluntary = actor.id() == playerId;
+        boolean captainLeaving = voluntary && playerId == car.captainId();
         CurrentRound current = current(id);
+        if (captainLeaving && players.existsRequestedLeave(current.id(), playerId)) return;
+        requireActive(car);
         boolean scoringMember = current.status().equals("open") && scoringEnabled(id, car) && activeMember(id, playerId);
-        // 自己下车且本局正在报分：保留已登记的名次，改成本局结束后再离队。
+        if (playerId == car.captainId() && (!voluntary || !scoringMember || scorecardDeadline(current.id()) != null))
+            throw conflict("队长请确认本局后解散车队");
+        // 自己下车且本局正在报分：释放车位，但保留本局已登记的名次。
         boolean retainScore = voluntary && scoringMember;
         if (scoringMember) {
             if (!voluntary && pendingDepartures(current))
@@ -278,6 +281,8 @@ public class CarService {
             if (retainScore) {
                 if (!players.existsReported(current.id(), playerId))
                     throw conflict("请先登记自己的本局名次再下车");
+                if (captainLeaving && !players.existsSelfReported(current.id(), playerId))
+                    throw conflict("队长请先亲自登记自己的本局名次再下车");
                 players.requestLeave(current.id(), playerId);
             }
         }
@@ -294,20 +299,33 @@ public class CarService {
     @Transactional
     public void report(long id, long roundId, long playerId, CarRankReport input, String authorization) {
         var actor = requireOpenScorecard(id, roundId, authorization);
+        requireScoreVersion(roundId, playerId, input.version());
         if (players.existsRankTaken(roundId, input.rank(), playerId))
             throw conflict("该名次已被其他玩家登记，请刷新成绩后选择空余名次");
+        boolean captainAlreadyLeft = players.canAutoConfirmOnReport(roundId, playerId);
         if (players.insertRankAudit(actor.id(), input.rank(), roundId, playerId) == 0)
             throw notFound("该玩家不在本局有效名单");
         players.updateRank(actor.id(), input.rank(), roundId, playerId);
+        if (captainAlreadyLeft && scorecardDeadline(roundId) != null) {
+            finishAutomatically(id, current(id), "队长报分后提前下车，全员登记完成后系统确认成绩并解散车队");
+            return;
+        }
         socket.changedAfterCommit("cars", id);
     }
 
     @Transactional
-    public void clearRank(long id, long roundId, long playerId, int rank, String authorization) {
+    public void clearRank(long id, long roundId, long playerId, int rank, long version, String authorization) {
         var actor = requireOpenScorecard(id, roundId, authorization);
+        requireScoreVersion(roundId, playerId, version);
         if (players.clearRank(roundId, playerId, rank) == 0) throw conflict("名次已变化，请刷新后重试");
         players.insertRankClearedAudit(actor.id(), roundId, playerId, id, rank);
         socket.changedAfterCommit("cars", id);
+    }
+
+    private void requireScoreVersion(long roundId, long playerId, long expected) {
+        Long version = players.selectScoreVersion(roundId, playerId);
+        if (version == null) throw notFound("该玩家不在本局有效名单");
+        if (version != expected) throw conflict("该玩家的名次已更新，请查看最新成绩后重新操作");
     }
 
     private Player requireOpenScorecard(long id, long roundId, String authorization) {
@@ -417,11 +435,14 @@ public class CarService {
         if (!current.status().equals("open")) return;
         Instant deadline = scorecardDeadline(current.id());
         if (deadline == null || deadline.isAfter(Instant.now())) return;
+        finishAutomatically(id, current, "全员名次登记完成后 15 分钟未确认，系统确认成绩并解散车队");
+    }
+
+    private void finishAutomatically(long id, CurrentRound current, String reason) {
         markRoundConfirmed(current.id(), null);
         members.applyRoundDepartures(current.id());
         close(id, new CurrentRound(current.id(), current.number(), "confirmed"), "disbanded");
-        audits.insertCarRoundAutoConfirmed(id, Long.toString(current.id()),
-            "全员名次登记完成后 15 分钟未确认，系统确认成绩并解散车队");
+        audits.insertCarRoundAutoConfirmed(id, Long.toString(current.id()), reason);
     }
 
     // ---------- 内部 ----------
@@ -538,7 +559,7 @@ public class CarService {
 
     private static CarScoreView toView(CarScoreRow row, boolean confirmed) {
         return new CarScoreView(row.playerId(), row.displayName(), row.rank(),
-            confirmed ? row.points() : null, row.leaving());
+            confirmed ? row.points() : null, row.leaving(), row.selfReported(), row.version());
     }
 
     private static CarInvitationView toView(CarInvitationRow row) {
