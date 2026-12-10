@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.AdminMapper">
+
+    <resultMap id="AdminOverviewRow" type="cn.jiuguan.mapper.model.AdminOverviewRow">
+        <constructor>
+            <arg column="players" javaType="java.lang.Long"/>
+            <arg column="active_cars" javaType="java.lang.Long"/>
+            <arg column="active_events" javaType="java.lang.Long"/>
+            <arg column="open_cases" javaType="java.lang.Long"/>
+            <arg column="blocked_events" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="AdminDirectoryRow" type="cn.jiuguan.mapper.model.AdminDirectoryRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="related_name" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="username" javaType="java.lang.String"/>
+            <arg column="web_password" javaType="java.lang.Boolean"/>
+            <arg column="wechat_bound" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="AdminAuditRow" type="cn.jiuguan.mapper.model.AdminAuditRow">
+        <constructor>
+            <idArg column="action" javaType="java.lang.String"/>
+            <arg column="target_type" javaType="java.lang.String"/>
+            <arg column="target_id" javaType="java.lang.String"/>
+            <arg column="target_name" javaType="java.lang.String"/>
+            <arg column="actor" javaType="java.lang.String"/>
+            <arg column="reason" javaType="java.lang.String"/>
+            <arg column="before_status" javaType="java.lang.String"/>
+            <arg column="after_status" javaType="java.lang.String"/>
+            <arg column="occurred_at" javaType="java.time.LocalDateTime"/>
+            <arg column="before_administrator" javaType="java.lang.String"/>
+            <arg column="after_administrator" javaType="java.lang.String"/>
+            <arg column="table_number" javaType="java.lang.Integer"/>
+            <arg column="game_number" javaType="java.lang.Integer"/>
+            <arg column="withdrawn_player" javaType="java.lang.String"/>
+            <arg column="replacement_player" javaType="java.lang.String"/>
+            <arg column="seat_number" javaType="java.lang.Integer"/>
+            <arg column="stage_number" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectOverview" resultMap="AdminOverviewRow">
+        SELECT (SELECT COUNT(*) FROM app_users) AS players,
+               (SELECT COUNT(*) FROM car_sessions WHERE status IN ('recruiting', 'locked')) AS active_cars,
+               (SELECT COUNT(*) FROM events WHERE status IN ('registration_open', 'draw_pending', 'draw_blocked', 'drawn', 'running')) AS active_events,
+               (SELECT COUNT(*) FROM moderation_cases WHERE status IN ('pending', 'investigating')
+                 AND (car_id IS NOT NULL OR event_id IS NOT NULL) AND kind IN ('content_report', 'result_appeal')) AS open_cases,
+               (SELECT COUNT(*) FROM events WHERE status = 'draw_blocked') AS blocked_events
+    </select>
+
+    <!-- 三种资源统一成同一组列名，外层查询就不用再分支。 -->
+    <sql id="DirectorySource">
+        <choose>
+            <when test="'players'.equals(resource)">
+                SELECT u.id, u.display_name AS name, u.game_id AS related_name, u.status, u.created_at,
+                       i.provider_subject AS username,
+                       EXISTS(SELECT 1 FROM web_credentials w WHERE w.user_id = u.id) AS web_password,
+                       EXISTS(SELECT 1 FROM auth_identities wi WHERE wi.user_id = u.id AND wi.provider = 'wechat_mini') AS wechat_bound
+                FROM app_users u
+                LEFT JOIN auth_identities i
+                  ON i.user_id = u.id AND i.provider = 'web' AND i.provider_scope = 'local'
+            </when>
+            <when test="'cars'.equals(resource)">
+                SELECT c.id, c.title AS name, u.display_name AS related_name, c.status, c.created_at,
+                       NULL AS username, FALSE AS web_password, FALSE AS wechat_bound
+                FROM car_sessions c JOIN app_users u ON u.id = c.captain_id
+            </when>
+            <otherwise>
+                SELECT e.id, e.title AS name, u.display_name AS related_name, e.status, e.created_at,
+                       NULL AS username, FALSE AS web_password, FALSE AS wechat_bound
+                FROM events e JOIN app_users u ON u.id = e.organizer_id
+            </otherwise>
+        </choose>
+    </sql>
+
+    <select id="selectDirectory" resultMap="AdminDirectoryRow">
+        SELECT id, name, related_name, status, created_at, username, web_password, wechat_bound
+        FROM (<include refid="DirectorySource"/>) records
+        WHERE (#{status} = '' OR status = #{status})
+          AND (#{search} = '' OR LOCATE(LOWER(#{search}), LOWER(name)) &gt; 0
+            OR LOCATE(LOWER(#{search}), LOWER(related_name)) &gt; 0
+            OR LOCATE(LOWER(#{search}), LOWER(username)) &gt; 0 OR CAST(id AS CHAR) = #{search})
+          AND (#{login} = '' OR (#{login} = 'web' AND web_password) OR (#{login} = 'wechat' AND wechat_bound)
+            OR (#{login} = 'wechat_only' AND wechat_bound AND NOT web_password))
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!--
+      object_type 对「对局确认」不适用（它记的是 event_game），所以目标类型和目标 ID
+      都按 action 归一成赛事再取。补位相关的四个字段只在缺席移除/补位动作上有值。
+    -->
+    <sql id="AuditTargetType">
+        IF(a.action = 'event.game_confirmed', 'event', a.object_type)
+    </sql>
+
+    <sql id="AuditTargetId">
+        CASE IF(a.action = 'event.game_confirmed', 'event', a.object_type)
+            WHEN 'event' THEN COALESCE(CAST(a.event_id AS CHAR), a.object_key)
+            WHEN 'car' THEN COALESCE(CAST(a.car_id AS CHAR), a.object_key)
+            ELSE a.object_key END
+    </sql>
+
+    <select id="selectAuditPage" resultMap="AdminAuditRow">
+        SELECT a.action,
+               <include refid="AuditTargetType"/> AS target_type,
+               <include refid="AuditTargetId"/> AS target_id,
+               COALESCE(player.display_name, c.title, e.title, CONCAT('编号 #', a.object_key)) AS target_name,
+               u.display_name AS actor,
+               a.reason,
+               JSON_UNQUOTE(JSON_EXTRACT(a.before_data, '$.status')) AS before_status,
+               JSON_UNQUOTE(JSON_EXTRACT(a.after_data, '$.status')) AS after_status,
+               a.occurred_at,
+               JSON_UNQUOTE(JSON_EXTRACT(a.before_data, '$.administrator')) AS before_administrator,
+               JSON_UNQUOTE(JSON_EXTRACT(a.after_data, '$.administrator')) AS after_administrator,
+               desk.table_no AS table_number,
+               g.game_no AS game_number,
+               departed.display_name AS withdrawn_player,
+               replacement.display_name AS replacement_player,
+               JSON_VALUE(a.before_data, '$.seatNumber' RETURNING UNSIGNED) AS seat_number,
+               stage.stage_no AS stage_number
+        FROM audit_events a
+        LEFT JOIN app_users u ON u.id = a.actor_id
+        LEFT JOIN app_users player ON a.object_type = 'player' AND a.object_key = CAST(player.id AS CHAR)
+        LEFT JOIN car_sessions c ON c.id = a.car_id
+        LEFT JOIN events e ON e.id = a.event_id
+        LEFT JOIN event_games g ON a.action = 'event.game_confirmed' AND a.object_key = CAST(g.id AS CHAR)
+        LEFT JOIN event_tables desk ON desk.id = COALESCE(g.table_id, JSON_VALUE(a.before_data, '$.tableId' RETURNING UNSIGNED))
+        LEFT JOIN event_draws draw ON draw.id = desk.draw_id
+        LEFT JOIN event_stages stage ON stage.id = draw.stage_id
+        LEFT JOIN event_registrations old_entry ON old_entry.event_id = a.event_id
+            AND old_entry.id = JSON_VALUE(a.before_data, '$.registrationId' RETURNING UNSIGNED)
+        LEFT JOIN app_users departed ON departed.id = old_entry.user_id
+        LEFT JOIN event_registrations new_entry ON new_entry.event_id = a.event_id
+            AND new_entry.id = JSON_VALUE(a.after_data, '$.registrationId' RETURNING UNSIGNED)
+        LEFT JOIN app_users replacement ON replacement.id = new_entry.user_id
+        WHERE a.action IN
+        <foreach collection="actions" item="listed" open="(" separator="," close=")">#{listed}</foreach>
+          AND (#{kind} = '' OR a.object_type = #{kind} OR (#{kind} = 'event' AND a.action = 'event.game_confirmed'))
+          AND (#{action} = '' OR a.action = #{action})
+          AND (#{target} = '' OR <include refid="AuditTargetId"/> = #{target})
+          AND (#{search} = '' OR LOCATE(LOWER(#{search}), LOWER(CONCAT_WS(' ', a.object_key,
+               player.display_name, c.title, e.title, u.display_name, a.reason,
+               departed.display_name, replacement.display_name))) &gt; 0)
+        ORDER BY a.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+</mapper>

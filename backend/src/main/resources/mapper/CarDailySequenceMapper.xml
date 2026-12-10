@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.CarDailySequenceMapper">
+
+    <!--
+      一条语句同时覆盖「当天首次建行」和「已有行自增」。
+      种子必须是「当天已有车队数 + 1」：car_daily_sequences 有 CHECK (last_number > 0)，
+      当天还没有车队时种子不能是 0。
+    -->
+    <insert id="reserve">
+        INSERT INTO car_daily_sequences(car_date, last_number) VALUES (#{carDate}, LAST_INSERT_ID(#{seed}))
+        ON DUPLICATE KEY UPDATE last_number = LAST_INSERT_ID(last_number + 1)
+    </insert>
+
+    <select id="selectLastReserved" resultType="long">
+        SELECT LAST_INSERT_ID()
+    </select>
+
+</mapper>

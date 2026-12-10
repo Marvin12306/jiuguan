@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.CarSessionMapper">
+
+    <resultMap id="CarRow" type="cn.jiuguan.mapper.model.CarRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="captain_id" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="notes" javaType="java.lang.String"/>
+            <arg column="voice_preference" javaType="java.lang.String"/>
+            <arg column="starts_at" javaType="java.time.LocalDateTime"/>
+            <arg column="capacity" javaType="java.lang.Integer"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="member_count" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="LockedCar" type="cn.jiuguan.mapper.model.LockedCar">
+        <constructor>
+            <idArg column="captain_id" javaType="java.lang.Long"/>
+            <arg column="capacity" javaType="java.lang.Integer"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="CarRefreshRow" type="cn.jiuguan.mapper.model.CarRefreshRow">
+        <constructor>
+            <idArg column="revision" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="CarHistoryRow" type="cn.jiuguan.mapper.model.CarHistoryRow">
+        <constructor>
+            <idArg column="round_no" javaType="java.lang.Integer"/>
+            <arg column="player_id" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="rank" javaType="java.lang.Integer"/>
+            <arg column="points" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="CarView">
+        SELECT c.id, c.captain_id, c.title, c.notes, c.voice_preference, c.starts_at, c.capacity, c.status,
+               (SELECT COUNT(*) FROM car_members m WHERE m.car_id = c.id AND m.left_at IS NULL) AS member_count
+        FROM car_sessions c
+    </sql>
+
+    <!-- 招募未满且连续 30 分钟没有成员变动。 -->
+    <sql id="IdleRecruitment">
+        c.status = 'recruiting' AND c.recruitment_activity_at &lt;= UTC_TIMESTAMP(6) - INTERVAL 30 MINUTE
+        AND (SELECT COUNT(*) FROM car_members m WHERE m.car_id = c.id AND m.active_user_id IS NOT NULL) &lt; c.capacity
+    </sql>
+
+    <select id="selectRecruiting" resultMap="CarRow">
+        <include refid="CarView"/>
+        WHERE c.status = 'recruiting'
+        ORDER BY COALESCE(c.starts_at, c.created_at), c.id
+        LIMIT 100
+    </select>
+
+    <select id="selectLockedForPlayer" resultMap="CarRow">
+        <include refid="CarView"/>
+        WHERE c.status = 'locked' AND EXISTS(
+            SELECT 1 FROM car_members m WHERE m.car_id = c.id AND m.active_user_id = #{playerId}
+        )
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectActiveForPlayer" resultMap="CarRow">
+        <include refid="CarView"/>
+        WHERE c.status IN ('recruiting', 'locked') AND (c.captain_id = #{playerId} OR EXISTS(
+            SELECT 1 FROM car_members m WHERE m.car_id = c.id AND m.active_user_id = #{playerId}
+        ))
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectRow" resultMap="CarRow">
+        <include refid="CarView"/>
+        WHERE c.id = #{id}
+    </select>
+
+    <select id="selectForUpdate" resultMap="LockedCar">
+        SELECT captain_id, capacity, status FROM car_sessions WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectCaptainId" resultType="java.lang.Long">
+        SELECT captain_id FROM car_sessions WHERE id = #{id}
+    </select>
+
+    <select id="lockById" resultType="java.lang.Long">
+        SELECT id FROM car_sessions WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectRefreshVersion" resultMap="CarRefreshRow">
+        SELECT COALESCE((SELECT a.id FROM audit_events a WHERE a.car_id = c.id ORDER BY a.id DESC LIMIT 1), 0) AS revision,
+               c.status
+        FROM car_sessions c
+        WHERE c.id = #{id}
+    </select>
+
+    <select id="selectIdleRecruiting" resultType="java.lang.Long">
+        SELECT c.id FROM car_sessions c
+        WHERE <include refid="IdleRecruitment"/>
+        ORDER BY c.recruitment_activity_at, c.id
+        LIMIT 100
+    </select>
+
+    <select id="isIdleRecruiting" resultType="boolean">
+        SELECT <include refid="IdleRecruitment"/> FROM car_sessions c WHERE c.id = #{id}
+    </select>
+
+    <update id="updateRecruitment">
+        UPDATE car_sessions
+        SET recruitment_activity_at =
+                CASE WHEN status = 'locked' AND #{status} = 'recruiting'
+                     THEN UTC_TIMESTAMP(6) ELSE recruitment_activity_at END,
+            status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE car_sessions SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <update id="touchRecruitmentActivity">
+        UPDATE car_sessions SET recruitment_activity_at = UTC_TIMESTAMP(6) WHERE id = #{id}
+    </update>
+
+    <update id="close">
+        UPDATE car_sessions SET status = #{status}, closed_at = UTC_TIMESTAMP(6) WHERE id = #{id}
+    </update>
+
+    <select id="countCreatedBetween" resultType="long">
+        SELECT COUNT(*) FROM car_sessions WHERE created_at &gt;= #{start} AND created_at &lt; #{end}
+    </select>
+
+    <select id="selectHistory" resultMap="CarHistoryRow">
+        SELECT h.round_no, CAST(h.user_id AS CHAR) AS player_id, u.display_name, h.`rank`, h.points
+        FROM confirmed_car_history h
+        JOIN app_users u ON u.id = h.user_id
+        WHERE h.car_id = #{id}
+        ORDER BY h.round_no DESC, h.`rank`
+        LIMIT 500
+    </select>
+
+</mapper>

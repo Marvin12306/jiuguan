@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventGameMapper">
+
+    <resultMap id="EventNextGameRow" type="cn.jiuguan.mapper.model.EventNextGameRow">
+        <constructor>
+            <idArg column="desk" javaType="java.lang.Long"/>
+            <arg column="next_game" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventGameRankRow" type="cn.jiuguan.mapper.model.EventGameRankRow">
+        <constructor>
+            <idArg column="desk" javaType="java.lang.Long"/>
+            <arg column="registration_id" javaType="java.lang.Long"/>
+            <arg column="game_id_snapshot" javaType="java.lang.String"/>
+            <arg column="game_no" javaType="java.lang.Integer"/>
+            <arg column="rank" javaType="java.lang.Integer"/>
+            <arg column="points" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventRankClaimRow" type="cn.jiuguan.mapper.model.EventRankClaimRow">
+        <constructor>
+            <idArg column="desk" javaType="java.lang.Long"/>
+            <arg column="seat_id" javaType="java.lang.String"/>
+            <arg column="rank" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 没有已确认对局的桌不会出现在结果里，Service 按 1 兜底。 -->
+    <select id="selectNextGames" resultMap="EventNextGameRow">
+        SELECT table_id AS desk, COALESCE(MAX(game_no), 0) + 1 AS next_game
+        FROM event_games
+        WHERE status = 'confirmed'
+          AND table_id IN <foreach collection="desks" item="desk" open="(" separator="," close=")">#{desk}</foreach>
+        GROUP BY table_id
+    </select>
+
+    <select id="selectNextGame" resultType="java.lang.Integer">
+        SELECT COALESCE(MAX(game_no), 0) + 1 FROM event_games WHERE table_id = #{desk} AND status = 'confirmed'
+    </select>
+
+    <select id="selectConfirmedRanks" resultMap="EventGameRankRow">
+        SELECT g.table_id AS desk, s.registration_id, e.game_id_snapshot, g.game_no, r.`rank`, r.points
+        FROM event_game_results r
+        JOIN event_games g ON g.id = r.game_id
+        JOIN event_table_seats s ON s.id = r.seat_id
+        JOIN event_draw_entries e ON e.draw_id = s.draw_id AND e.registration_id = s.registration_id
+        WHERE g.status = 'confirmed' AND r.state = 'confirmed'
+          AND g.table_id IN <foreach collection="desks" item="desk" open="(" separator="," close=")">#{desk}</foreach>
+        ORDER BY g.table_id, g.game_no
+    </select>
+
+    <select id="selectOpenRankClaims" resultMap="EventRankClaimRow">
+        SELECT g.table_id AS desk, gr.seat_id, gr.`rank`
+        FROM event_game_results gr
+        JOIN event_games g ON g.id = gr.game_id
+        JOIN event_table_seats s ON s.id = gr.seat_id
+        WHERE g.status = 'open' AND s.vacated_at IS NULL AND gr.`rank` IS NOT NULL
+          AND g.table_id IN <foreach collection="desks" item="desk" open="(" separator="," close=")">#{desk}</foreach>
+    </select>
+
+    <select id="selectOpenGame" resultType="java.lang.Long">
+        SELECT id FROM event_games WHERE table_id = #{desk} AND game_no = #{number} AND status = 'open'
+    </select>
+
+    <insert id="insertGame" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO event_games(table_id, game_no) VALUES (#{tableId}, #{gameNo})
+    </insert>
+
+    <select id="existsRankTaken" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM event_game_results gr
+            JOIN event_table_seats s ON s.id = gr.seat_id
+            WHERE gr.game_id = #{game} AND gr.`rank` = #{rank} AND gr.seat_id &lt;&gt; #{seat} AND s.vacated_at IS NULL
+        )
+    </select>
+
+    <insert id="upsertResult">
+        INSERT INTO event_game_results(game_id, table_id, seat_id, state, `rank`, reported_by, reported_at)
+        VALUES (#{game}, #{desk}, #{seat}, 'submitted', #{rank}, #{actor}, UTC_TIMESTAMP(6)) AS incoming
+        ON DUPLICATE KEY UPDATE `rank` = incoming.`rank`, reported_by = incoming.reported_by,
+            reported_at = incoming.reported_at
+    </insert>
+
+    <delete id="deleteSubmittedRank">
+        DELETE FROM event_game_results
+        WHERE game_id = #{game} AND seat_id = #{seat} AND state = 'submitted' AND `rank` = #{rank}
+    </delete>
+
+    <select id="isScorecardComplete" resultType="boolean">
+        SELECT COUNT(*) &gt; 0 AND COUNT(*) = COUNT(gr.`rank`) AND COUNT(*) = COUNT(DISTINCT gr.`rank`)
+        FROM event_table_seats s
+        LEFT JOIN event_game_results gr ON gr.seat_id = s.id AND gr.game_id = #{game}
+        WHERE s.table_id = #{desk} AND s.vacated_at IS NULL
+    </select>
+
+    <update id="confirmResults">
+        UPDATE event_game_results SET state = 'confirmed' WHERE game_id = #{game}
+    </update>
+
+    <update id="confirmGame">
+        UPDATE event_games SET status = 'confirmed', confirmed_by = #{actor}, confirmed_at = UTC_TIMESTAMP(6)
+        WHERE id = #{game}
+    </update>
+
+    <select id="hasStartedReporting" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM event_games WHERE table_id = #{desk} AND status IN ('open', 'confirmed'))
+    </select>
+
+</mapper>

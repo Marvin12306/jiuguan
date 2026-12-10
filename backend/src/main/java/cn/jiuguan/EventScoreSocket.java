@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
-class EventScoreSocket implements ServletContextListener {
+public class EventScoreSocket implements ServletContextListener {
     private final WebSurface surface;
     private final ConcurrentHashMap<ScoreChannel, ConcurrentHashMap<Session, Subscriber>> channels =
         new ConcurrentHashMap<>();
@@ -56,7 +56,10 @@ class EventScoreSocket implements ServletContextListener {
         try {
             String origin = request.getHeaders().getOrDefault("Origin", List.of("")).getFirst();
             String host = request.getHeaders().getOrDefault("Host", List.of("")).getFirst();
-            if (origin.isEmpty()) return true;
+            // 浏览器和微信小程序都会带 Origin。不带的客户端一律拒绝，
+            // 否则任何人都能无凭证探测车队/赛事是否存在与活跃度。
+            // 握手失败时小程序会退回 refresh-version 轮询，不影响看成绩。
+            if (origin.isEmpty() || host.isEmpty()) return false;
             var uri = URI.create(origin);
             return ("https".equals(uri.getScheme()) && "servicewechat.com".equals(uri.getRawAuthority()))
                 || (("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
@@ -71,7 +74,7 @@ class EventScoreSocket implements ServletContextListener {
         changedAfterCommit("events",eventId);
     }
 
-    void changedAfterCommit(String kind,long id) {
+    public void changedAfterCommit(String kind,long id) {
         var channel = new ScoreChannel(kind,id);
         for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             if (synchronization instanceof Broadcast broadcast && broadcast.channel.equals(channel)) return;

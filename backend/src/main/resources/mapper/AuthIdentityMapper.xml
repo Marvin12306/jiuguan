@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.AuthIdentityMapper">
+
+    <insert id="insertWeb">
+        INSERT INTO auth_identities(user_id, provider, provider_scope, provider_subject)
+        VALUES (#{userId}, 'web', 'local', #{username})
+    </insert>
+
+    <insert id="insertWechat">
+        INSERT INTO auth_identities(user_id, provider, provider_scope, provider_subject)
+        VALUES (#{userId}, 'wechat_mini', #{appId}, #{openId})
+    </insert>
+
+    <select id="existsWechat" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM auth_identities
+                      WHERE provider = 'wechat_mini' AND provider_scope = #{appId}
+                        AND user_id = #{userId} AND provider_subject = #{openId})
+    </select>
+
+</mapper>

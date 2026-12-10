@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventPrizeItemMapper">
+
+    <resultMap id="EventRewardItem" type="cn.jiuguan.dto.EventRewardItem">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="final_rank" javaType="_int"/>
+            <arg column="kind" javaType="java.lang.String"/>
+            <arg column="amount_fen" javaType="java.lang.Long"/>
+            <arg column="goods_name" javaType="java.lang.String"/>
+            <arg column="quantity" javaType="java.lang.Integer"/>
+            <arg column="sponsor_label" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectByEvent" resultMap="EventRewardItem">
+        SELECT CAST(id AS CHAR) AS id, final_rank, kind, amount_fen, goods_name, quantity, sponsor_label
+        FROM event_prize_items
+        WHERE event_id = #{eventId}
+        ORDER BY final_rank, kind, id
+    </select>
+
+    <select id="sumAllocated" resultType="long">
+        SELECT COALESCE(SUM(amount_fen), 0) FROM event_prize_items WHERE event_id = #{eventId}
+    </select>
+
+    <update id="lock">
+        UPDATE events SET prize_locked_at = UTC_TIMESTAMP(6) WHERE id = #{eventId}
+    </update>
+
+    <delete id="deleteByEventAndId">
+        DELETE FROM event_prize_items WHERE event_id = #{eventId} AND id = #{item}
+    </delete>
+
+</mapper>

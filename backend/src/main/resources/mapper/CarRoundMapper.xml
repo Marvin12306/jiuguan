@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.CarRoundMapper">
+
+    <resultMap id="CurrentRound" type="cn.jiuguan.mapper.model.CurrentRound">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="round_no" javaType="java.lang.Integer"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectCurrent" resultMap="CurrentRound">
+        SELECT id, round_no, status FROM car_rounds WHERE car_id = #{carId} ORDER BY round_no DESC LIMIT 1
+    </select>
+
+    <select id="existsConfirmed" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM car_rounds WHERE id = #{id} AND car_id = #{carId} AND round_no = #{roundNo} AND status = 'confirmed'
+        )
+    </select>
+
+    <update id="markConfirmed">
+        UPDATE car_rounds
+        SET status = 'confirmed', confirmed_by = #{confirmedBy,jdbcType=BIGINT}, confirmed_at = UTC_TIMESTAMP(6),
+            automatically_confirmed = #{automaticallyConfirmed}
+        WHERE id = #{id}
+    </update>
+
+    <update id="voidRound">
+        UPDATE car_rounds SET status = 'void' WHERE id = #{id}
+    </update>
+
+    <select id="selectAutomaticallyConfirmed" resultType="boolean">
+        SELECT automatically_confirmed FROM car_rounds WHERE id = #{id}
+    </select>
+
+</mapper>

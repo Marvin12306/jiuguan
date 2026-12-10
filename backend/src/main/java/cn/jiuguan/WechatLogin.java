@@ -14,17 +14,19 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
+import cn.jiuguan.dto.AccountWechatSession;
+import cn.jiuguan.service.AccountService;
 
 @RestController
 @RequestMapping("/api/v1")
 class WechatLogin {
-    private final Accounts accounts;
+    private final AccountService accounts;
     private final String appId;
     private final String secret;
     private final RestClient wechat;
     private final JsonMapper json=JsonMapper.builder().build();
 
-    WechatLogin(Accounts accounts,@Value("${JIUGUAN_WECHAT_APP_ID:}") String appId,
+    WechatLogin(AccountService accounts,@Value("${JIUGUAN_WECHAT_APP_ID:}") String appId,
                 @Value("${JIUGUAN_WECHAT_APP_SECRET:}") String secret) {
         this.accounts=accounts;
         this.appId=appId;
@@ -38,7 +40,7 @@ class WechatLogin {
     record Binding(@NotBlank @Size(max=256) String code) {}
 
     @PostMapping("/auth/wechat")
-    Accounts.WechatSession login(@RequestBody @Valid Exchange input) {
+    AccountWechatSession login(@RequestBody @Valid Exchange input) {
         return accounts.wechatLogin(appId,openId(input.code()),input.gameId(),input.password());
     }
 

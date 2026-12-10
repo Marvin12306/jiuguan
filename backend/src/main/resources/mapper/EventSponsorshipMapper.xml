@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventSponsorshipMapper">
+
+    <resultMap id="EventSponsorRow" type="cn.jiuguan.mapper.model.EventSponsorRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="amount_fen" javaType="java.lang.Long"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="kind" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectSavedAmount" resultType="java.lang.Long">
+        SELECT amount_fen FROM event_sponsorships
+        WHERE event_id = #{eventId} AND submitted_by = #{submittedBy} AND request_key = #{requestKey}
+    </select>
+
+    <select id="selectStatus" resultType="java.lang.String">
+        SELECT status FROM event_sponsorships WHERE id = #{id} AND event_id = #{eventId}
+    </select>
+
+    <select id="selectAdditionalStatus" resultType="java.lang.String">
+        SELECT status FROM event_sponsorships WHERE id = #{id} AND event_id = #{eventId} AND kind = 'additional'
+    </select>
+
+    <select id="selectRows" resultMap="EventSponsorRow">
+        SELECT s.id, IF(s.public_anonymous, '匿名赞助人', u.display_name) AS name,
+               s.amount_fen, s.status, s.kind
+        FROM event_sponsorships s
+        JOIN app_users u ON u.id = s.submitted_by
+        WHERE s.event_id = #{eventId}
+          AND (s.status IN ('confirmed', 'refunded') OR #{organizer} OR s.submitted_by = #{actor})
+        ORDER BY s.id
+    </select>
+
+    <insert id="insertInitial">
+        INSERT INTO event_sponsorships(event_id, kind, submitted_by, amount_fen, status, request_key, confirmed_by, confirmed_at)
+        VALUES (#{eventId}, 'initial', #{actor}, #{amountFen}, 'confirmed', 'initial', #{actor}, UTC_TIMESTAMP(6))
+    </insert>
+
+    <update id="confirm">
+        UPDATE event_sponsorships
+        SET status = 'confirmed', confirmed_by = #{actor}, confirmed_at = UTC_TIMESTAMP(6)
+        WHERE id = #{id} AND event_id = #{eventId} AND status = 'pending'
+    </update>
+
+    <update id="refund">
+        UPDATE event_sponsorships
+        SET status = 'refunded', refunded_by = #{actor}, refunded_at = UTC_TIMESTAMP(6)
+        WHERE id = #{id} AND event_id = #{eventId}
+    </update>
+
+    <update id="rejectPendingAdditional">
+        UPDATE event_sponsorships SET status = 'rejected'
+        WHERE event_id = #{eventId} AND kind = 'additional' AND status = 'pending'
+    </update>
+
+</mapper>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.LeaderboardMapper">
+
+    <resultMap id="LeaderboardRow" type="cn.jiuguan.dto.LeaderboardRow">
+        <constructor>
+            <idArg column="place" javaType="_long"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="anonymous" javaType="_boolean"/>
+            <arg column="points" javaType="_long"/>
+            <arg column="games" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      两种模式只有「按人汇总」那一段不同：休闲榜取已确认的车队对局，
+      竞技榜取未取消赛事里已确认的对局。名次按积分算，同分再按用户 ID 兜底排序，保证顺序稳定。
+      两段 SQL 都保留完整写法，不做片段拼装，避免改一处漏一处。
+    -->
+    <select id="selectCasual" resultMap="LeaderboardRow">
+        SELECT RANK() OVER (ORDER BY score.points DESC) AS place,
+               CASE WHEN u.leaderboard_anonymous THEN '匿名玩家' ELSE u.display_name END AS name,
+               u.leaderboard_anonymous AS anonymous, score.points, score.games
+        FROM (
+            SELECT user_id, SUM(points) AS points, COUNT(*) AS games
+            FROM confirmed_car_history GROUP BY user_id
+        ) score JOIN app_users u ON u.id = score.user_id
+        WHERE u.status = 'active'
+        ORDER BY score.points DESC, u.id LIMIT 100
+    </select>
+
+    <select id="selectCompetition" resultMap="LeaderboardRow">
+        SELECT RANK() OVER (ORDER BY score.points DESC) AS place,
+               CASE WHEN u.leaderboard_anonymous THEN '匿名玩家' ELSE u.display_name END AS name,
+               u.leaderboard_anonymous AS anonymous, score.points, score.games
+        FROM (
+            SELECT r.user_id, SUM(gr.points) AS points, COUNT(*) AS games
+            FROM event_registrations r
+            JOIN events e ON e.id = r.event_id
+            JOIN event_table_seats s ON s.registration_id = r.id
+            JOIN event_game_results gr ON gr.seat_id = s.id AND gr.state = 'confirmed'
+            JOIN event_games g ON g.id = gr.game_id AND g.status = 'confirmed'
+            WHERE e.status &lt;&gt; 'cancelled'
+            GROUP BY r.user_id
+        ) score JOIN app_users u ON u.id = score.user_id
+        WHERE u.status = 'active'
+        ORDER BY score.points DESC, u.id LIMIT 100
+    </select>
+
+</mapper>

@@ -15,25 +15,27 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
-class WebSurface implements WebMvcConfigurer {
+public class WebSurface implements WebMvcConfigurer {
     private static final Set<String> ADMIN_ASSETS = Set.of("/admin.html", "/admin.js", "/admin.css");
     private static final Set<String> ADMIN_PUBLIC = Set.of("/", "/style.css", "/live.css", "/dialog-ui.js",
         "/vendor/vue.js", "/vendor/element-ui.js", "/vendor/element-ui.css",
         "/vendor/fonts/element-icons.woff", "/vendor/fonts/element-icons.ttf",
         "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/me");
     private final String name;
+    private final AuthThrottle throttle;
 
-    WebSurface(@Value("${jiuguan.surface:player}") String name) {
+    public WebSurface(@Value("${jiuguan.surface:player}") String name, AuthThrottle throttle) {
         if (!Set.of("player","admin").contains(name))
             throw new IllegalArgumentException("JIUGUAN_SURFACE must be player or admin");
         this.name = name;
+        this.throttle = throttle;
     }
 
-    boolean admin() {
+    public boolean admin() {
         return name.equals("admin");
     }
 
-    String name() {
+    public String name() {
         return name;
     }
 
@@ -55,6 +57,8 @@ class WebSurface implements WebMvcConfigurer {
                 return true;
             }
         });
+        // 放在 surface 拦截器之后：先让管理端路径返回 404，再对登录接口计数。
+        registry.addInterceptor(throttle).addPathPatterns("/api/v1/auth/**");
     }
 }
 

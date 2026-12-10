@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventDrawViewMapper">
+
+    <resultMap id="EventDrawSeatRow" type="cn.jiuguan.mapper.model.EventDrawSeatRow">
+        <constructor>
+            <idArg column="stage_no" javaType="java.lang.Integer"/>
+            <arg column="stage_status" javaType="java.lang.String"/>
+            <arg column="table_no" javaType="java.lang.Integer"/>
+            <arg column="advance_count" javaType="java.lang.Integer"/>
+            <arg column="seat_no" javaType="java.lang.Integer"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="advanced" javaType="java.lang.Boolean"/>
+            <arg column="player_id" javaType="java.lang.String"/>
+            <arg column="table_id" javaType="java.lang.Long"/>
+            <arg column="registration_id" javaType="java.lang.Long"/>
+            <arg column="game_limit" javaType="java.lang.Integer"/>
+            <arg column="team" javaType="java.lang.Boolean"/>
+            <arg column="replacement" javaType="java.lang.Boolean"/>
+            <arg column="team_name" javaType="java.lang.String"/>
+            <arg column="captain" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventTeamStandingRow" type="cn.jiuguan.mapper.model.EventTeamStandingRow">
+        <constructor>
+            <idArg column="stage_no" javaType="java.lang.Integer"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="team_points" javaType="java.lang.Long"/>
+            <arg column="qualified" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      结算标记取该阶段该选手的最新一次修订。
+      advanced 可能为空（该桌还没结算），Service 靠它区分「未晋级」和「未定」。
+    -->
+    <select id="selectDrawSeats" resultMap="EventDrawSeatRow">
+        SELECT st.stage_no, st.status AS stage_status, t.table_no, t.advance_count, s.seat_no, u.display_name,
+               q.advanced, r.user_id AS player_id, t.id AS table_id, r.id AS registration_id, st.game_limit,
+               e.advance_by_team_score AS team, de.source = 'replacement' AS replacement,
+               team.name AS team_name, (<include refid="cn.jiuguan.mapper.EventStageMapper.CaptainSeat"/>) AS captain
+        FROM event_stages st
+        JOIN events e ON e.id = st.event_id
+        JOIN event_draws d ON d.stage_id = st.id AND d.status = 'published'
+        JOIN event_tables t ON t.draw_id = d.id
+        JOIN event_table_seats s ON s.table_id = t.id AND s.vacated_at IS NULL
+        JOIN event_registrations r ON r.id = s.registration_id
+        JOIN event_draw_entries de ON de.draw_id = d.id AND de.registration_id = r.id
+        JOIN app_users u ON u.id = r.user_id
+        LEFT JOIN event_teams team ON team.id = r.team_id
+        LEFT JOIN event_stage_standings q ON q.stage_id = st.id AND q.registration_id = r.id
+            AND q.score_revision = (SELECT MAX(v.score_revision) FROM event_stage_standings v
+                                    WHERE v.stage_id = st.id AND v.registration_id = r.id)
+        WHERE st.event_id = #{eventId}
+        ORDER BY st.stage_no, t.table_no, (r.team_id IS NULL), r.team_id, s.seat_no
+    </select>
+
+    <select id="selectTeamStandings" resultMap="EventTeamStandingRow">
+        SELECT st.stage_no, team.name, SUM(gr.points) AS team_points, MAX(q.advanced) AS qualified
+        FROM event_stages st
+        JOIN event_draws d ON d.stage_id = st.id AND d.status = 'published'
+        JOIN event_tables t ON t.draw_id = d.id
+        JOIN event_games g ON g.table_id = t.id AND g.status = 'confirmed'
+        JOIN event_game_results gr ON gr.game_id = g.id AND gr.state = 'confirmed'
+        JOIN event_table_seats s ON s.id = gr.seat_id
+        JOIN event_registrations r ON r.id = s.registration_id
+        JOIN event_teams team ON team.id = r.team_id
+        JOIN event_stage_standings q ON q.stage_id = st.id AND q.registration_id = r.id AND q.score_revision = 1
+        WHERE st.event_id = #{eventId} AND st.kind = 'qualifier'
+        GROUP BY st.stage_no, team.id, team.name
+        ORDER BY st.stage_no DESC, team_points DESC, <include refid="cn.jiuguan.mapper.EventStageMapper.TeamRankOrder"/>, team.id
+    </select>
+
+</mapper>
