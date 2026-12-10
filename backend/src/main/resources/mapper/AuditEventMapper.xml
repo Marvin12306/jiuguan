@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.AuditEventMapper">
+
+    <insert id="insertStatusChange">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{action}, #{objectType}, #{objectKey}, #{reason},
+                JSON_OBJECT('status', #{beforeStatus}), JSON_OBJECT('status', #{afterStatus}))
+    </insert>
+
+    <insert id="insertCarAction">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, car_id)
+        VALUES (#{actorId}, #{action}, 'car', #{objectKey}, #{carId})
+    </insert>
+
+    <insert id="insertCarRoundAutoConfirmed">
+        INSERT INTO audit_events(car_id, action, object_type, object_key, reason)
+        VALUES (#{carId}, 'car.round_auto_confirmed', 'car_round', #{objectKey}, #{reason})
+    </insert>
+
+    <insert id="insertCarModerationCancelled">
+        INSERT INTO audit_events(actor_id, car_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{carId}, 'car.moderation_cancelled', 'car', #{objectKey}, #{reason},
+                JSON_OBJECT('status', #{beforeStatus}), JSON_OBJECT('status', 'cancelled'))
+    </insert>
+
+    <insert id="insertCarIdleDisbanded">
+        INSERT INTO audit_events(car_id, action, object_type, object_key, reason)
+        VALUES (#{carId}, 'car.idle_disbanded', 'car', #{objectKey}, #{reason})
+    </insert>
+
+    <select id="existsCarAction" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM audit_events WHERE car_id = #{carId} AND action = #{action})
+    </select>
+
+    <insert id="insertEventAction">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key)
+        VALUES (#{actorId}, #{eventId}, #{action}, 'event', #{objectKey})
+    </insert>
+
+    <insert id="insertEventDetailsUpdated">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.details_updated', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('status', #{beforeStatus}, 'title', #{beforeTitle},
+                            'instructions', #{beforeInstructions},
+                            'signupClosesAt', #{beforeSignupClosesAt}, 'startsAt', #{beforeStartsAt}),
+                JSON_OBJECT('status', #{afterStatus}, 'title', #{afterTitle},
+                            'instructions', #{afterInstructions},
+                            'signupClosesAt', #{afterSignupClosesAt}, 'startsAt', #{afterStartsAt}))
+    </insert>
+
+    <insert id="insertEventCancelled">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.cancelled', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('closedPendingSponsorships', #{closedPendingSponsorships}))
+    </insert>
+
+    <insert id="insertEventSponsorRefunded">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.sponsor_refunded', 'event_sponsor', #{objectKey},
+                #{note,jdbcType=VARCHAR},
+                JSON_OBJECT('status', 'confirmed'), JSON_OBJECT('status', 'refunded'))
+    </insert>
+
+    <!-- 改之前的名次从库里现取，子查询查不到（该座位本局还没登记）时 before_data 为 NULL。 -->
+    <insert id="insertScoreReportedAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key, before_data, after_data)
+        VALUES (#{eventId}, #{actorId}, 'event.score_reported', 'event_game', #{objectKey},
+                (SELECT JSON_OBJECT('rank', `rank`) FROM event_game_results WHERE game_id = #{game} AND seat_id = #{seat}),
+                JSON_OBJECT('rank', #{rank}))
+    </insert>
+
+    <insert id="insertRankClearedAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key, before_data, after_data)
+        VALUES (#{eventId}, #{actorId}, 'event.rank_cleared', 'event_game', #{objectKey},
+                JSON_OBJECT('rank', #{rank}), JSON_OBJECT('rank', NULL))
+    </insert>
+
+    <insert id="insertGameConfirmedAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key)
+        VALUES (#{eventId}, #{actorId}, 'event.game_confirmed', 'event_game', #{objectKey})
+    </insert>
+
+    <insert id="insertAbsentRemovedAudit">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data)
+        VALUES (#{actorId}, #{eventId}, 'event.absent_removed', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('registrationId', #{registrationId}, 'seatNumber', #{seatNumber}, 'tableId', #{tableId}))
+    </insert>
+
+    <insert id="insertAbsentReplacedAudit">
+        INSERT INTO audit_events(actor_id, event_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, #{eventId}, 'event.absent_replaced', 'event', #{objectKey}, #{reason},
+                JSON_OBJECT('registrationId', #{beforeRegistrationId}, 'seatNumber', #{beforeSeatNumber}, 'tableId', #{tableId}),
+                JSON_OBJECT('registrationId', #{afterRegistrationId}, 'seatNumber', #{afterSeatNumber}))
+    </insert>
+
+    <insert id="insertPlayerStatusUpdated">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, 'player.status_updated', 'player', #{objectKey}, #{reason},
+                JSON_OBJECT('status', #{beforeStatus}), JSON_OBJECT('status', #{afterStatus}))
+    </insert>
+
+    <insert id="insertPlayerPermissionsUpdated">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, reason, before_data, after_data)
+        VALUES (#{actorId}, 'player.permissions_updated', 'player', #{objectKey}, #{reason},
+                JSON_OBJECT('administrator', #{beforeAdministrator}), JSON_OBJECT('administrator', #{afterAdministrator}))
+    </insert>
+
+    <insert id="insertAdminPasswordReset">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, reason)
+        VALUES (#{actorId}, 'admin.password_reset', 'player', #{objectKey}, #{reason})
+    </insert>
+
+    <insert id="insertPasswordChanged">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key)
+        VALUES (#{actorId}, #{action}, 'player', #{objectKey})
+    </insert>
+
+    <insert id="insertDrawAudit">
+        INSERT INTO audit_events(event_id, action, object_type, object_key)
+        VALUES (#{eventId}, IF(#{blocked}, 'event.draw_blocked', 'event.draw_published'), 'event_draw', #{objectKey})
+    </insert>
+
+    <insert id="insertRewardAudit">
+        INSERT INTO audit_events(event_id, actor_id, action, object_type, object_key)
+        VALUES (#{eventId}, #{actorId}, #{action}, 'event_reward', #{objectKey})
+    </insert>
+
+</mapper>

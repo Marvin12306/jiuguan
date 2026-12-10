@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.CarMemberMapper">
+
+    <resultMap id="CarMemberRow" type="cn.jiuguan.mapper.model.CarMemberRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectActiveMembers" resultMap="CarMemberRow">
+        SELECT CAST(u.id AS CHAR) AS id, u.display_name
+        FROM car_members m
+        JOIN app_users u ON u.id = m.user_id
+        WHERE m.car_id = #{carId} AND m.left_at IS NULL
+        ORDER BY m.id
+    </select>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*) FROM car_members WHERE car_id = #{carId} AND left_at IS NULL
+    </select>
+
+    <select id="existsActive" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM car_members WHERE car_id = #{carId} AND active_user_id = #{userId})
+    </select>
+
+    <select id="selectActiveUserIds" resultType="java.lang.Long">
+        SELECT user_id FROM car_members WHERE car_id = #{carId} AND left_at IS NULL ORDER BY user_id
+    </select>
+
+    <update id="leave">
+        UPDATE car_members
+        SET left_at = UTC_TIMESTAMP(6), removal_kind = #{removalKind}, removed_by = #{removedBy}
+        WHERE car_id = #{carId} AND user_id = #{userId} AND left_at IS NULL
+    </update>
+
+    <update id="applyRoundDepartures">
+        UPDATE car_members m
+        JOIN car_round_players p ON p.membership_id = m.id
+        SET m.left_at = UTC_TIMESTAMP(6), m.removal_kind = 'voluntary', m.removed_by = m.user_id
+        WHERE p.round_id = #{roundId} AND p.leave_requested_at IS NOT NULL AND m.left_at IS NULL
+    </update>
+
+</mapper>

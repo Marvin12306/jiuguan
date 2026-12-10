@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventRuleVersionMapper">
+
+    <!--
+      规则快照整行从模板复制，积分表和决胜规则是模板里没有的固定约定。
+      主键回填到传入对象的 id 字段，创建赛事后要用它激活版本。
+    -->
+    <insert id="insertFromTemplate" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO event_rule_versions(event_id, template_id, version, published_by, instructions, rules)
+        SELECT #{eventId}, id, 1, #{publishedBy}, #{instructions},
+               JSON_OBJECT('regularGames', regular_games, 'advancePerTable', advance_per_table,
+                   'finalKind', IF(check_threshold IS NULL, final_kind, 'check_bo5'), 'finalGames', final_games,
+                   'finalThreshold', final_threshold, 'checkThreshold', check_threshold, 'singleTable', single_table,
+                   'teamMode', team_mode, 'teamSize', team_size, 'teammatesTogether', teammates_together,
+                   'advanceByTeamScore', advance_by_team_score,
+                   'points', JSON_ARRAY(9, 7, 6, 5, 4, 3, 2, 1),
+                   'tieBreak', JSON_ARRAY('best_ranks', 'last_rank'))
+        FROM event_rule_templates
+        WHERE id = #{templateId}
+    </insert>
+
+    <update id="updateActiveInstructions">
+        UPDATE event_rule_versions v
+        JOIN events e ON e.active_rule_version_id = v.id
+        SET v.instructions = #{instructions}
+        WHERE e.id = #{eventId}
+    </update>
+
+</mapper>

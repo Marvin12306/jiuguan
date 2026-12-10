@@ -66,6 +66,9 @@ async function run() {
   const otherEventMessages = await subscribe("events", String(BigInt(event) + 1n));
   const sameIdOtherKind = event === car ? eventMessages : await subscribe("events", car);
 
+  const activeCars = token => request("/cars/mine/active", { token });
+  assert.ok((await activeCars(host)).some(item=>item.id===car && item.status==="recruiting"));
+  assert.ok(!(await activeCars(players[0])).some(item=>item.id===car));
   const beforeJoin = await request(carPath + "/refresh-version");
   assert.equal(beforeJoin.status, "recruiting");
   assert.deepEqual(await request(carPath + "/refresh-version"), beforeJoin);
@@ -79,6 +82,7 @@ async function run() {
 
   const beforeRank = await request(carPath + "/refresh-version");
   assert.equal(beforeRank.status, "locked");
+  assert.ok((await activeCars(host)).some(item=>item.id===car && item.status==="locked"));
   const carDetail = await request(carPath, { token: host });
   const carSeat = `${carPath}/rounds/${carDetail.currentRound.id}/players/${carDetail.scores[0].playerId}`;
   await request(carSeat, { token: host, method: "PUT", status: 204, body: { rank: 1 } });
@@ -106,6 +110,38 @@ async function run() {
   assert.equal(otherEventMessages.length, 0, "Score reached another event channel");
   await request(seatPath(0) + "?rank=1", { token: host, method: "DELETE", status: 204 });
   await until(() => eventMessages.length > afterScore, "Missing rank cancellation notification");
+  await request(carSeat + "?rank=1", { token: host, method: "DELETE", status: 204 });
+  const carRound = `${carPath}/rounds/${carDetail.currentRound.id}`;
+  const departingToken = players[0];
+  const departing = await request("/me", { token: departingToken });
+  const rankedSeats = carDetail.scores.filter(score => score.playerId!==departing.id);
+  await request(carRound + "/players/" + departing.id, {
+    token: departingToken, method: "PUT", status: 204, body: { rank: 8 }
+  });
+  const duplicateCar = await request("/cars", { token: departingToken, method: "POST", status: 409, body: {} });
+  assert.equal(duplicateCar.carId, car);
+  const otherCar = (await request("/cars", {
+    token: players[7], method: "POST", status: 201, body: {}
+  })).car.id;
+  const duplicateJoin = await request(`/cars/${otherCar}/join`, { token: departingToken, method: "POST", status: 409 });
+  assert.equal(duplicateJoin.carId, car);
+  await request(carPath + "/members/" + departing.id, {
+    token: departingToken, method: "DELETE", status: 204
+  });
+  await request("/cars", { token: departingToken, method: "POST", status: 201, body: {} });
+  await request(carRound + "/disband", { token: host, method: "POST", status: 409 });
+  for (const [index,score] of rankedSeats.entries()) {
+    await request(carRound + "/players/" + score.playerId, {
+      token: host, method: "PUT", status: 204, body: { rank: index+1 }
+    });
+  }
+  await request(carRound + "/disband", { token: host, method: "POST", status: 204 });
+  await request(carRound + "/disband", { token: host, method: "POST", status: 204 });
+  const closed = await request(carPath, { token: host });
+  assert.equal(closed.car.status, "disbanded");
+  assert.ok(!(await activeCars(host)).some(item=>item.id===car));
+  assert.equal(closed.currentRound.status, "confirmed");
+  assert.equal((await request(carPath + "/history")).length, 8);
   console.log("PASS: car and event seat notifications, committed ranks, conflict suppression and channel isolation");
 }
 

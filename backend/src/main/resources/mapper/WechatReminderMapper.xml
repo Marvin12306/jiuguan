@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.WechatReminderMapper">
+
+    <resultMap id="CarReminderDueRow" type="cn.jiuguan.mapper.model.CarReminderDueRow">
+        <constructor>
+            <idArg column="car_id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="ReminderDeliveryRow" type="cn.jiuguan.mapper.model.ReminderDeliveryRow">
+        <constructor>
+            <idArg column="open_id" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="remind_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventReminderDueRow" type="cn.jiuguan.mapper.model.EventReminderDueRow">
+        <constructor>
+            <idArg column="event_id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="open_id" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="starts_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="CarEligibilityRow" type="cn.jiuguan.mapper.model.CarEligibilityRow">
+        <constructor>
+            <idArg column="unscheduled" javaType="java.lang.Boolean"/>
+            <arg column="has_room" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      满员提醒（full）和定时提醒的触发条件互斥：
+      满员提醒要求没填发车时间且已坐满，定时提醒要求还没到发车时间。
+    -->
+    <sql id="readyCondition">
+        <if test="full">
+            AND c.starts_at IS NULL AND c.capacity &lt;=
+                (SELECT COUNT(*) FROM car_members a WHERE a.car_id = c.id AND a.left_at IS NULL)
+        </if>
+        <if test="!full">
+            AND c.starts_at &gt; UTC_TIMESTAMP(6)
+        </if>
+    </sql>
+
+    <select id="existsCarSubscription" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM car_wechat_reminders
+        WHERE car_id = #{carId} AND user_id = #{userId} AND app_id = #{appId}
+          AND template_id IN (#{templateId}, #{legacyTemplateId}))
+    </select>
+
+    <!-- 发送时间取「发车前 10 分钟」和「现在」里较晚的一个，避免订阅时就已经过期。 -->
+    <insert id="insertCarSubscription">
+        INSERT INTO car_wechat_reminders(car_id, user_id, app_id, template_id, send_at)
+        SELECT c.id, #{userId}, #{appId}, #{templateId},
+               GREATEST(UTC_TIMESTAMP(6), COALESCE(c.starts_at - INTERVAL 10 MINUTE, UTC_TIMESTAMP(6)))
+        FROM car_sessions c WHERE c.id = #{carId}
+        ON DUPLICATE KEY UPDATE state = car_wechat_reminders.state
+    </insert>
+
+    <select id="selectCarEligibility" resultMap="CarEligibilityRow">
+        SELECT c.starts_at IS NULL AS unscheduled,
+               c.starts_at IS NOT NULL OR c.capacity &gt; (
+                   SELECT COUNT(*) FROM car_members a WHERE a.car_id = c.id AND a.left_at IS NULL) AS has_room
+        FROM car_sessions c JOIN car_members m ON m.car_id = c.id
+        JOIN auth_identities i ON i.user_id = m.user_id AND i.provider = 'wechat_mini' AND i.provider_scope = #{appId}
+        WHERE c.id = #{carId} AND m.user_id = #{userId} AND m.left_at IS NULL
+          AND (c.starts_at IS NULL OR c.starts_at &gt; UTC_TIMESTAMP(6)) AND c.status IN ('recruiting', 'locked')
+    </select>
+
+    <select id="selectDueCarReminders" resultMap="CarReminderDueRow">
+        SELECT r.car_id, r.user_id FROM car_wechat_reminders r
+        JOIN car_sessions c ON c.id = r.car_id
+        WHERE r.state = 'pending' AND r.send_at &lt;= UTC_TIMESTAMP(6) AND c.status IN ('recruiting', 'locked')
+          AND r.app_id = #{appId} AND r.template_id = #{templateId}
+        <include refid="readyCondition"/>
+        ORDER BY r.send_at LIMIT 4
+    </select>
+
+    <!-- 没填发车时间的车队用最后一次上车时间当提醒时间。 -->
+    <select id="selectCarDelivery" resultMap="ReminderDeliveryRow">
+        SELECT i.provider_subject AS open_id, c.title,
+               COALESCE(c.starts_at,
+                   (SELECT MAX(a.joined_at) FROM car_members a WHERE a.car_id = c.id AND a.left_at IS NULL)) AS remind_at
+        FROM car_sessions c JOIN car_members m ON m.car_id = c.id AND m.left_at IS NULL
+        JOIN app_users u ON u.id = m.user_id AND u.status = 'active'
+        JOIN auth_identities i ON i.user_id = u.id AND i.provider = 'wechat_mini' AND i.provider_scope = #{appId}
+        WHERE c.id = #{carId} AND u.id = #{userId} AND c.status IN ('recruiting', 'locked')
+        <include refid="readyCondition"/>
+    </select>
+
+    <update id="updateCarReminderState">
+        UPDATE car_wechat_reminders SET state = #{next}
+        WHERE car_id = #{carId} AND user_id = #{userId} AND app_id = #{appId} AND template_id = #{templateId}
+          AND state = #{previous}
+    </update>
+
+    <update id="expireCarReminders">
+        UPDATE car_wechat_reminders r JOIN car_sessions c ON c.id = r.car_id
+        SET r.state = 'expired' WHERE r.state = 'pending' AND r.send_at &lt;= UTC_TIMESTAMP(6)
+          AND (c.starts_at &lt;= UTC_TIMESTAMP(6) OR c.status IN ('cancelled', 'disbanded'))
+    </update>
+
+    <select id="existsEventSubscription" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM event_wechat_reminders
+        WHERE event_id = #{eventId} AND user_id = #{userId} AND app_id = #{appId} AND template_id = #{templateId})
+    </select>
+
+    <insert id="insertEventSubscription">
+        INSERT INTO event_wechat_reminders(event_id, user_id, app_id, template_id)
+        VALUES (#{eventId}, #{userId}, #{appId}, #{templateId})
+        ON DUPLICATE KEY UPDATE state = event_wechat_reminders.state
+    </insert>
+
+    <select id="canSubscribeToEvent" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM events e JOIN event_registrations r ON r.event_id = e.id
+        JOIN auth_identities i ON i.user_id = r.user_id AND i.provider = 'wechat_mini' AND i.provider_scope = #{appId}
+        WHERE e.id = #{eventId} AND r.user_id = #{userId} AND r.status = 'confirmed'
+          AND e.starts_at &gt; UTC_TIMESTAMP(6)
+          AND e.status IN ('registration_open', 'drawn'))
+    </select>
+
+    <update id="expireEventReminders">
+        UPDATE event_wechat_reminders n JOIN events e ON e.id = n.event_id
+        SET n.state = 'expired' WHERE n.state = 'pending' AND
+          (e.status IN ('cancelled', 'draw_blocked', 'results_public', 'completed')
+            OR e.starts_at &lt; UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE)
+    </update>
+
+    <select id="selectDueEventReminders" resultMap="EventReminderDueRow">
+        SELECT n.event_id, n.user_id, i.provider_subject AS open_id, e.title, e.starts_at
+        FROM event_wechat_reminders n JOIN events e ON e.id = n.event_id
+        JOIN event_registrations r ON r.event_id = e.id AND r.user_id = n.user_id AND r.status = 'confirmed'
+        JOIN app_users u ON u.id = n.user_id AND u.status = 'active'
+        JOIN auth_identities i ON i.user_id = n.user_id AND i.provider = 'wechat_mini' AND i.provider_scope = n.app_id
+        WHERE n.state = 'pending' AND n.app_id = #{appId} AND n.template_id = #{templateId}
+          AND e.status IN ('drawn', 'running') AND e.starts_at &lt;= UTC_TIMESTAMP(6)
+        ORDER BY e.starts_at, n.event_id, n.user_id LIMIT 20
+    </select>
+
+    <!-- 抢占时再核对一次报名和赛事状态，避免给已退赛或已取消的赛事发提醒。 -->
+    <update id="claimEventReminder">
+        UPDATE event_wechat_reminders n JOIN events e ON e.id = n.event_id
+        JOIN event_registrations r ON r.event_id = e.id AND r.user_id = n.user_id
+        SET n.state = 'sending'
+        WHERE n.event_id = #{eventId} AND n.user_id = #{userId} AND n.app_id = #{appId} AND n.template_id = #{templateId}
+          AND n.state = 'pending' AND r.status = 'confirmed' AND e.status IN ('drawn', 'running')
+    </update>
+
+    <update id="finishEventReminder">
+        UPDATE event_wechat_reminders SET state = #{state}
+        WHERE event_id = #{eventId} AND user_id = #{userId} AND app_id = #{appId} AND template_id = #{templateId}
+          AND state = 'sending'
+    </update>
+
+</mapper>

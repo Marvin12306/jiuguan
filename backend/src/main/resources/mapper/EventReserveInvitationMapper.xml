@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventReserveInvitationMapper">
+
+    <resultMap id="EventReserveInvitationRow" type="cn.jiuguan.mapper.model.EventReserveInvitationRow">
+        <constructor>
+            <idArg column="event_id" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="inviter" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="available" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="upsert">
+        INSERT INTO event_reserve_invitations(event_id, user_id, invited_by) VALUES (#{eventId}, #{userId}, #{invitedBy})
+        ON DUPLICATE KEY UPDATE invited_by = #{invitedBy}, status = 'pending', created_at = UTC_TIMESTAMP(6)
+    </insert>
+
+    <select id="existsPending" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM event_reserve_invitations WHERE event_id = #{eventId} AND user_id = #{userId} AND status = 'pending'
+        )
+    </select>
+
+    <select id="selectStatus" resultType="java.lang.String">
+        SELECT status FROM event_reserve_invitations WHERE event_id = #{eventId} AND user_id = #{userId}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE event_reserve_invitations SET status = #{status} WHERE event_id = #{eventId} AND user_id = #{userId}
+    </update>
+
+    <!-- 团队总分晋级的赛事只有第一轮能递补，后续轮次要整队补。 -->
+    <select id="selectMine" resultMap="EventReserveInvitationRow">
+        SELECT e.id AS event_id, e.title, u.display_name AS inviter, i.status,
+               (e.status = 'running' OR (e.status = 'drawn' AND e.starts_at &lt;= UTC_TIMESTAMP(6)))
+               AND (NOT e.advance_by_team_score
+                    OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id = e.id) = 1) AS available
+        FROM event_reserve_invitations i
+        JOIN events e ON e.id = i.event_id
+        JOIN app_users u ON u.id = i.invited_by
+        WHERE i.user_id = #{userId}
+        ORDER BY i.created_at DESC, i.id DESC
+    </select>
+
+</mapper>

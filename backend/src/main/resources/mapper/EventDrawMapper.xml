@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventDrawMapper">
+
+    <resultMap id="EventDrawRule" type="cn.jiuguan.mapper.model.EventDrawRule">
+        <constructor>
+            <idArg column="version" javaType="java.lang.Long"/>
+            <arg column="regular" javaType="java.lang.Integer"/>
+            <arg column="advance" javaType="java.lang.Integer"/>
+            <arg column="single" javaType="java.lang.Boolean"/>
+            <arg column="final_games" javaType="java.lang.Integer"/>
+            <arg column="final_threshold" javaType="java.lang.Integer"/>
+            <arg column="custom" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventDrawEntryRow" type="cn.jiuguan.mapper.model.EventDrawEntryRow">
+        <constructor>
+            <idArg column="registration" javaType="java.lang.Long"/>
+            <arg column="game_id" javaType="java.lang.String"/>
+            <arg column="team_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventTeamSettings" type="cn.jiuguan.common.EventTeamSettings">
+        <constructor>
+            <idArg column="team_mode" javaType="java.lang.String"/>
+            <arg column="team_size" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventDrawTeamRules" type="cn.jiuguan.mapper.model.EventDrawTeamRules">
+        <constructor>
+            <idArg column="teammates_together" javaType="java.lang.Boolean"/>
+            <arg column="advance_by_team_score" javaType="java.lang.Boolean"/>
+            <arg column="team_size" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventTeamIdRow" type="cn.jiuguan.mapper.model.EventTeamIdRow">
+        <constructor>
+            <idArg column="registration" javaType="java.lang.Long"/>
+            <arg column="team_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectDueEvents" resultType="java.lang.Long">
+        SELECT id FROM events
+        WHERE status = 'registration_open' AND signup_closes_at &lt;= UTC_TIMESTAMP(6)
+        ORDER BY signup_closes_at, id
+        LIMIT 100
+    </select>
+
+    <select id="isDueForDraw" resultType="java.lang.Boolean">
+        SELECT status = 'registration_open' AND signup_closes_at &lt;= UTC_TIMESTAMP(6)
+        FROM events WHERE id = #{eventId} FOR UPDATE
+    </select>
+
+    <!--
+      regularGames 存在规则版本的 JSON 里。custom 表示自建模板或带 check 赛制，
+      这类赛制的分桌可行性要额外校验。
+
+      注意 advance 的来源两条语句不同，不能合并成一段：
+      截止抽签取模板列 t.advance_per_table，晋级抽签取规则 JSON 里的 advancePerTable。
+      模板允许在不换规则版本的情况下改晋级人数，所以规则 JSON 才是晋级那一刻的权威值。
+    -->
+    <sql id="RuleTail">
+        t.single_table AS `single`, t.final_games, t.final_threshold,
+        (t.owner_id IS NOT NULL OR t.check_threshold IS NOT NULL) AS `custom`
+        FROM event_rule_versions v JOIN event_rule_templates t ON t.id = v.template_id
+    </sql>
+
+    <select id="selectRuleForEvent" resultMap="EventDrawRule">
+        SELECT v.id AS `version`, CAST(v.rules -&gt;&gt; '$.regularGames' AS UNSIGNED) AS `regular`,
+               t.advance_per_table AS `advance`,
+               <include refid="RuleTail"/>
+        JOIN events e ON e.active_rule_version_id = v.id
+        WHERE e.id = #{eventId}
+    </select>
+
+    <select id="selectRuleByVersion" resultMap="EventDrawRule">
+        SELECT v.id AS `version`, CAST(v.rules -&gt;&gt; '$.regularGames' AS UNSIGNED) AS `regular`,
+               CAST(v.rules -&gt;&gt; '$.advancePerTable' AS UNSIGNED) AS `advance`,
+               <include refid="RuleTail"/>
+        WHERE v.id = #{versionId}
+    </select>
+
+    <select id="selectEntries" resultMap="EventDrawEntryRow">
+        SELECT r.id AS registration, u.game_id, r.team_id
+        FROM event_registrations r JOIN app_users u ON u.id = r.user_id
+        WHERE r.event_id = #{eventId} AND r.status = 'confirmed'
+          AND u.status = 'active' AND u.game_id IS NOT NULL
+        ORDER BY r.id
+    </select>
+
+    <select id="selectTeamSettings" resultMap="EventTeamSettings">
+        SELECT team_mode, team_size FROM events WHERE id = #{eventId}
+    </select>
+
+    <select id="isInstantAndNotFull" resultType="boolean">
+        SELECT instant_event AND capacity &gt; #{entries} FROM events WHERE id = #{eventId}
+    </select>
+
+    <select id="selectTeamRules" resultMap="EventDrawTeamRules">
+        SELECT teammates_together, advance_by_team_score, team_size FROM events WHERE id = #{eventId}
+    </select>
+
+    <select id="selectTeamIds" resultMap="EventTeamIdRow">
+        SELECT id AS registration, team_id FROM event_registrations
+        WHERE event_id = #{eventId} AND team_id IS NOT NULL
+    </select>
+
+    <select id="selectPendingStage" resultType="java.lang.Long">
+        SELECT id FROM event_stages
+        WHERE event_id = #{eventId} AND stage_no = #{stageNo} AND status = 'pending'
+    </select>
+
+    <select id="nextRevision" resultType="_int">
+        SELECT COALESCE(MAX(revision), 0) + 1 FROM event_draws WHERE stage_id = #{stageId}
+    </select>
+
+    <!--
+      表上的 CHECK 要求 published / superseded 必须有 published_at、algorithm_version 和 random_seed，
+      blocked 则不能有发布时间。published_at 用数据库时钟，和库里其他时间戳保持一致。
+    -->
+    <insert id="insertDraw" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO event_draws(event_id, stage_id, rule_version_id, revision, status, request_key,
+                                algorithm_version, random_seed, reason, published_at)
+        VALUES (#{eventId}, #{stageId}, #{ruleVersionId}, #{revision}, #{status}, #{requestKey},
+                #{algorithmVersion}, #{randomSeed}, #{reason,jdbcType=VARCHAR},
+                IF(#{status} = 'published', UTC_TIMESTAMP(6), NULL))
+    </insert>
+
+    <insert id="insertEntry">
+        INSERT INTO event_draw_entries(draw_id, event_id, registration_id, game_id_snapshot, source)
+        VALUES (#{draw}, #{eventId}, #{registration}, #{gameId}, #{source})
+    </insert>
+
+    <!-- signup_locked_at 只在第一次抽签时记下，延期重抽不覆盖。 -->
+    <update id="updateEventAfterDraw">
+        UPDATE events
+        SET status = #{status}, signup_locked_at = COALESCE(signup_locked_at, UTC_TIMESTAMP(6))
+        WHERE id = #{eventId}
+    </update>
+
+</mapper>

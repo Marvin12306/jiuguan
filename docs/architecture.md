@@ -71,7 +71,7 @@ API 使用 `/api/v1`，请求以资源 ID 定位记录。可重试的写操作�
 
 ## 5 长期运营与服务拆分
 
-一期使用 Spring Boot 模块化单体，API 与任务进程分别启动，可以各自扩容，共用 Java 代码和 MySQL。推荐使用 Spring Security、Spring JDBC 及 Flyway，保留已验证的建表 SQL，通过显式 SQL 表达抽签锁、版本和幂等写入。按账户、车队、赛事、赞助奖励和运营审计划分模块。每个模块负责自己的数据写入，其他模块通过模块接口访问。可用 Spring Modulith 的结构测试检查模块循环依赖及内部包访问。 [Spring Modulith 模块校验](https://docs.spring.io/spring-modulith/reference/verification.html)
+一期使用 Spring Boot 模块化单体，API 与任务进程分别启动，可以各自扩容，共用 Java 代码和 MySQL。后端已按 `controller / service / mapper / dto / entity` 分层，数据访问使用 MyBatis-Plus：单表读写走 `BaseMapper`，抽签锁、版本和幂等写入这类显式 SQL 写在 `resources/mapper/*.xml` 里，建表 SQL 仍由 Flyway 管理。按账户、车队、赛事、赞助奖励和运营审计划分模块。每个模块负责自己的数据写入，其他模块通过模块接口访问。可用 Spring Modulith 的结构测试检查模块循环依赖及内部包访问。 [Spring Modulith 模块校验](https://docs.spring.io/spring-modulith/reference/verification.html)
 
 | 持续观察到的问题 | 优先动作 | 服务拆分条件 |
 |---|---|---|

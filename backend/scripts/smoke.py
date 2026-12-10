@@ -13,6 +13,28 @@ prefix = uuid.uuid4().hex[:9]
 password = "local-smoke-password"
 
 
+def mysql_command(statement):
+    """Build a mysql client call for the out-of-band writes this script needs.
+
+    Prefers a TCP connection when JIUGUAN_TEST_MYSQL_HOST is set, so CI can drive
+    the automatic-confirmation branch against its MySQL service; otherwise falls
+    back to the local root socket.
+    """
+    client = os.environ.get("JIUGUAN_TEST_MYSQL", "mysql")
+    database = os.environ.get("JIUGUAN_TEST_DB_NAME", "jiuguan")
+    host = os.environ.get("JIUGUAN_TEST_MYSQL_HOST")
+    if host:
+        command = [client, "--no-defaults", "-h", host,
+                   "-P", os.environ.get("JIUGUAN_TEST_MYSQL_PORT", "3306"),
+                   "-u", os.environ.get("JIUGUAN_TEST_MYSQL_USER", "root")]
+        password = os.environ.get("JIUGUAN_TEST_MYSQL_PASSWORD", "")
+        if password:
+            command.append("-p" + password)
+    else:
+        command = [client, "--no-defaults", "--socket=" + os.environ["JIUGUAN_TEST_SOCKET"], "-uroot"]
+    return command + [database, "-e", statement]
+
+
 def call(path, method="GET", body=None, token=None, expected=200):
     headers = {"Content-Type": "application/json"}
     if token:
@@ -226,7 +248,7 @@ call("/auth/logout", "POST", token=member_token, expected=204)
 call("/me", token=member_token, expected=401)
 print("PASS: MySQL migrations, accounts, concurrent capacity, round reporting, replacement, and history")
 
-if os.environ.get("JIUGUAN_TEST_SOCKET"):
+if os.environ.get("JIUGUAN_TEST_SOCKET") or os.environ.get("JIUGUAN_TEST_MYSQL_HOST"):
     auto=call("/cars","POST",{"title":prefix+"自动结算"},captain_token,201)
     auto_path="/cars/"+auto["car"]["id"]
     auto_round=auto["currentRound"]["id"]
@@ -246,9 +268,9 @@ if os.environ.get("JIUGUAN_TEST_SOCKET"):
     call(score_path+"/players/"+captain+"?rank=1","DELETE",token=captain_token,expected=204)
     assert call(auto_path,token=captain_token)["autoConfirmAt"] is None
     call(score_path+"/players/"+captain,"PUT",{"rank":1},captain_token,204)
-    subprocess.run([os.environ["JIUGUAN_TEST_MYSQL"],"--no-defaults",
-        "--socket="+os.environ["JIUGUAN_TEST_SOCKET"],"-uroot","jiuguan","-e",
-        f"UPDATE car_round_players SET reported_at=UTC_TIMESTAMP(6)-INTERVAL 16 MINUTE WHERE round_id={int(auto_round)}"],check=True)
+    subprocess.run(mysql_command(
+        f"UPDATE car_round_players SET reported_at=UTC_TIMESTAMP(6)-INTERVAL 16 MINUTE WHERE round_id={int(auto_round)}"),
+        check=True)
     for _ in range(30):
         finished=call(auto_path)
         if finished["car"]["status"]=="disbanded": break

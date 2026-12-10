@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.EventTableSeatMapper">
+
+    <resultMap id="EventRawSeatRow" type="cn.jiuguan.mapper.model.EventRawSeatRow">
+        <constructor>
+            <idArg column="desk" javaType="java.lang.Long"/>
+            <arg column="seat_id" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="user_id" javaType="java.lang.Long"/>
+            <arg column="rank" javaType="java.lang.Integer"/>
+            <arg column="registration_id" javaType="java.lang.Long"/>
+            <arg column="team_name" javaType="java.lang.String"/>
+            <arg column="captain" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventVacantSeatRow" type="cn.jiuguan.mapper.model.EventVacantSeatRow">
+        <constructor>
+            <idArg column="draw_id" javaType="java.lang.Long"/>
+            <arg column="seat_no" javaType="java.lang.Integer"/>
+            <arg column="registration_id" javaType="java.lang.Long"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventCandidateRow" type="cn.jiuguan.mapper.model.EventCandidateRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="game_id" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="EventSeatAssignmentRow" type="cn.jiuguan.mapper.model.EventSeatAssignmentRow">
+        <constructor>
+            <idArg column="desk" javaType="java.lang.Long"/>
+            <arg column="seat" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 本局名次来自该桌当前 open 的那一局；每桌最多只有一局 open。 -->
+    <select id="selectSeats" resultMap="EventRawSeatRow">
+        SELECT s.table_id AS desk, s.id AS seat_id, u.display_name, r.user_id, gr.`rank`,
+               r.id AS registration_id, team.name AS team_name,
+               (<include refid="cn.jiuguan.mapper.EventStageMapper.CaptainSeat"/>) AS captain
+        FROM event_table_seats s
+        JOIN event_registrations r ON r.id = s.registration_id
+        JOIN app_users u ON u.id = r.user_id
+        LEFT JOIN event_teams team ON team.id = r.team_id
+        LEFT JOIN event_games g ON g.table_id = s.table_id AND g.status = 'open'
+        LEFT JOIN event_game_results gr ON gr.game_id = g.id AND gr.seat_id = s.id
+        WHERE s.vacated_at IS NULL
+          AND s.table_id IN <foreach collection="desks" item="desk" open="(" separator="," close=")">#{desk}</foreach>
+        ORDER BY s.table_id, (r.team_id IS NULL), r.team_id, s.seat_no
+    </select>
+
+    <select id="selectDesksWithPlayer" resultType="java.lang.Long">
+        SELECT DISTINCT s.table_id
+        FROM event_table_seats s
+        JOIN event_registrations r ON r.id = s.registration_id
+        WHERE s.vacated_at IS NULL AND r.user_id = #{actor}
+          AND s.table_id IN <foreach collection="desks" item="desk" open="(" separator="," close=")">#{desk}</foreach>
+    </select>
+
+    <select id="selectSeatPlayer" resultType="java.lang.Long">
+        SELECT r.user_id
+        FROM event_table_seats s
+        JOIN event_registrations r ON r.id = s.registration_id
+        WHERE s.id = #{seat} AND s.table_id = #{desk} AND s.vacated_at IS NULL
+    </select>
+
+    <select id="isCaptain" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM event_table_seats s
+            JOIN event_registrations r ON r.id = s.registration_id
+            WHERE s.table_id = #{desk} AND r.event_id = #{eventId} AND s.vacated_at IS NULL AND r.user_id = #{actor}
+              AND <include refid="cn.jiuguan.mapper.EventStageMapper.CaptainSeat"/>
+        )
+    </select>
+
+    <select id="selectActiveSeat" resultMap="EventVacantSeatRow">
+        SELECT s.draw_id, s.seat_no, s.registration_id, u.display_name
+        FROM event_table_seats s
+        JOIN event_registrations r ON r.id = s.registration_id
+        JOIN app_users u ON u.id = r.user_id
+        WHERE s.id = #{seat} AND s.table_id = #{desk} AND s.vacated_at IS NULL AND r.status = 'confirmed'
+    </select>
+
+    <!--
+      递补来源：被替换者上一轮所在的那张桌里，按桌内名次最靠前且未晋级、
+      并且还没被本轮抽签用掉的选手。
+    -->
+    <select id="selectNextQualifier" resultMap="EventCandidateRow">
+        SELECT r.id, u.game_id, u.display_name
+        FROM event_stages st
+        JOIN event_draws d ON d.stage_id = st.id AND d.status = 'published'
+        JOIN event_tables t ON t.draw_id = d.id
+        JOIN event_table_seats origin
+            ON origin.table_id = t.id AND origin.registration_id = #{registration} AND origin.vacated_at IS NULL
+        JOIN event_table_seats seat ON seat.table_id = t.id AND seat.vacated_at IS NULL
+        JOIN event_stage_standings q
+            ON q.stage_id = st.id AND q.registration_id = seat.registration_id AND q.score_revision = 1
+        JOIN event_registrations r ON r.id = q.registration_id AND r.status = 'confirmed'
+        JOIN app_users u ON u.id = r.user_id AND u.status = 'active' AND u.game_id IS NOT NULL
+        WHERE st.event_id = #{eventId} AND st.stage_no = #{priorRound} AND st.status = 'completed' AND NOT q.advanced
+          AND NOT EXISTS (
+              SELECT 1 FROM event_draw_entries used WHERE used.draw_id = #{draw} AND used.registration_id = r.id)
+        ORDER BY q.table_place, r.id
+        LIMIT 1
+    </select>
+
+    <!-- 加行锁，避免两个补位请求抢到同一位候补。 -->
+    <select id="selectWaitlistedCandidate" resultMap="EventCandidateRow">
+        SELECT r.id, u.game_id, u.display_name
+        FROM event_registrations r
+        JOIN app_users u ON u.id = r.user_id
+        WHERE r.event_id = #{eventId} AND r.status = 'waitlisted' AND u.status = 'active' AND u.game_id IS NOT NULL
+        ORDER BY r.applied_at, r.id
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="canVacateWithoutCandidate" resultType="boolean">
+        SELECT e.team_mode = 'individual' AND t.expected_players &gt; GREATEST(2, t.advance_count + 1)
+        FROM events e
+        JOIN event_tables t ON t.id = #{desk}
+        WHERE e.id = #{eventId}
+    </select>
+
+    <select id="selectCurrentAssignment" resultMap="EventSeatAssignmentRow">
+        SELECT t.id AS desk, s.id AS seat
+        FROM event_stages st
+        JOIN event_draws d ON d.stage_id = st.id AND d.status = 'published'
+        JOIN event_tables t ON t.draw_id = d.id
+        JOIN event_table_seats s ON s.table_id = t.id
+        JOIN event_registrations r ON r.id = s.registration_id
+        WHERE st.event_id = #{eventId}
+          AND st.stage_no = (SELECT MAX(stage_no) FROM event_stages WHERE event_id = st.event_id)
+          AND r.user_id = #{userId} AND s.vacated_at IS NULL
+    </select>
+
+    <update id="vacate">
+        UPDATE event_table_seats SET vacated_at = UTC_TIMESTAMP(6) WHERE id = #{seat}
+    </update>
+
+    <update id="removeRegistration">
+        UPDATE event_registrations SET status = 'removed' WHERE id = #{registration}
+    </update>
+
+    <update id="shrinkTable">
+        UPDATE event_tables SET expected_players = expected_players - 1 WHERE id = #{desk}
+    </update>
+
+    <update id="confirmCandidate">
+        UPDATE event_registrations candidate
+        JOIN event_registrations absent ON absent.id = #{absent}
+        SET candidate.status = 'confirmed', candidate.confirmed_at = UTC_TIMESTAMP(6), candidate.team_id = absent.team_id
+        WHERE candidate.id = #{candidate}
+    </update>
+
+    <insert id="insertDrawEntry">
+        INSERT INTO event_draw_entries(draw_id, event_id, registration_id, game_id_snapshot, source)
+        VALUES (#{draw}, #{eventId}, #{registration}, #{gameId}, 'replacement')
+    </insert>
+
+    <insert id="insertSeat">
+        INSERT INTO event_table_seats(draw_id, table_id, seat_no, registration_id)
+        VALUES (#{draw}, #{desk}, #{seatNo}, #{registration})
+    </insert>
+
+</mapper>

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.CarRoundPlayerMapper">
+
+    <resultMap id="CarScoreRow" type="cn.jiuguan.mapper.model.CarScoreRow">
+        <constructor>
+            <idArg column="player_id" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="rank" javaType="java.lang.Integer"/>
+            <arg column="points" javaType="java.lang.Integer"/>
+            <arg column="leaving" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 酒馆战棋固定 8 人一局：满 8 人且名次不重复才算登记完整。 -->
+    <sql id="CompleteScorecard">
+        COUNT(*) = 8 AND COUNT(DISTINCT p.`rank`) = 8
+    </sql>
+
+    <select id="selectScores" resultMap="CarScoreRow">
+        SELECT CAST(u.id AS CHAR) AS player_id, u.display_name, p.`rank`, p.points,
+               (m.left_at IS NOT NULL) AS leaving
+        FROM car_round_players p
+        JOIN app_users u ON u.id = p.user_id
+        JOIN car_members m ON m.id = p.membership_id
+        WHERE p.round_id = #{roundId} AND p.excluded_at IS NULL
+        ORDER BY p.membership_id
+    </select>
+
+    <select id="selectScorecardDeadline" resultType="java.time.LocalDateTime">
+        SELECT MAX(p.reported_at) + INTERVAL 15 MINUTE
+        FROM car_round_players p
+        WHERE p.round_id = #{roundId} AND p.excluded_at IS NULL
+        HAVING <include refid="CompleteScorecard"/>
+    </select>
+
+    <select id="selectCarsDueForAutoConfirmation" resultType="java.lang.Long">
+        SELECT c.id
+        FROM car_sessions c
+        JOIN car_rounds r ON r.open_car_id = c.id
+        JOIN car_round_players p ON p.round_id = r.id AND p.excluded_at IS NULL
+        WHERE c.status = 'locked' AND c.capacity = 8
+        GROUP BY c.id, r.id
+        HAVING <include refid="CompleteScorecard"/>
+               AND MAX(p.reported_at) &lt;= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE
+        ORDER BY MAX(p.reported_at), c.id
+        LIMIT 100
+    </select>
+
+    <select id="existsRankTaken" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM car_round_players
+            WHERE round_id = #{roundId} AND excluded_at IS NULL AND `rank` = #{rank} AND user_id &lt;&gt; #{userId}
+        )
+    </select>
+
+    <select id="existsReported" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM car_round_players
+            WHERE round_id = #{roundId} AND user_id = #{userId} AND excluded_at IS NULL AND `rank` IS NOT NULL
+        )
+    </select>
+
+    <select id="existsPendingDeparture" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM car_round_players WHERE round_id = #{roundId} AND leave_requested_at IS NOT NULL)
+    </select>
+
+    <insert id="upsertForJoin">
+        INSERT INTO car_round_players(round_id, car_id, membership_id, user_id, game_id_snapshot)
+        VALUES (#{roundId}, #{carId}, #{membershipId}, #{userId}, #{gameId})
+        ON DUPLICATE KEY UPDATE membership_id = #{membershipId}, game_id_snapshot = #{gameId}, excluded_at = NULL,
+            `rank` = NULL, reported_by = NULL, reported_at = NULL, screenshot_file_id = NULL
+    </insert>
+
+    <insert id="insertForNewRound">
+        INSERT INTO car_round_players(round_id, car_id, membership_id, user_id, game_id_snapshot)
+        SELECT #{roundId}, m.car_id, m.id, m.user_id, u.game_id
+        FROM car_members m
+        JOIN app_users u ON u.id = m.user_id
+        WHERE m.car_id = #{carId} AND m.left_at IS NULL
+    </insert>
+
+    <insert id="insertRankAudit">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, car_id, before_data, after_data)
+        SELECT #{actorId}, 'car.rank_reported', 'car_round_player', CONCAT(round_id, ':', user_id), car_id,
+               JSON_OBJECT('rank', `rank`), JSON_OBJECT('rank', #{rank})
+        FROM car_round_players
+        WHERE round_id = #{roundId} AND user_id = #{userId} AND excluded_at IS NULL
+    </insert>
+
+    <update id="updateRank">
+        UPDATE car_round_players
+        SET reported_at = IF(`rank` &lt;=&gt; #{rank}, reported_at, UTC_TIMESTAMP(6)),
+            reported_by = #{actorId},
+            `rank` = #{rank}
+        WHERE round_id = #{roundId} AND user_id = #{userId}
+    </update>
+
+    <update id="clearRank">
+        UPDATE car_round_players
+        SET `rank` = NULL, reported_by = NULL, reported_at = NULL, screenshot_file_id = NULL
+        WHERE round_id = #{roundId} AND user_id = #{userId} AND excluded_at IS NULL AND `rank` = #{rank}
+    </update>
+
+    <insert id="insertRankClearedAudit">
+        INSERT INTO audit_events(actor_id, action, object_type, object_key, car_id, before_data, after_data)
+        VALUES (#{actorId}, 'car.rank_cleared', 'car_round_player', CONCAT(#{roundId}, ':', #{userId}), #{carId},
+                JSON_OBJECT('rank', #{rank}), JSON_OBJECT('rank', NULL))
+    </insert>
+
+    <update id="requestLeave">
+        UPDATE car_round_players
+        SET leave_requested_at = COALESCE(leave_requested_at, UTC_TIMESTAMP(6))
+        WHERE round_id = #{roundId} AND user_id = #{userId}
+    </update>
+
+    <update id="exclude">
+        UPDATE car_round_players SET excluded_at = UTC_TIMESTAMP(6) WHERE round_id = #{roundId} AND user_id = #{userId}
+    </update>
+
+    <select id="selectOtherActiveCar" resultType="java.lang.Long">
+        SELECT c.id
+        FROM car_members m
+        JOIN car_sessions c ON c.id = m.car_id
+        WHERE m.user_id = #{userId} AND m.left_at IS NULL AND c.id &lt;&gt; #{exceptCarId}
+          AND (c.status = 'recruiting' OR (c.status = 'locked' AND c.capacity = 8 AND 8 = (
+              SELECT COUNT(*) FROM car_round_players p
+              WHERE p.round_id = (SELECT r.id FROM car_rounds r WHERE r.car_id = c.id ORDER BY r.round_no DESC LIMIT 1)
+                AND p.excluded_at IS NULL
+          )))
+        ORDER BY (c.status = 'locked') DESC, c.id DESC
+        LIMIT 1
+    </select>
+
+</mapper>

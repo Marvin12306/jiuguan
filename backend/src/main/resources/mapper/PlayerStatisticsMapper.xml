@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//MyBatis//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.PlayerStatisticsMapper">
+
+    <resultMap id="PlayerSummaryRow" type="cn.jiuguan.mapper.model.PlayerSummaryRow">
+        <constructor>
+            <idArg column="cars_joined" javaType="_long"/>
+            <arg column="casual_games" javaType="_long"/>
+            <arg column="casual_points" javaType="_long"/>
+            <arg column="casual_wins" javaType="_long"/>
+            <arg column="casual_top_four" javaType="_long"/>
+            <arg column="competition_games" javaType="_long"/>
+            <arg column="competition_points" javaType="_long"/>
+            <arg column="competition_wins" javaType="_long"/>
+            <arg column="competition_top_four" javaType="_long"/>
+            <arg column="events_played" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="CaptainCarsRow" type="cn.jiuguan.mapper.model.CaptainCarsRow">
+        <constructor>
+            <idArg column="captain_id" javaType="java.lang.String"/>
+            <arg column="total" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PlayerPlacementRow" type="cn.jiuguan.mapper.model.PlayerPlacementRow">
+        <constructor>
+            <idArg column="user_id" javaType="java.lang.String"/>
+            <arg column="placement" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 两个子查询各自只有一行，CROSS JOIN 后正好一行；没有对局时计数为 0 而不是没有结果。 -->
+    <select id="selectSummary" resultMap="PlayerSummaryRow">
+        SELECT (SELECT COUNT(DISTINCT car_id) FROM car_members WHERE user_id = #{player}) AS cars_joined,
+               casual.games AS casual_games, casual.points AS casual_points,
+               casual.wins AS casual_wins, casual.top_four AS casual_top_four,
+               competition.games AS competition_games, competition.points AS competition_points,
+               competition.wins AS competition_wins, competition.top_four AS competition_top_four,
+               competition.events_played AS events_played
+        FROM (
+            SELECT COUNT(*) AS games, COALESCE(SUM(points), 0) AS points,
+                   COUNT(CASE WHEN `rank` = 1 THEN 1 END) AS wins,
+                   COUNT(CASE WHEN `rank` &lt;= 4 THEN 1 END) AS top_four
+            FROM confirmed_car_history WHERE user_id = #{player}
+        ) casual CROSS JOIN (
+            SELECT COUNT(*) AS games, COALESCE(SUM(gr.points), 0) AS points,
+                   COUNT(CASE WHEN gr.`rank` = 1 THEN 1 END) AS wins,
+                   COUNT(CASE WHEN gr.`rank` &lt;= 4 THEN 1 END) AS top_four,
+                   COUNT(DISTINCT registration.event_id) AS events_played
+            FROM event_registrations registration
+            JOIN event_table_seats seat ON seat.registration_id = registration.id
+            JOIN event_game_results gr ON gr.seat_id = seat.id AND gr.state = 'confirmed'
+            JOIN event_games game ON game.id = gr.game_id AND game.status = 'confirmed'
+            WHERE registration.user_id = #{player}
+        ) competition
+    </select>
+
+    <!-- 同一个参照玩家在休闲局和竞技局里都被比下去的人，两段用 UNION 合起来去重。 -->
+    <select id="selectBelowMao" resultType="java.lang.String">
+        SELECT player.user_id
+        FROM confirmed_car_history mao
+        JOIN confirmed_car_history player
+          ON player.car_id = mao.car_id AND player.round_no = mao.round_no
+         AND player.user_id &lt;&gt; mao.user_id AND player.`rank` &gt; mao.`rank`
+        WHERE mao.game_id_snapshot = #{mao}
+          AND player.user_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
+        UNION
+        SELECT player_registration.user_id
+        FROM event_draw_entries mao_entry
+        JOIN event_registrations mao_registration ON mao_registration.id = mao_entry.registration_id
+        JOIN event_table_seats mao_seat ON mao_seat.registration_id = mao_entry.registration_id
+          AND mao_seat.draw_id = mao_entry.draw_id
+        JOIN event_game_results mao ON mao.seat_id = mao_seat.id AND mao.state = 'confirmed'
+        JOIN event_games game ON game.id = mao.game_id AND game.status = 'confirmed'
+        JOIN event_game_results player ON player.game_id = game.id AND player.state = 'confirmed'
+          AND player.`rank` &gt; mao.`rank`
+        JOIN event_table_seats player_seat ON player_seat.id = player.seat_id
+        JOIN event_registrations player_registration ON player_registration.id = player_seat.registration_id
+        WHERE mao_entry.game_id_snapshot = #{mao}
+          AND player_registration.user_id &lt;&gt; mao_registration.user_id
+          AND player_registration.user_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- 「完整车」= 至少有一局登记齐了 8 个不同名次。 -->
+    <select id="selectCompletedCarsByCaptain" resultMap="CaptainCarsRow">
+        SELECT car.captain_id, COUNT(*) AS total
+        FROM car_sessions car
+        WHERE car.captain_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
+          AND EXISTS (
+            SELECT 1 FROM confirmed_car_history history
+            WHERE history.car_id = car.id
+            GROUP BY history.round_no HAVING COUNT(DISTINCT history.`rank`) = 8
+        )
+        GROUP BY car.captain_id
+    </select>
+
+    <select id="selectCasualPlacements" resultMap="PlayerPlacementRow">
+        SELECT user_id, `rank` AS placement FROM confirmed_car_history
+        WHERE user_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY user_id, confirmed_at, car_id, round_no
+    </select>
+
+    <select id="selectCompetitionPlacements" resultMap="PlayerPlacementRow">
+        SELECT registration.user_id, gr.`rank` AS placement
+        FROM event_registrations registration
+        JOIN event_table_seats seat ON seat.registration_id = registration.id
+        JOIN event_game_results gr ON gr.seat_id = seat.id AND gr.state = 'confirmed'
+        JOIN event_games game ON game.id = gr.game_id AND game.status = 'confirmed'
+        WHERE registration.user_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY registration.user_id, game.confirmed_at, game.id
+    </select>
+
+</mapper>
