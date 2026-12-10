@@ -16,6 +16,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -37,6 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class WechatReminderService {
     private static final DateTimeFormatter BEIJING = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .withZone(ZoneId.of("Asia/Shanghai"));
+    /** access_token 失效类错误：微信明确拒绝了请求，消息没发出去，重试是安全的。 */
+    private static final Set<Integer> TOKEN_ERRORS = Set.of(40001, 40014, 42001);
 
     private final WechatReminderMapper reminders;
     private final AccountService accounts;
@@ -164,8 +167,11 @@ public class WechatReminderService {
                 template.full());
             if (row == null) outcome = stillAwaitingFull(entry, template) ? "pending" : "expired";
             else if (send("cars", entry.carId(), toDelivery(row), template)) outcome = "sent";
+        } catch (TokenUnavailable unavailable) {
+            // 拿不到 token 时微信侧一次请求都没发出，订阅授权原样保留，退回 pending 等下一轮重试。
+            outcome = "pending";
         } catch (RuntimeException ignored) {
-            // 结果不明的投递保持终态，避免同一次订阅被发两次。
+            // 请求已发出但结果不明，保持终态，避免同一次订阅被发两次。
         } finally {
             update(entry, template, outcome, "sending");
         }
@@ -187,6 +193,9 @@ public class WechatReminderService {
             try {
                 Delivery payload = new Delivery(entry.openId(), entry.title(), entry.time().toInstant(ZoneOffset.UTC));
                 if (send("events", entry.eventId(), payload, scheduled)) outcome = "sent";
+            } catch (TokenUnavailable unavailable) {
+                // 同 deliver：授权没被消耗，退回 pending 等下一轮。
+                outcome = "pending";
             } catch (RuntimeException ignored) {
                 // 结果不明的投递不能消耗掉另一次订阅授权。
             } finally {
@@ -213,7 +222,25 @@ public class WechatReminderService {
             .body(Map.of("touser", delivery.openId(), "template_id", template.id(),
                 "page", "pages/detail/index?type=" + type + "&id=" + id, "data", data))
             .retrieve().body(String.class);
-        return json.readTree(body).path("errcode").asInt(-1) == 0;
+        JsonNode response = json.readTree(body);
+        int errcode = response.path("errcode").asInt(-1);
+        if (errcode == 0) return true;
+        // 40001/40014/42001 都是 access_token 失效：微信明确拒绝了这次请求，消息没发出去，
+        // 订阅授权原样保留，丢掉缓存的 token 重发一次是安全的。
+        if (TOKEN_ERRORS.contains(errcode)) {
+            invalidateToken();
+            String retry = wechat.post().uri(builder -> builder.path("/cgi-bin/message/subscribe/send")
+                    .queryParam("access_token", "{token}").build(token()))
+                .body(Map.of("touser", delivery.openId(), "template_id", template.id(),
+                    "page", "pages/detail/index?type=" + type + "&id=" + id, "data", data))
+                .retrieve().body(String.class);
+            return json.readTree(retry).path("errcode").asInt(-1) == 0;
+        }
+        return false;
+    }
+
+    private synchronized void invalidateToken() {
+        tokenExpires = Instant.EPOCH;
     }
 
     private synchronized String token() {
@@ -223,9 +250,19 @@ public class WechatReminderService {
             .retrieve().body(String.class);
         JsonNode response = json.readTree(body);
         accessToken = response.path("access_token").asString("");
-        if (accessToken.isBlank()) throw new IllegalStateException("WeChat access token unavailable");
+        // 抛专用异常：调用方据此区分「微信侧根本没收到请求」和「请求发出但结果不明」。
+        // 前者订阅授权没被消耗，可以安全重试；后者必须保持终态，避免重复发送。
+        if (accessToken.isBlank())
+            throw new TokenUnavailable("WeChat access token unavailable: " + response.path("errmsg").asString(""));
         tokenExpires = Instant.now().plusSeconds(Math.max(1, response.path("expires_in").asInt(7200) - 120));
         return accessToken;
+    }
+
+    /** 拿不到 access_token：请求尚未发出，订阅授权未被消耗。 */
+    private static final class TokenUnavailable extends RuntimeException {
+        TokenUnavailable(String message) {
+            super(message);
+        }
     }
 
     /** 模板字段名必须是微信规定的 thingN / timeN / dateN，配错就不发，免得发出半截消息。 */
