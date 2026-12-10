@@ -17,6 +17,31 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="LoginCredential" type="cn.jiuguan.mapper.model.LoginCredential">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="password_hash" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="is_platform_admin" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="WechatAccount" type="cn.jiuguan.mapper.model.WechatAccount">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="WechatTarget" type="cn.jiuguan.mapper.model.WechatTarget">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="password_hash" javaType="java.lang.String"/>
+            <arg column="linked" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
     <select id="selectIdForUpdate" resultType="java.lang.Long">
         SELECT id FROM app_users WHERE id = #{userId} FOR UPDATE
     </select>
@@ -46,6 +71,57 @@
           ON i.user_id = u.id AND i.provider = 'web' AND i.provider_scope = 'local'
         WHERE u.id = #{id}
         <if test="lock">FOR UPDATE OF u</if>
+    </select>
+
+    <!--
+      登录校验必须走 web_credentials 的 INNER JOIN：没有网页密码的账号不能登录。
+      加行锁是为了让「限制账号」和「登录」串行化——状态变更会清掉会话，
+      锁住这一行能避免在清会话之后又签发出一个新令牌。
+    -->
+    <sql id="Credential">
+        SELECT u.id, c.password_hash, u.status, u.is_platform_admin
+        FROM app_users u JOIN web_credentials c ON c.user_id = u.id
+    </sql>
+
+    <select id="selectCredentialByUsername" resultMap="LoginCredential">
+        <include refid="Credential"/>
+        WHERE EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id
+                      AND i.provider = 'web' AND i.provider_scope = 'local' AND i.provider_subject = #{username})
+        FOR UPDATE
+    </select>
+
+    <select id="selectCredentialByGameId" resultMap="LoginCredential">
+        <include refid="Credential"/>
+        WHERE u.active_game_id = #{gameId}
+        FOR UPDATE
+    </select>
+
+    <select id="selectWechatAccount" resultMap="WechatAccount">
+        SELECT u.id, u.status
+        FROM auth_identities i JOIN app_users u ON u.id = i.user_id
+        WHERE i.provider = 'wechat_mini' AND i.provider_scope = #{appId} AND i.provider_subject = #{openId}
+        FOR UPDATE
+    </select>
+
+    <!-- linked 表示这个账号是否已经绑过任意一个微信，不限当前 openId。 -->
+    <select id="selectWechatTarget" resultMap="WechatTarget">
+        SELECT u.id, u.status, c.password_hash,
+               EXISTS(SELECT 1 FROM auth_identities i
+                      WHERE i.user_id = u.id AND i.provider = 'wechat_mini' AND i.provider_scope = #{appId}) AS linked
+        FROM app_users u LEFT JOIN web_credentials c ON c.user_id = u.id
+        WHERE u.active_game_id = #{gameId}
+        FOR UPDATE
+    </select>
+
+    <select id="selectWebLoginEligible" resultType="boolean">
+        SELECT u.status = 'active' AND u.game_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'wechat_mini'
+        )
+        FROM app_users u WHERE u.id = #{userId} FOR UPDATE
+    </select>
+
+    <select id="selectActiveAdministrator" resultType="boolean">
+        SELECT is_platform_admin FROM app_users WHERE id = #{userId} AND status = 'active'
     </select>
 
 </mapper>

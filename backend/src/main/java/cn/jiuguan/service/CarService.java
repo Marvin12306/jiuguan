@@ -1,6 +1,6 @@
 package cn.jiuguan.service;
 
-import cn.jiuguan.Accounts;
+import cn.jiuguan.common.Player;
 import cn.jiuguan.EventScoreSocket;
 import cn.jiuguan.PlayerStatistics;
 import cn.jiuguan.common.Problems;
@@ -65,14 +65,14 @@ public class CarService {
     private final CarDailySequenceMapper dailySequences;
     private final AuditEventMapper audits;
     private final AppUserMapper users;
-    private final Accounts accounts;
+    private final AccountService accounts;
     private final PlayerStatistics statistics;
     private final EventScoreSocket socket;
 
     public CarService(CarSessionMapper sessions, CarMemberMapper members, CarRoundMapper rounds,
                       CarRoundPlayerMapper players, CarInvitationMapper invitations,
                       CarDailySequenceMapper dailySequences, AuditEventMapper audits, AppUserMapper users,
-                      Accounts accounts, PlayerStatistics statistics, EventScoreSocket socket) {
+                      AccountService accounts, PlayerStatistics statistics, EventScoreSocket socket) {
         this.sessions = sessions;
         this.members = members;
         this.rounds = rounds;
@@ -190,7 +190,7 @@ public class CarService {
         invitations.acceptPending(id, actor.id());
     }
 
-    private void joinLocked(long id, Accounts.Player actor, LockedCar car) {
+    private void joinLocked(long id, Player actor, LockedCar car) {
         if (activeMember(id, actor.id())) return;
         if (!car.status().equals("recruiting")) throw conflict("当前车队未开放招募");
         if (members.countActive(id) >= car.capacity()) throw conflict("车队已满");
@@ -210,7 +210,7 @@ public class CarService {
         var car = lock(id);
         requireCaptain(car, actor.id());
         if (!car.status().equals("recruiting")) throw conflict("请先开放招募再邀请");
-        String gameId = Accounts.validateGameId(input.gameId());
+        String gameId = AccountService.validateGameId(input.gameId());
         Long invitee = users.selectIdByGameId(gameId);
         if (invitee == null) throw notFound("未找到该战网 ID 对应的玩家");
         if (activeMember(id, invitee)) throw conflict("该玩家已在车队中");
@@ -311,7 +311,7 @@ public class CarService {
         socket.changedAfterCommit("cars", id);
     }
 
-    private Accounts.Player requireOpenScorecard(long id, long roundId, String authorization) {
+    private Player requireOpenScorecard(long id, long roundId, String authorization) {
         var actor = accounts.requireGameId(authorization);
         var car = lock(id);
         requireActive(car);

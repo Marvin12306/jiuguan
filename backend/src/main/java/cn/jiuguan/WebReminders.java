@@ -10,14 +10,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import cn.jiuguan.service.AccountService;
 
 @RestController
 @ConditionalOnProperty(name="jiuguan.surface", havingValue="player", matchIfMissing=true)
 class WebReminders {
-    private final Accounts accounts;
+    private final AccountService accounts;
     private final JdbcClient db;
 
-    WebReminders(Accounts accounts, JdbcClient db) {
+    WebReminders(AccountService accounts, JdbcClient db) {
         this.accounts = accounts;
         this.db = db;
     }

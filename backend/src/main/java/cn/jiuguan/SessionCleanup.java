@@ -1,7 +1,7 @@
 package cn.jiuguan;
 
+import cn.jiuguan.mapper.UserSessionMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -15,17 +15,17 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "jiuguan.surface", havingValue = "player", matchIfMissing = true)
 class SessionCleanup {
     private static final int BATCH = 5000;
-    private final JdbcClient db;
+    private final UserSessionMapper sessions;
 
-    SessionCleanup(JdbcClient db) {
-        this.db = db;
+    SessionCleanup(UserSessionMapper sessions) {
+        this.sessions = sessions;
     }
 
     @Scheduled(fixedDelayString = "${jiuguan.session-cleanup.interval-ms:600000}",
                initialDelayString = "${jiuguan.session-cleanup.interval-ms:600000}")
     void purgeExpired() {
         for (int removed = BATCH; removed == BATCH; ) {
-            removed = db.sql("DELETE FROM user_sessions WHERE expires_at<=UTC_TIMESTAMP(6) LIMIT " + BATCH).update();
+            removed = sessions.deleteExpired(BATCH);
         }
     }
 }

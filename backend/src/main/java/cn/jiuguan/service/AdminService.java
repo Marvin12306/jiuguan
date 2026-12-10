@@ -1,6 +1,6 @@
 package cn.jiuguan.service;
 
-import cn.jiuguan.Accounts;
+import cn.jiuguan.common.Player;
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.dto.AdminAuditEntry;
 import cn.jiuguan.dto.AdminAuditPage;
@@ -66,13 +66,13 @@ public class AdminService {
     private final AppUserMapper users;
     private final UserSessionMapper sessions;
     private final AuditEventMapper audits;
-    private final Accounts accounts;
+    private final AccountService accounts;
     private final CarService cars;
     private final EventService events;
     private final EventScoreService scores;
 
     public AdminService(AdminMapper admin, AppUserMapper users, UserSessionMapper sessions,
-                        AuditEventMapper audits, Accounts accounts,
+                        AuditEventMapper audits, AccountService accounts,
                         CarService cars, EventService events, EventScoreService scores) {
         this.admin = admin;
         this.users = users;

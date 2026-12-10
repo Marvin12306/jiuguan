@@ -9,14 +9,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import cn.jiuguan.service.AccountService;
 
 @RestController
 @RequestMapping("/api/v1/events/{id}/rewards")
 public class EventRewards {
     private final JdbcClient db;
-    private final Accounts accounts;
+    private final AccountService accounts;
 
-    EventRewards(JdbcClient db,Accounts accounts) {
+    EventRewards(JdbcClient db,AccountService accounts) {
         this.db=db;
         this.accounts=accounts;
     }

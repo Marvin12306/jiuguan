@@ -11,19 +11,20 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import cn.jiuguan.service.AccountService;
 
 @RestController
 @RequestMapping("/api/v1/event-rule-templates")
 public class EventTemplates {
     private final JdbcClient db;
-    private final Accounts accounts;
+    private final AccountService accounts;
     private static final String SELECT="""
         SELECT id,code,version,title,regular_games,advance_per_table,final_kind,final_games,
                final_threshold,single_table,source_url,owner_id IS NOT NULL,check_threshold,team_mode,team_size,teammates_together,advance_by_team_score
         FROM event_rule_templates
         """;
 
-    EventTemplates(JdbcClient db, Accounts accounts) {
+    EventTemplates(JdbcClient db, AccountService accounts) {
         this.db=db;
         this.accounts=accounts;
     }

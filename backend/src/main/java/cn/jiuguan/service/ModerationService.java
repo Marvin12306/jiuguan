@@ -1,6 +1,6 @@
 package cn.jiuguan.service;
 
-import cn.jiuguan.Accounts;
+import cn.jiuguan.common.Player;
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.dto.ModerationCaseView;
 import cn.jiuguan.dto.ModerationOpened;
@@ -31,9 +31,9 @@ public class ModerationService {
 
     private final ModerationCaseMapper cases;
     private final AuditEventMapper audits;
-    private final Accounts accounts;
+    private final AccountService accounts;
 
-    public ModerationService(ModerationCaseMapper cases, AuditEventMapper audits, Accounts accounts) {
+    public ModerationService(ModerationCaseMapper cases, AuditEventMapper audits, AccountService accounts) {
         this.cases = cases;
         this.audits = audits;
         this.accounts = accounts;

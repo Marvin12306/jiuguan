@@ -1,6 +1,6 @@
 package cn.jiuguan.service;
 
-import cn.jiuguan.Accounts;
+import cn.jiuguan.common.Player;
 import cn.jiuguan.EventTeams;
 import cn.jiuguan.EventTemplates;
 import cn.jiuguan.EventScoreSocket;
@@ -89,7 +89,7 @@ public class EventService {
     private final EventDrawViewMapper drawViews;
     private final AuditEventMapper audits;
     private final AppUserMapper users;
-    private final Accounts accounts;
+    private final AccountService accounts;
     private final EventTemplates templates;
     private final EventTeams teams;
     private final EventScoreService scores;
@@ -99,7 +99,7 @@ public class EventService {
     public EventService(EventMapper events, EventRegistrationMapper registrations,
                         EventRuleVersionMapper ruleVersions, EventSponsorshipMapper sponsorships,
                         EventReserveInvitationMapper reserveInvitations, EventDrawViewMapper drawViews,
-                        AuditEventMapper audits, AppUserMapper users, Accounts accounts,
+                        AuditEventMapper audits, AppUserMapper users, AccountService accounts,
                         EventTemplates templates, EventTeams teams, EventScoreService scores,
                         PlayerStatistics statistics, EventScoreSocket socket) {
         this.events = events;

@@ -1,6 +1,6 @@
 package cn.jiuguan.service;
 
-import cn.jiuguan.Accounts;
+import cn.jiuguan.common.Player;
 import cn.jiuguan.EventDraws;
 import cn.jiuguan.EventRewards;
 import cn.jiuguan.EventScoreSocket;
@@ -63,13 +63,13 @@ public class EventScoreService {
     private final EventGameMapper games;
     private final EventTableSeatMapper seats;
     private final AuditEventMapper audits;
-    private final Accounts accounts;
+    private final AccountService accounts;
     private final EventDraws draws;
     private final EventRewards rewards;
     private final EventScoreSocket socket;
 
     public EventScoreService(EventMapper events, EventStageMapper stages, EventGameMapper games,
-                             EventTableSeatMapper seats, AuditEventMapper audits, Accounts accounts,
+                             EventTableSeatMapper seats, AuditEventMapper audits, AccountService accounts,
                              EventDraws draws, EventRewards rewards, EventScoreSocket socket) {
         this.events = events;
         this.stages = stages;

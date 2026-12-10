@@ -20,6 +20,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import cn.jiuguan.service.AccountService;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -27,7 +28,7 @@ class WechatCarReminders {
     private static final DateTimeFormatter BEIJING=DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .withZone(ZoneId.of("Asia/Shanghai"));
     private final JdbcClient db;
-    private final Accounts accounts;
+    private final AccountService accounts;
     private final RestClient wechat;
     private final JsonMapper json=JsonMapper.builder().build();
     private final String appId;
@@ -38,7 +39,7 @@ class WechatCarReminders {
     private String accessToken;
     private Instant tokenExpires=Instant.EPOCH;
 
-    WechatCarReminders(JdbcClient db,Accounts accounts,
+    WechatCarReminders(JdbcClient db,AccountService accounts,
             @Value("${JIUGUAN_WECHAT_API_ORIGIN:https://api.weixin.qq.com}") String apiOrigin,
             @Value("${JIUGUAN_WECHAT_APP_ID:}") String appId,
             @Value("${JIUGUAN_WECHAT_APP_SECRET:}") String secret,

@@ -13,12 +13,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import cn.jiuguan.service.AccountService;
 
 @RestController
 @RequestMapping("/api/v1/me/stats")
 public class PlayerStatistics {
     private final JdbcClient db;
-    private final Accounts accounts;
+    private final AccountService accounts;
 
     record Performance(long games, long points, long wins, long topFour) {}
     record Streak(long current, long best, int unlockedAt, Integer nextGoal) {}
@@ -34,7 +35,7 @@ public class PlayerStatistics {
     /** 「低于小毛」成就参照的战网 ID。留空即关闭该成就，避免把真人 ID 写死在源码里。 */
     private final String maoGameId;
 
-    PlayerStatistics(JdbcClient db, Accounts accounts,
+    PlayerStatistics(JdbcClient db, AccountService accounts,
                      @Value("${jiuguan.achievements.below-mao-game-id:}") String maoGameId) {
         this.db = db;
         this.accounts = accounts;

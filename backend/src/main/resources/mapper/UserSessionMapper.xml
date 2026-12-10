@@ -3,12 +3,44 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.jiuguan.mapper.UserSessionMapper">
 
+    <resultMap id="SessionPlayer" type="cn.jiuguan.mapper.model.SessionPlayer">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="game_id" javaType="java.lang.String"/>
+            <arg column="is_platform_admin" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insert">
+        INSERT INTO user_sessions(token_hash, user_id, surface, expires_at)
+        VALUES (#{tokenHash}, #{userId}, #{surface}, UTC_TIMESTAMP(6) + INTERVAL 12 HOUR)
+    </insert>
+
+    <!-- 令牌、surface、有效期和账号状态四个条件缺一不可。 -->
+    <select id="selectPlayer" resultMap="SessionPlayer">
+        SELECT u.id, u.display_name, u.game_id, u.is_platform_admin
+        FROM user_sessions s
+        JOIN app_users u ON u.id = s.user_id
+        WHERE s.token_hash = #{tokenHash} AND s.surface = #{surface}
+          AND s.expires_at &gt; UTC_TIMESTAMP(6) AND u.status = 'active'
+    </select>
+
+    <delete id="deleteByToken">
+        DELETE FROM user_sessions WHERE token_hash = #{tokenHash} AND surface = #{surface}
+    </delete>
+
     <delete id="deleteByUser">
         DELETE FROM user_sessions WHERE user_id = #{userId}
     </delete>
 
     <delete id="deleteByUserAndSurface">
         DELETE FROM user_sessions WHERE user_id = #{userId} AND surface = #{surface}
+    </delete>
+
+    <!-- user_sessions(expires_at) 上有索引；LIMIT 让单次删除的锁范围可控。 -->
+    <delete id="deleteExpired">
+        DELETE FROM user_sessions WHERE expires_at &lt;= UTC_TIMESTAMP(6) LIMIT #{limit}
     </delete>
 
 </mapper>

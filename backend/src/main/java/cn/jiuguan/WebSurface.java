@@ -15,7 +15,7 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
-class WebSurface implements WebMvcConfigurer {
+public class WebSurface implements WebMvcConfigurer {
     private static final Set<String> ADMIN_ASSETS = Set.of("/admin.html", "/admin.js", "/admin.css");
     private static final Set<String> ADMIN_PUBLIC = Set.of("/", "/style.css", "/live.css", "/dialog-ui.js",
         "/vendor/vue.js", "/vendor/element-ui.js", "/vendor/element-ui.css",
@@ -24,18 +24,18 @@ class WebSurface implements WebMvcConfigurer {
     private final String name;
     private final AuthThrottle throttle;
 
-    WebSurface(@Value("${jiuguan.surface:player}") String name, AuthThrottle throttle) {
+    public WebSurface(@Value("${jiuguan.surface:player}") String name, AuthThrottle throttle) {
         if (!Set.of("player","admin").contains(name))
             throw new IllegalArgumentException("JIUGUAN_SURFACE must be player or admin");
         this.name = name;
         this.throttle = throttle;
     }
 
-    boolean admin() {
+    public boolean admin() {
         return name.equals("admin");
     }
 
-    String name() {
+    public String name() {
         return name;
     }
 

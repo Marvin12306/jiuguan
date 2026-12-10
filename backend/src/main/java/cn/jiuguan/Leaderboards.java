@@ -7,14 +7,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import cn.jiuguan.service.AccountService;
 
 @RestController
 @RequestMapping("/api/v1")
 class Leaderboards {
     private final JdbcClient db;
-    private final Accounts accounts;
+    private final AccountService accounts;
 
-    Leaderboards(JdbcClient db, Accounts accounts) {
+    Leaderboards(JdbcClient db, AccountService accounts) {
         this.db = db;
         this.accounts = accounts;
     }
