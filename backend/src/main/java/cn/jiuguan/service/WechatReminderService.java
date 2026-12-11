@@ -40,6 +40,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class WechatReminderService {
     private static final DateTimeFormatter BEIJING = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .withZone(ZoneId.of("Asia/Shanghai"));
+    private static final DateTimeFormatter BEIJING_DATE = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm")
+        .withZone(ZoneId.of("Asia/Shanghai"));
     /** access_token 失效类错误：微信明确拒绝了请求，消息没发出去，重试是安全的。 */
     private static final Set<Integer> TOKEN_ERRORS = Set.of(40001, 40014, 42001);
 
@@ -236,7 +238,10 @@ public class WechatReminderService {
         String title = clean.substring(0, clean.offsetByCodePoints(0, Math.min(20, length)));
         var data = new HashMap<String, Map<String, String>>();
         data.put(template.titleField(), Map.of("value", title));
-        if (!template.timeField().isBlank()) data.put(template.timeField(), Map.of("value", BEIJING.format(delivery.time())));
+        if (!template.timeField().isBlank()) {
+            var formatter = template.timeField().startsWith("date") ? BEIJING_DATE : BEIJING;
+            data.put(template.timeField(), Map.of("value", formatter.format(delivery.time())));
+        }
         String body = wechat.post().uri(builder -> builder.path("/cgi-bin/message/subscribe/send")
                 .queryParam("access_token", "{token}").build(token()))
             .body(Map.of("touser", delivery.openId(), "template_id", template.id(),
