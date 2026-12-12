@@ -254,7 +254,7 @@ call(round_path+"/disband","POST",token=captain_token,expected=204)
 assert call(casual_path+"/history")==[]
 stats=call("/me/stats",token=captain_token)
 assert stats["carsJoined"]==3 and stats["casual"]["games"]==3
-assert stats["carsHosted"]==1
+assert stats["carsHosted"]==3
 print("PASS: four-player casual car closes without score; eight-player reporting requires full roster")
 print("PASS: invitation authorization, deduplication, acceptance, capacity and decline")
 call("/auth/logout", "POST", token=member_token, expected=204)

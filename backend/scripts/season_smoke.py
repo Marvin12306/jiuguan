@@ -80,6 +80,9 @@ def switch(name, current, expected=204):
 switch("第一赛季","0")
 a = request("/seasons")[0]["id"]
 assert count(a)==0 and count("all")==1
+assert request("/me/stats?season=current",token=token)["casual"]["games"]==0
+request("/me/stats?season=invalid",token=token,expected=400)
+request("/me/stats?season=9999999",token=token,expected=404)
 advance(history)
 first,_ = report_round()
 with ThreadPoolExecutor(max_workers=2) as executor:
@@ -98,6 +101,8 @@ assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
 assert achievements(eighth_token)["streaks"]["eighths"]["unlockedAt"]==2
 assert request(car_path)["achievementBadges"][captain]["wins"]==2
 request("/me/achievements/visibility","PUT",token,["wins","wins"],204)
+assert achievements(token)["hidden"]==[]
+request("/me/achievements/display","PUT",token,{"primary":"eighths","hidden":["wins","wins"]},204)
 assert achievements(token)["hidden"]==["wins"]
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
 assert request(car_path)["achievementBadges"].get(captain,{}).get("wins",0)==0
@@ -167,6 +172,13 @@ for rank,seat in enumerate(seats,1):
 with ThreadPoolExecutor(max_workers=2) as executor:
     confirms = list(executor.map(lambda _:request(game+"/confirm","POST",token,expected=(204,409)), range(2)))
 assert 204 in confirms
+for season, rounds, events in [("all",5,1),(a,3,0),(b,1,1),("current",1,1)]:
+    view = request("/me/stats?season="+season,token=token)
+    assert view["carsHosted"]==view["casual"]["games"]==rounds
+    assert view["eventsPlayed"]==view["competition"]["games"]==events
+    assert view["competition"]["wins"]==events
+    assert request("/me/stats?season="+season,token=eighth_token)["carsHosted"]==0
+assert request("/me/stats",token=token)["carsHosted"]==5
 assert achievements(token)["streaks"]["wins"]["current"]==2
 assert achievements(eighth_token)["streaks"]["eighths"]["current"]==2
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2

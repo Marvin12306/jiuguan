@@ -27,17 +27,25 @@
 
     <!-- 两个子查询各自只有一行，CROSS JOIN 后正好一行；没有对局时计数为 0 而不是没有结果。 -->
     <select id="selectSummary" resultMap="PlayerSummaryRow">
-        SELECT (SELECT COUNT(DISTINCT car_id) FROM car_members WHERE user_id = #{player}) AS cars_joined,
+        SELECT <choose>
+                 <when test="season != null">casual.cars</when>
+                 <otherwise>(SELECT COUNT(DISTINCT car_id) FROM car_members WHERE user_id = #{player})</otherwise>
+               </choose> AS cars_joined,
                casual.games AS casual_games, casual.points AS casual_points,
                casual.wins AS casual_wins, casual.top_four AS casual_top_four,
                competition.games AS competition_games, competition.points AS competition_points,
                competition.wins AS competition_wins, competition.top_four AS competition_top_four,
                competition.events_played AS events_played
         FROM (
-            SELECT COUNT(*) AS games, COALESCE(SUM(points), 0) AS points,
+            SELECT COUNT(*) AS games, COUNT(DISTINCT r.car_id) AS cars, COALESCE(SUM(p.points), 0) AS points,
                    COUNT(CASE WHEN `rank` = 1 THEN 1 END) AS wins,
                    COUNT(CASE WHEN `rank` &lt;= 4 THEN 1 END) AS top_four
-            FROM confirmed_car_history WHERE user_id = #{player}
+            FROM car_round_players p JOIN car_rounds r ON r.id = p.round_id
+            <if test="season != null">
+                JOIN season_hosted_rounds sr ON sr.round_id = r.id AND sr.season_id = #{season.id}
+            </if>
+            WHERE p.user_id = #{player} AND r.status = 'confirmed'
+              AND p.excluded_at IS NULL AND p.`rank` IS NOT NULL
         ) casual CROSS JOIN (
             SELECT COUNT(*) AS games, COALESCE(SUM(gr.points), 0) AS points,
                    COUNT(CASE WHEN gr.`rank` = 1 THEN 1 END) AS wins,
@@ -48,7 +56,28 @@
             JOIN event_game_results gr ON gr.seat_id = seat.id AND gr.state = 'confirmed'
             JOIN event_games game ON game.id = gr.game_id AND game.status = 'confirmed'
             WHERE registration.user_id = #{player}
+            <if test="season != null">
+                AND game.confirmed_at &gt;= #{season.startsAt}
+                <if test="season.endsAt != null">AND game.confirmed_at &lt; #{season.endsAt}</if>
+            </if>
         ) competition
+    </select>
+
+    <select id="countHostedRounds" resultType="long">
+        <choose>
+            <when test="season != null">
+                SELECT COUNT(*) FROM season_hosted_rounds
+                WHERE season_id = #{season.id} AND captain_id = #{player}
+            </when>
+            <otherwise>
+                SELECT COUNT(*) FROM (
+                    SELECT history.car_id, history.round_no
+                    FROM car_sessions car JOIN confirmed_car_history history ON history.car_id = car.id
+                    WHERE car.captain_id = #{player}
+                    GROUP BY history.car_id, history.round_no HAVING COUNT(DISTINCT history.`rank`) = 8
+                ) completed
+            </otherwise>
+        </choose>
     </select>
 
     <!-- 「完整车」= 至少有一局登记齐了 8 个不同名次。 -->

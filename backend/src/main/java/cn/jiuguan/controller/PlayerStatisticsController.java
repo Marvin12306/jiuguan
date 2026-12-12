@@ -2,6 +2,7 @@ package cn.jiuguan.controller;
 
 import cn.jiuguan.dto.PlayerAchievements;
 import cn.jiuguan.dto.PlayerStatisticsView;
+import cn.jiuguan.dto.AchievementDisplaySettings;
 import cn.jiuguan.service.PlayerStatisticsService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.http.HttpStatus;
 import java.util.List;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,8 +26,9 @@ public class PlayerStatisticsController {
     }
 
     @GetMapping("/stats")
-    public PlayerStatisticsView view(@RequestHeader(value = "Authorization", required = false) String auth) {
-        return statistics.view(auth);
+    public PlayerStatisticsView view(@RequestHeader(value = "Authorization", required = false) String auth,
+                                     @RequestParam(defaultValue = "all") String season) {
+        return statistics.view(auth, season);
     }
 
     @GetMapping("/achievements")
@@ -37,5 +40,12 @@ public class PlayerStatisticsController {
     public void setHiddenAchievements(@RequestHeader(value = "Authorization", required = false) String auth,
                                       @RequestBody List<String> hidden) {
         statistics.setHiddenAchievements(auth, hidden);
+    }
+
+    @PutMapping("/achievements/display")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setAchievementDisplay(@RequestHeader(value = "Authorization", required = false) String auth,
+                                      @RequestBody AchievementDisplaySettings settings) {
+        statistics.setAchievementDisplay(auth, settings);
     }
 }

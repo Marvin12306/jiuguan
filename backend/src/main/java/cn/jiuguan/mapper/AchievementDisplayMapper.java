@@ -53,6 +53,20 @@ public interface AchievementDisplayMapper {
         """)
     List<Hidden> hidden(@Param("ids") List<Long> ids);
 
+    @Select("SELECT primary_achievement FROM app_users WHERE id=#{user}")
+    String primary(long user);
+
+    @Select("""
+        <script>
+        SELECT id AS user_id, primary_achievement FROM app_users WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </script>
+        """)
+    List<Primary> primaries(@Param("ids") List<Long> ids);
+
+    @Update("UPDATE app_users SET primary_achievement=#{primary} WHERE id=#{user}")
+    void setPrimary(long user, String primary);
+
     @Select("SELECT id FROM app_users WHERE id=#{user} FOR UPDATE")
     long lockPlayer(long user);
 
@@ -60,5 +74,7 @@ public interface AchievementDisplayMapper {
     void clearHidden(long user);
 
     @Insert("INSERT INTO player_achievement_visibility(user_id,achievement) VALUES(#{user},#{achievement})")
-    void hide(long user,String achievement);
+    void hide(long user, String achievement);
+
+    record Primary(long userId, String achievement) {}
 }

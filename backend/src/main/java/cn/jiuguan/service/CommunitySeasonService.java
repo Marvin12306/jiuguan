@@ -44,19 +44,23 @@ public class CommunitySeasonService {
 
     @Transactional(readOnly = true)
     public List<LeaderboardRow> hostedRankings(String season) {
+        var selected = resolve(season);
+        return selected == null ? seasons.hostedAllTime() : seasons.hostedBySeason(selected.id());
+    }
+
+    // 未开启赛季时，current 与排行榜一样回退到全部累计。
+    CommunitySeasonMapper.Season resolve(String season) {
+        if ("all".equals(season)) return null;
         if (season == null || season.equals("current")) {
-            return list().stream().filter(row -> row.endsAt() == null).findFirst()
-                .map(row -> seasons.hostedBySeason(Long.parseLong(row.id())))
-                .orElseGet(seasons::hostedAllTime);
+            return seasons.seasons().stream().filter(row -> row.endsAt() == null).findFirst().orElse(null);
         }
-        if (season.equals("all")) return seasons.hostedAllTime();
         long id;
         try {
             id = Long.parseLong(season);
         } catch (NumberFormatException invalid) {
             throw Problems.of(HttpStatus.BAD_REQUEST, "请选择有效的赛季");
         }
-        if (!seasons.exists(id)) throw Problems.of(HttpStatus.NOT_FOUND, "赛季不存在");
-        return seasons.hostedBySeason(id);
+        return seasons.seasons().stream().filter(row -> row.id() == id).findFirst()
+            .orElseThrow(() -> Problems.of(HttpStatus.NOT_FOUND, "赛季不存在"));
     }
 }

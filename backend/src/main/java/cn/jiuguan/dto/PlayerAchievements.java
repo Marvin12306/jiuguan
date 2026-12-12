@@ -11,6 +11,7 @@ public record PlayerAchievements(PlayerStreakSet streaks,
                                  String activeSeason,
                                  Integer sponsorPlace,
                                  List<String> hidden,
+                                 String primary,
                                  List<ArchivedSeason> history) {
     public record ArchivedSeason(String id, String name, int wins, int eighths) {}
     @JsonProperty("casual")

@@ -5,6 +5,7 @@ import cn.jiuguan.dto.PlayerAchievements;
 import cn.jiuguan.dto.PlayerBadges;
 import cn.jiuguan.dto.PlayerStreak;
 import cn.jiuguan.dto.PlayerStreakSet;
+import cn.jiuguan.dto.AchievementDisplaySettings;
 import cn.jiuguan.mapper.CarRoundMapper;
 import cn.jiuguan.mapper.AchievementDisplayMapper;
 import cn.jiuguan.mapper.EventGameMapper;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlayerAchievementService implements ApplicationRunner {
     private static final int GOLDEN_DRIVER_GOAL = 10;
     private static final Set<String> TOGGLEABLE = Set.of("wins", "eighths", "goldenDriver", "belowMao", "sponsor");
+    private static final Set<String> PRIMARY = Set.of("wins", "eighths");
     private final PlayerAchievementMapper progress;
     private final AchievementDisplayMapper display;
     private final PlayerStatisticsMapper statistics;
@@ -162,20 +164,36 @@ public class PlayerAchievementService implements ApplicationRunner {
         var streaks = new PlayerStreakSet(streak(current.winsCurrent(), current.winsBest()),
             streak(current.eighthsCurrent(), current.eighthsBest()));
         var hidden = display.hidden(ids).stream().map(AchievementDisplayMapper.Hidden::achievement).sorted().toList();
+        var primary = display.primary(id);
+        if (primary == null) primary = "wins";
         var history = includeHistory ? display.archive(id).stream()
             .map(season -> new PlayerAchievements.ArchivedSeason(season.id(), season.name(), level(season.winsBest()), level(season.eighthsBest())))
             .toList() : List.<PlayerAchievements.ArchivedSeason>of();
         return new PlayerAchievements(streaks, row.goldenDriver(), row.belowMao(), current.season(),
-            sponsorPlaces().get(id), hidden, history);
+            sponsorPlaces().get(id), hidden, primary, history);
     }
 
     @Transactional
-    public void setHidden(long user, List<String> keys) {
+    public void setDisplay(long user, AchievementDisplaySettings settings) {
+        List<String> keys = settings.hidden();
         if (keys.stream().anyMatch(key -> key == null || !TOGGLEABLE.contains(key)))
             throw Problems.of(HttpStatus.BAD_REQUEST, "请选择有效的成就");
+        if (settings.primary() == null || !PRIMARY.contains(settings.primary()))
+            throw Problems.of(HttpStatus.BAD_REQUEST, "请选择连冠或连八作为主成就");
         display.lockPlayer(user);
+        display.setPrimary(user, settings.primary());
         display.clearHidden(user);
-        new TreeSet<>(keys).forEach(key -> display.hide(user, key));
+        // The selected primary achievement is always public. Older clients can
+        // still submit it in the hidden list, so normalize that state here.
+        new TreeSet<>(keys).stream()
+            .filter(key -> !key.equals(settings.primary()))
+            .forEach(key -> display.hide(user, key));
+    }
+
+    /** 兼容旧客户端提交的隐藏列表。未选择主成就时沿用连冠。 */
+    @Transactional
+    public void setHidden(long user, List<String> keys) {
+        setDisplay(user, new AchievementDisplaySettings("wins", keys));
     }
 
     public Map<String, PlayerBadges> badges(List<String> ids, boolean competition) {
@@ -183,6 +201,8 @@ public class PlayerAchievementService implements ApplicationRunner {
         var users = ids.stream().map(Long::valueOf).distinct().toList();
         var hidden = display.hidden(users).stream().collect(Collectors.groupingBy(AchievementDisplayMapper.Hidden::userId,
             Collectors.mapping(AchievementDisplayMapper.Hidden::achievement, Collectors.toSet())));
+        var selected = display.primaries(users).stream().collect(Collectors.toMap(
+            AchievementDisplayMapper.Primary::userId, AchievementDisplayMapper.Primary::achievement));
         var current = display.current(users).stream().collect(Collectors.toMap(AchievementDisplayMapper.Current::userId, row -> row));
         var sponsors = sponsorPlaces();
         Map<String, PlayerBadges> badges = new HashMap<>();
@@ -190,8 +210,9 @@ public class PlayerAchievementService implements ApplicationRunner {
             long id = Long.parseLong(row.playerId());
             var disabled = hidden.getOrDefault(id, Set.of());
             var score = current.get(id);
-            int wins = disabled.contains("wins") ? 0 : level(score.winsBest());
-            int eighths = disabled.contains("eighths") ? 0 : level(score.eighthsBest());
+            var primary = selected.getOrDefault(id, "wins");
+            int wins = !primary.equals("wins") || disabled.contains("wins") ? 0 : level(score.winsBest());
+            int eighths = !primary.equals("eighths") || disabled.contains("eighths") ? 0 : level(score.eighthsBest());
             boolean driver = !competition && !disabled.contains("goldenDriver") && row.goldenDriver();
             boolean below = !disabled.contains("belowMao") && row.belowMao();
             Integer sponsor = disabled.contains("sponsor") ? null : sponsors.get(id);

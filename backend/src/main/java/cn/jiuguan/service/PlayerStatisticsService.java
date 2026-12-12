@@ -1,10 +1,11 @@
 package cn.jiuguan.service;
 
 import cn.jiuguan.dto.PlayerAchievements;
+import cn.jiuguan.dto.AchievementDisplaySettings;
 import cn.jiuguan.dto.PlayerPerformance;
 import cn.jiuguan.dto.PlayerStatisticsView;
 import cn.jiuguan.mapper.PlayerStatisticsMapper;
-import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,21 +14,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlayerStatisticsService {
     private final PlayerStatisticsMapper statistics;
     private final AccountService accounts;
+    private final CommunitySeasonService seasons;
     private final PlayerAchievementService achievements;
 
     public PlayerStatisticsService(PlayerStatisticsMapper statistics, AccountService accounts,
-                                   PlayerAchievementService achievements) {
+                                   PlayerAchievementService achievements, CommunitySeasonService seasons) {
+        this.seasons = seasons;
         this.statistics = statistics;
         this.accounts = accounts;
         this.achievements = achievements;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PlayerStatisticsView view(String authorization) {
+    public PlayerStatisticsView view(String authorization, String season) {
         long player = accounts.requirePlayer(authorization).id();
-        long carsHosted = statistics.selectCompletedCarsByCaptain(List.of(player)).stream()
-            .findFirst().map(row -> row.total()).orElse(0L);
-        var row = statistics.selectSummary(player);
+        var selected = seasons.resolve(season);
+        long carsHosted = statistics.countHostedRounds(player, selected);
+        var row = statistics.selectSummary(player, selected);
         return new PlayerStatisticsView(row.carsJoined(), row.eventsPlayed(), carsHosted,
             new PlayerPerformance(row.casualGames(), row.casualPoints(), row.casualWins(), row.casualTopFour()),
             new PlayerPerformance(row.competitionGames(), row.competitionPoints(), row.competitionWins(),
@@ -41,5 +44,9 @@ public class PlayerStatisticsService {
     }
     public void setHiddenAchievements(String authorization, java.util.List<String> hidden) {
         achievements.setHidden(accounts.requirePlayer(authorization).id(), hidden);
+    }
+
+    public void setAchievementDisplay(String authorization, AchievementDisplaySettings settings) {
+        achievements.setDisplay(accounts.requirePlayer(authorization).id(), settings);
     }
 }
