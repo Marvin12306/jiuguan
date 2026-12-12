@@ -65,13 +65,14 @@ public class CarService {
     private final AuditEventMapper audits;
     private final AppUserMapper users;
     private final AccountService accounts;
-    private final PlayerStatisticsService statistics;
+    private final PlayerAchievementService achievements;
     private final EventScoreSocket socket;
 
     public CarService(CarSessionMapper sessions, CarMemberMapper members, CarRoundMapper rounds,
                       CarRoundPlayerMapper players, CarInvitationMapper invitations,
                       CarDailySequenceMapper dailySequences, AuditEventMapper audits, AppUserMapper users,
-                      AccountService accounts, PlayerStatisticsService statistics, EventScoreSocket socket) {
+                      AccountService accounts, PlayerAchievementService achievements,
+                      EventScoreSocket socket) {
         this.sessions = sessions;
         this.members = members;
         this.rounds = rounds;
@@ -81,7 +82,7 @@ public class CarService {
         this.audits = audits;
         this.users = users;
         this.accounts = accounts;
-        this.statistics = statistics;
+        this.achievements = achievements;
         this.socket = socket;
     }
 
@@ -129,7 +130,7 @@ public class CarService {
         return new CarDetail(toView(row),
             memberRows.stream().map(member -> new CarMemberView(member.id(), member.displayName())).toList(),
             toView(current), scores, scoringEnabled,
-            statistics.publicBadges(memberRows.stream().map(CarMemberRow::id).toList(), false),
+            achievements.badges(memberRows.stream().map(CarMemberRow::id).toList(), false),
             automaticallyDisbanded, autoConfirmAt, autoConfirmedAndDisbanded);
     }
 
@@ -349,7 +350,7 @@ public class CarService {
         if (current.status().equals("confirmed")) return toView(current);
         if (!scoringEnabled(id, car)) throw conflict("满 8 人并锁车后可确认成绩");
         if (scorecardDeadline(roundId) == null) throw conflict("请先登记全员名次，并处理重复名次");
-        markRoundConfirmed(roundId, actor.id());
+        achievements.confirmCar(roundId, car.captainId(), actor.id());
         members.applyRoundDepartures(roundId);
         if (pendingDepartures(current)) {
             sessions.touchRecruitmentActivity(id);
@@ -390,7 +391,7 @@ public class CarService {
         requireActive(car);
         if (current.status().equals("open") && scoringEnabled(id, car)) {
             if (scorecardDeadline(roundId) == null) throw conflict("请先登记全员名次，并处理重复名次");
-            markRoundConfirmed(roundId, actor.id());
+            achievements.confirmCar(roundId, car.captainId(), actor.id());
             members.applyRoundDepartures(roundId);
             audit(id, actor.id(), "car.round_confirmed", Long.toString(roundId));
             current = new CurrentRound(roundId, current.number(), "confirmed");
@@ -439,7 +440,7 @@ public class CarService {
     }
 
     private void finishAutomatically(long id, CurrentRound current, String reason) {
-        markRoundConfirmed(current.id(), null);
+        achievements.confirmCar(current.id(), sessions.selectCaptainId(id), null);
         members.applyRoundDepartures(current.id());
         close(id, new CurrentRound(current.id(), current.number(), "confirmed"), "disbanded");
         audits.insertCarRoundAutoConfirmed(id, Long.toString(current.id()), reason);
@@ -452,10 +453,6 @@ public class CarService {
         sessions.close(id, status);
         socket.changedAfterCommit("cars", id);
         invitations.expirePending(id);
-    }
-
-    private void markRoundConfirmed(long roundId, Long actor) {
-        rounds.markConfirmed(roundId, actor, actor == null);
     }
 
     private long reserveDailyNumber(Instant now) {

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.Map;
 
 /** 发布赛事。instantEvent 为真或不填开赛时间时，按即时赛处理：报满即开。 */
 public record EventCreate(
@@ -17,4 +18,7 @@ public record EventCreate(
     @NotBlank @Size(max = 8000) String instructions,
     @Min(0) Long initialFen,
     Instant signupOpensAt,
-    Boolean instantEvent) {}
+    Boolean instantEvent,
+    @Size(max = 31) Map<Integer, Instant> roundStartsAt,
+    String seatingMode,
+    @Min(1) @Max(8) Integer firstRoundTeamLimit) {}

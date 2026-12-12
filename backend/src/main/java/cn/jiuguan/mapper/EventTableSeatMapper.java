@@ -22,13 +22,12 @@ public interface EventTableSeatMapper {
 
     EventVacantSeatRow selectActiveSeat(@Param("seat") long seat, @Param("desk") long desk);
 
-    /** 上一轮同来源桌里未晋级的最佳选手。 */
-    EventCandidateRow selectNextQualifier(@Param("registration") long registration,
-                                          @Param("eventId") long eventId,
-                                          @Param("priorRound") int priorRound,
-                                          @Param("draw") long draw);
+    /** 上一轮全部符合条件的淘汰选手。调用方持有赛事行锁。 */
+    List<EventCandidateRow> selectEliminatedCandidates(@Param("stage") long stage, @Param("draw") long draw);
 
     /** 候补名单第一位。加了行锁，避免两个补位请求抢同一个人。 */
+    EventCandidateRow selectInvitedCandidate(long eventId);
+
     EventCandidateRow selectWaitlistedCandidate(@Param("eventId") long eventId);
 
     /** 个人赛且缩减后仍够 2 人、晋级名额仍有余量时，允许只移除不补位。 */

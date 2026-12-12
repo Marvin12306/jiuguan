@@ -1,7 +1,11 @@
+import { achievementCenter, achievementTags, belowMaoFeather } from "./achievements.js";
+import { poolAmount, poolDetail, poolDetailLabels, poolLeaderboard, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals } from "./prize-pool-ui.js";
 import { bindRankPicker, focusRankPicker, preserveRankPickerState, renderRankPicker } from "./rank-picker.js";
 import { escape, nav, action, copyablePlayerName, badge, pageHead, scoreProgress } from "./player-ui.js";
 
 import { confirmAction } from "./dialog-ui.js";
+import { confirmEventRegistration } from "./event-registration-notice.js";
+import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, roundScheduleList } from "./event-round-schedule.js";
 import { bindDateTimeFields, dateTimeField, dateTimeValue, validateDateTimeFields } from "./date-time-ui.js";
 
 const root = document.querySelector("#app");
@@ -216,61 +220,31 @@ function profileStatCard(title,metrics) {
   </section>`;
 }
 
-const achievementLevels = [2,3,5];
-const belowMaoFeather = achievement => achievement?.belowMao
-  ? '<span class="below-mao-feather" role="img" aria-label="毛之下成就" title="毛之下成就"></span>'
-  : "";
-const solarRays = '<span class="solar-rays"></span>';
-const driverEmblem = '<span class="achievement-emblem" aria-hidden="true"><span class="driver-wheel"></span></span>';
-
-function achievementEmblem(type,level) {
-  const count=level===5?9:level===3?6:3;
-  const stars=type==="eighths"?Array.from({length:count},(_,i)=>`<span class="streak-star star-${i+1}"></span>`).join(""):"";
-  return `<span class="achievement-emblem${type==="eighths"?` star-map-${level}`:""}" aria-hidden="true">${type==="wins"?solarRays:stars}</span>`;
-}
-
-function achievementTags(badges) {
-  return [[badges?.wins,"连冠","wins"],[badges?.eighths,"连八","eighths"]]
-    .filter(([level])=>achievementLevels.includes(level))
-    .map(([level,label,type])=>`<span class="achievement-badge ${type}" data-level="${level}">${achievementEmblem(type,level)}${level}${label}</span>`).join("")
-    +(badges?.goldenDriver?`<span class="achievement-badge driver">${driverEmblem}黄金车夫</span>`:"");
-}
-
-function profileAchievements(achievements) {
-  if (!achievements) return "";
-  const modes = [["日常车队",achievements.casual],["赛事战绩",achievements.competition]];
-  return `<section class="panel profile-achievements">
-    <h2>我的成就</h2>
-    <p>按成绩确认时间计算连续名次。日常与赛事独立统计，连续 2、3、5 局解锁对应成就。</p>
-    <div class="achievement-modes">${modes.map(([label,group])=>`<section><h3>${label}</h3>
-      <ul>${[["连冠","连续第 1 名",group.wins,"wins"],["连八","连续第 8 名",group.eighths,"eighths"]].map(([name,description,streak,type])=>`
-        <li class="achievement-tile ${type}">
-          <div class="achievement-head" data-level="${streak.unlockedAt||2}">${achievementEmblem(type,streak.unlockedAt||2)}
-            <div><strong>${name}</strong><small>${description}</small></div>
-          </div>
-          <div class="achievement-streak"><small>当前 <b>${streak.current}</b> 局</small><small>历史最长 <b>${streak.best}</b> 局</small></div>
-          <ul class="achievement-track" aria-label="${name}解锁档位">${achievementLevels.map(level=>`
-            <li data-unlocked="${level<=streak.unlockedAt}" data-level="${level}">${achievementEmblem(type,level)}<strong>${level} 连</strong><small>${level<=streak.unlockedAt?"当前达成":level===streak.nextGoal?"下一档":"未达成"}</small></li>`).join("")}</ul>
-        </li>`).join("")}</ul></section>`).join("")}</div>
-    ${achievements.goldenDriver?`<div class="achievement-tile driver profile-driver"><div class="achievement-head">
-      ${driverEmblem}<div><strong>黄金车夫</strong><small>隐藏成就已解锁 · 累计带队完成 10 次有效发车</small></div>
-    </div></div>`:""}
-
-  </section>`;
-}
-
-async function rankings(mode) {
-  const rows=await api("/leaderboards?mode="+mode);
-  return pageHead("积分排行榜","按已确认成绩统计，同分并列，展示前 100 条。",nav("me","排行榜隐私设置","quiet"))+
+async function rankings(mode, query="") {
+  const hosting=mode==="hosting";
+  const season=new URLSearchParams(query).get("season")||"current";
+  const [rows,seasons]=await Promise.all([
+    api("/leaderboards?"+new URLSearchParams(hosting?{mode,season}:{mode})),
+    hosting?api("/seasons"):[]
+  ]);
+  const active=seasons.find(item=>item.endsAt==null);
+  return pageHead("积分排行榜",hosting?"队长每完成一局有效结算计一次发车，同次确认不重复累计。":"按已确认成绩统计，同分并列，展示前 100 条。",nav("me","排行榜隐私设置","quiet"))+
     `<nav class="actions ranking-tabs" aria-label="积分榜类别">
       ${nav("leaderboard","日常车队",mode==="casual"?"primary":"quiet")}
       ${nav("leaderboard/events","赛事积分",mode==="competition"?"primary":"quiet")}
+      ${nav("leaderboard/hosting","开车排行",hosting?"primary":"quiet")}
     </nav>
+    ${hosting?`<form class="panel actions" data-form="hosting-season">
+      <label>赛季<select name="season">
+        <option value="current" ${season==="current"?"selected":""}>${active?"当前赛季 · "+escape(active.name):"当前赛季（尚未开启，显示全部累计）"}</option>
+        <option value="all" ${season==="all"?"selected":""}>全部累计</option>
+        ${seasons.filter(item=>item.endsAt!=null||item.id===season).map(item=>`<option value="${item.id}" ${item.id===season?"selected":""}>${escape(item.name)}</option>`).join("")}
+      </select></label><button class="quiet" type="submit">查看</button></form>`:""}
     <section class="panel ranking-list">${rows.length?`<ol>${rows.map(row=>`<li>
       <span class="ranking-place" aria-label="第 ${row.rank} 名">${row.rank}</span>
-      <div><strong>${escape(row.name)}</strong><small>${row.games} 局</small></div>
-      <strong class="ranking-points">${row.points} 分</strong>
-    </li>`).join("")}</ol>`:"<p>暂无已确认的积分记录。</p>"}</section>`;
+      <div><strong>${escape(row.name)}</strong>${hosting?"":`<small>${row.games} 局</small>`}</div>
+      <strong class="ranking-points">${hosting?`${row.games} 次`:`${row.points} 分`}</strong>
+    </li>`).join("")}</ol>`:`<p>暂无已确认的${hosting?"发车":"积分"}记录。</p>`}</section>`;
 }
 
 async function reminderInbox(query) {
@@ -308,7 +282,7 @@ async function profile() {
   return `<div class="desktop-profile-head">${pageHead("我的资料", "", links+action("logout","退出登录"))}</div>
     <section class="mobile-profile-banner"><span>国服酒馆战棋</span><h1>我的酒馆</h1>${nav("me/messages",reminderUnread?`消息 (${reminderUnread})`:"消息","quiet")}</section>
     <div class="mobile-profile-id panel"><span class="profile-mark" aria-hidden="true">${escape(Array.from(me.displayName || "酒")[0])}</span>
-      <div><strong>${copyablePlayerName(me.displayName,me.gameId)}${belowMaoFeather(stats.achievements)}</strong><small>国服战网 ID · 点击名称复制</small></div>
+      <div><strong>${copyablePlayerName(me.displayName,me.gameId)}${belowMaoFeather(stats.achievements?.hidden?.includes("belowMao") ? null : stats.achievements)}</strong><small>国服战网 ID · 点击名称复制</small></div>
       <div class="profile-id-actions"><button type="button" class="quiet" data-action="edit-profile-id" aria-expanded="false" aria-controls="profile-edit">修改</button></div></div>` +
     `<div class="stack profile-layout">
       <div class="profile-stat-grid">
@@ -320,7 +294,10 @@ async function profile() {
         ${profileStatCard("赛事战绩",[["参赛场次",stats.eventsPlayed],...performanceMetrics(stats.competition)])}
       </div>
       <p class="muted profile-stat-note">对局次数只计已确认的日常单局。队长的车队至少确认一局完整八人名次后，计一次有效发车。参赛场次按有已确认成绩的赛事去重。</p>
-      ${profileAchievements(stats.achievements)}
+      <a class="panel achievement-center-entry" href="#me/achievements">
+        <span><strong>成就中心</strong><small>查看日常与赛事合并后的连续战绩</small></span>
+        <span aria-hidden="true">›</span>
+      </a>
       ${globalThis.Notification && isSecureContext && Notification.permission === "default"
         ? `<section class="panel"><h2>网页提醒</h2><p>网页保持打开时，可接收车队满员和赛事开赛的浏览器通知。</p>
             ${action("enable-web-reminders","开启浏览器通知","quiet")}</section>` : ""}
@@ -330,7 +307,7 @@ async function profile() {
           <div class="actions"><button class="primary" type="submit">保存设置</button>${nav("leaderboard","查看排行榜","quiet")}</div>
         </form>
       </section>
-      <section class="panel live-form profile-edit" id="profile-edit"><h2>战网 ID</h2><p>战网 ID 同时用作社群昵称。</p>${me.gameId?`<p class="desktop-profile-copy">${copyablePlayerName(me.displayName,me.gameId)}${belowMaoFeather(stats.achievements)}</p>`:""}
+      <section class="panel live-form profile-edit" id="profile-edit"><h2>战网 ID</h2><p>战网 ID 同时用作社群昵称。</p>${me.gameId?`<p class="desktop-profile-copy">${copyablePlayerName(me.displayName,me.gameId)}${belowMaoFeather(stats.achievements?.hidden?.includes("belowMao") ? null : stats.achievements)}</p>`:""}
         <form data-form="game-id" class="stack"><label>国服游戏 ID<input name="gameId" value="${escape(me.gameId)}" maxlength="100" placeholder="麦芽#2026" aria-describedby="game-id-error" required></label>
         <p id="game-id-error" class="auth-error" role="alert" hidden></p>
         <div class="actions"><button type="submit" class="primary" data-idle="保存" data-busy="正在保存…">保存</button></div></form>
@@ -416,26 +393,74 @@ function eventChampion(event) {
     <div><strong>${escape(event.champion)}</strong></div></div>`;
 }
 
+async function communityPrizePool(query) {
+  const page = poolPage(query);
+  const route = "events/prize-pool";
+  const requested = new URLSearchParams(query).get("kind");
+  const kind = Object.hasOwn(poolDetailLabels, requested) ? requested : "";
+  const pool = await api("/prize-pool?"+new URLSearchParams({page,kind}));
+  if (kind) return poolDetail(pool, kind, page, route, Boolean(me));
+  return `<div class="pool-player">
+    <section class="panel pool-overview" aria-labelledby="pool-title">
+      <div class="pool-overview-heading"><h1 id="pool-title">社群公共奖金池</h1>${nav("events","返回赛事大厅","quiet")}</div>
+      ${poolTotals(pool.availableFen,pool.confirmedFen,route)}
+    </section>
+    ${poolStatistics(pool.statistics,route)}
+    <div class="pool-player-grid">
+      <div class="stack">
+      <section class="panel pool-sponsor-card"><h2>登记赞助</h2>
+        <p>指定赛事由本场主办方确认到账。公共池赞助由运营确认。</p>
+        ${me ? `<form class="stack" data-form="pool-sponsor">
+          <label>赞助去向<select name="eventId"><option value="">社群公共奖金池</option>
+            ${pool.events.map(event => `<option value="${escape(event.id)}">${escape(event.title)} · #${escape(event.id)}</option>`).join("")}
+          </select></label>
+          <label>赞助金额（元）<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
+          <label>备注（选填）<input name="note" maxlength="500"></label>
+          <label class="pool-anonymous"><input name="anonymous" type="checkbox"> 匿名展示</label>
+          <button class="primary">登记赞助</button>
+        </form>` : action("pool-login","登录后登记赞助","quiet")}
+      </section>
+      ${me ? nav(route+"?kind=registered","我的赞助登记","quiet") : ""}
+      ${poolLeaderboard(pool.leaderboard)}
+      </div>
+      <section class="panel pool-ledger-panel pool-desktop-ledger"><h2>奖金池流水</h2>${poolLedger(pool.entries,"events")}
+        ${poolPaging("events/prize-pool",page,pool.entries.length===50)}</section>
+    </div>
+  </div>`;
+}
+
 async function eventHall() {
   const events = await api("/events");
   const archiveStatuses = ["results_public","completed"];
   const groups = [
-    {title:"待开赛与进行中",items:events.filter(event=>!archiveStatuses.includes(event.status)),empty:"暂无待开赛或进行中的赛事。"},
-    {title:"成绩已公示与已结束",items:events.filter(event=>archiveStatuses.includes(event.status)),empty:"暂无已公示或已结束的赛事。"}
+    {key:"active",label:"待开赛与进行中",items:events.filter(event=>!archiveStatuses.includes(event.status)),empty:"暂无待开赛或进行中的赛事。"},
+    {key:"archive",label:"已公示与已结束",items:events.filter(event=>archiveStatuses.includes(event.status)),empty:"暂无已公示或已结束的赛事。"}
   ];
-  const card = event => `<a class="card event-card" href="#events/${event.id}">
-    <div class="event-card-top"><span class="card-emblem" aria-hidden="true">♜</span>${badge(eventStatusText(event),event.status==="registration_open"&&!eventRegistrationPending(event)?"good":"dim")}</div>
-    <div><h3>${escape(event.title)}</h3><p>${escape(event.template)}</p></div><div class="card-dates"><span><small>开赛</small><strong>${eventStartLabel(event)}</strong></span><span><small>报名截止</small><strong>${date(event.signupClosesAt)}</strong></span></div>
+  const selected = groups[0].items.length || !groups[1].items.length ? "active" : "archive";
+  const card = (event, group) => `<a class="card event-card" href="#events/${event.id}" data-hall-card="${group}">
+    <div class="event-card-top"><span class="card-emblem" aria-hidden="true">♜</span>${badge(eventStatusText(event),eventRegistrationOpen(event)?"good":"dim")}</div>
+    <div><h3>${escape(event.title)}</h3><p>${escape(event.template)}</p></div>
+    <div class="card-dates"><span><small>开赛</small><strong>${eventStartLabel(event)}</strong></span><span><small>报名截止</small><strong>${date(event.signupClosesAt)}</strong></span></div>
     ${eventChampion(event)}
-    <div class="cardfoot"><span class="amount">${yuan(event.poolFen)}</span><small>${event.confirmed}/${event.capacity} 人 · 候补 ${event.waiting}</small></div>
-    <progress class="mobile-event-progress tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="报名人数"></progress></a>`;
-  return `<section class="event-stage"><div class="event-stage-copy"><span class="mobile-stage-label eyebrow">国服酒馆战棋</span><h1>赛事大厅</h1><p>玩家自建单排赛事，报名截止后系统自动分桌。</p>
-      <div class="actions">${nav("events/new","创建赛事","primary")}${nav("events/templates","赛制模板","quiet")}${nav("leaderboard/events","积分排行","quiet")}</div></div></section>`+
-    `<section class="mobile-event-actions"><h2>社区赛事</h2>${nav("leaderboard/events","积分排行","quiet")}<div class="actions">${nav("events/templates","赛制模板","quiet")}${nav("events/new","创建赛事","primary")}</div></section>`+
-    `<div class="event-hall-groups">${groups.map(group=>`<section class="event-hall-group">
-      <h2>${group.title} <span class="event-group-count">${group.items.length} 场</span></h2>
-      ${group.items.length?`<div class="cards live-card-list">${group.items.map(card).join("")}</div>`:`<p class="muted event-group-empty">${group.empty}</p>`}
-    </section>`).join("")}</div>`;
+    <div class="cardfoot"><span class="amount"><small class="mobile-event-prize-label">奖金</small>${yuan(event.poolFen)}</span>
+      <small>${event.confirmed}/${event.capacity} 人${event.waiting ? ` · 候补 ${event.waiting}` : ""}</small></div>
+    ${group==="active" ? `<progress class="mobile-event-progress tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="报名人数"></progress>` : ""}</a>`;
+  const secondary = nav("events/templates","赛制模板","quiet")+nav("events/prize-pool","公共奖金池","quiet")+nav("leaderboard/events","积分排行","quiet");
+  return `<div class="event-hall">
+    <section class="event-stage"><div class="event-stage-copy"><h1>赛事大厅</h1><p>玩家自建赛事 · 报名截止后自动分桌</p>
+      <div class="actions">${nav("events/new","创建赛事","primary")}${secondary}</div></div></section>
+    <div class="mobile-event-actions">
+      ${nav("events/new","创建赛事","primary")}
+      <nav class="mobile-event-links" aria-label="赛事工具">${secondary}</nav>
+    </div>
+    <div class="mobile-event-switch" role="group" aria-label="赛事分类">
+      ${groups.map(group=>`<button type="button" data-event-hall-filter="${group.key}" aria-pressed="${group.key===selected}" aria-controls="event-hall-${group.key}">${group.label}<span>${group.items.length}</span></button>`).join("")}
+    </div>
+    <div class="event-hall-groups" data-hall-view="${selected}">${groups.map(group=>`<section class="event-hall-group" id="event-hall-${group.key}" data-hall-group="${group.key}" aria-labelledby="event-hall-heading-${group.key}">
+      <h2 id="event-hall-heading-${group.key}">${group.label} <span class="event-group-count">${group.items.length} 场</span></h2>
+      ${group.items.length?`<div class="cards live-card-list">${group.items.map(event=>card(event,group.key)).join("")}</div>`:`<p class="muted event-group-empty">${group.empty}</p>`}
+    </section>`).join("")}</div>
+  </div>`;
 }
 
 function finalRuleDescription(rule) {
@@ -523,6 +548,14 @@ async function createEvent() {
           <label class="full">赛事名称<input name="title" maxlength="160" required></label>
           <label>赛制模板<select name="templateId" required>${rules.map(rule=>`<option value="${rule.id}" data-rule="${escape(JSON.stringify(rule))}">${escape(rule.title)}</option>`).join("")}</select></label>
           <label>参赛人数<input name="capacity" type="number" min="8" max="256" value="${capacity}" ${rules[0]?.singleTable?"readonly":""} required></label>
+          <fieldset class="full stack" data-team-seating ${rules[0]?.teamSize?"":"hidden"}>
+            <legend>团队赛分桌</legend>
+            <label>分桌方式<select name="seatingMode" ${rules[0]?.teamSize?"":"disabled"}>
+              <option value="random">系统随机分桌</option><option value="free">玩家自由选桌</option>
+            </select></label>
+            <label>首轮每桌同队人数上限（选填）<input name="firstRoundTeamLimit" type="number" min="1" max="${rules[0]?.teamSize || 8}" ${rules[0]?.teamSize?"":"disabled"}></label>
+            <p class="muted">团队总分决定晋级和最终排名。自由选桌在分桌发布后开放，入座齐全后可报分。</p>
+          </fieldset>
         </div>
       </section>
       <aside class="event-create-sidebar" aria-label="所选赛制">
@@ -533,7 +566,10 @@ async function createEvent() {
         <div class="form-grid">
           ${dateTimeField("signupOpensAt","报名开始（可选）","留空则发布后立即开放报名。")}
           ${dateTimeField("signupClosesAt","报名截止","",true)}
-          ${dateTimeField("startsAt","开赛时间（可选）","留空则正式名额满员后自动分桌开赛。")}
+          ${dateTimeField("startsAt","首轮开赛时间（可选）","留空则正式名额满员后自动分桌开赛。")}
+          <details class="full"><summary>配置后续轮次开赛时间</summary>
+            ${roundScheduleFields({}, {lastRound:templateStages(rules[0],capacity).length})}
+          </details>
         </div>
       </section>
       <section class="panel event-create-details" aria-labelledby="event-create-details-title">
@@ -547,18 +583,32 @@ async function createEvent() {
     </form>`;
 }
 
+function eventResultRow({name, place, points, badges, status = "", games = [], mine = false, podium = false}) {
+  return `<li class="event-result-row" ${podium&&place<=3?`data-podium="${place}"`:""} ${mine?'data-mine="true"':""}>
+    ${place!=null?`<span class="event-result-place" aria-label="第 ${place} 名">${place}</span>`:""}
+    <div class="event-result-identity"><strong>${escape(name)}${belowMaoFeather(badges)}</strong>
+      ${mine?badge("我","good"):""}${status?badge(status,status==="已晋级"?"good":"dim"):""}${achievementTags(badges)}</div>
+    <div class="event-result-points"><strong>${points}</strong> <small>分</small></div>
+    ${games.length?`<ul class="event-result-games" aria-label="逐局成绩">${games.map(game=>`<li>
+      <span>第 ${game.game} 局</span><strong>第 ${game.rank} 名</strong><small>${game.points} 分</small></li>`).join("")}</ul>`:""}
+  </li>`;
+}
+
+function eventResultList(rows, label, ranked = true) {
+  return `<div class="event-result-list ${ranked?"":"event-result-unranked"}">
+    <div class="event-result-columns" aria-hidden="true">${ranked?"<span>名次</span>":""}<span>${label}</span><span>积分</span></div>
+    <ol aria-label="${label}成绩">${rows.map(eventResultRow).join("")}</ol>
+  </div>`;
+}
+
 function eventHistory(history) {
   if (!history?.length) return "";
-  return `<section class="panel event-history"><h2>各轮战绩与积分</h2>
-    <p>仅统计主办方已确认的成绩。同分比较各局最佳名次，再比较最后一局名次。听牌夺冠者在决赛结算后列首位。</p>
-    ${history.map(table=>`<details class="history-round" data-event-history="${table.stage}-${table.table}">
-      <summary>第 ${table.stage} 轮 · 第 ${table.table} 桌</summary>
-      <ol class="event-standings">${table.standings.map(row=>`<li>
-        <div class="event-standing-head"><strong>${row.place}. ${escape(row.name)}</strong>
-          ${row.advanced===true?badge("已晋级","good"):row.advanced===false?badge("未晋级","dim"):""}
-          <strong class="score-points">${row.points} 分</strong></div>
-        <ul class="event-game-results">${row.games.map(game=>`<li>第 ${game.game} 局 · 第 ${game.rank} 名 · +${game.points} 分</li>`).join("")}</ul>
-      </li>`).join("")}</ol>
+  const tables=[...history].sort((a,b)=>b.stage-a.stage||a.table-b.table);
+  return `<section class="panel event-history"><div class="event-results-heading">
+    <h2>各轮战绩与积分</h2><p>展开桌次查看已确认的逐局成绩。</p></div>
+    ${tables.map(table=>`<details class="event-result-desk" data-event-history="${table.stage}-${table.table}">
+      <summary><strong>第 ${table.stage} 轮 · 第 ${table.table} 桌</strong><small>${table.standings.length} 人</small></summary>
+      ${eventResultList(table.standings.map(row=>({...row,status:row.advanced===true?"已晋级":row.advanced===false?"未晋级":""})),"选手")}
     </details>`).join("")}</section>`;
 }
 
@@ -566,11 +616,38 @@ function eventScores(board, detail) {
   const badges=detail.achievementBadges;
   const history=eventHistory(board.history);
   if (board.results.length) {
-    return `<section class="panel"><h2>最终排名</h2>${board.results.map(row=>`<div class="score-entry"><div class="score-player"><span class="rank-medal">${row.rank}</span><strong>${escape(row.name)}${belowMaoFeather(badges?.[row.playerId])}${achievementTags(badges?.[row.playerId])}</strong></div><strong class="score-points">${row.points} 分</strong></div>`).join("")}</section>`+history;
+    const teams=(detail.teamStandings||[]).filter(row=>row.advanced==null);
+    const results=board.results.map(row=>({...row,mine:row.playerId===me?.id,badges:badges?.[row.playerId]}));
+    if (teams.length) {
+      const legacyTeams=new Map((detail.teams||[]).flatMap(team=>team.members.map(name=>[name,team.name])));
+      const teamNames=new Set(teams.map(team=>team.name));
+      const grouped=new Map();
+      for (const row of results) {
+        const name=row.teamName??legacyTeams.get(row.name);
+        const key=teamNames.has(name)?name:null;
+        if (!grouped.has(key)) grouped.set(key,[]);
+        grouped.get(key).push(row);
+      }
+      const cards=teams.map((team,index)=>`<article class="event-result-team">
+        <div class="event-result-team-head" data-podium="${index+1}">
+          <span class="event-result-place" aria-label="第 ${index+1} 名">${index+1}</span>
+          <h3>${escape(team.name)}</h3>
+          <div class="event-result-points"><small>团队总分</small> <strong>${team.points}</strong> <small>分</small></div>
+        </div>
+        ${eventResultList(grouped.get(team.name)||[],"队员",false)}
+      </article>`).join("");
+      const unassigned=grouped.get(null);
+      return `<section class="panel event-final-scores"><h2>团队决赛成绩</h2><div class="event-result-teams">${cards}
+        ${unassigned?.length?eventResultList(unassigned,"未关联战队的选手",false):""}
+      </div></section>`+history;
+    }
+    return `<section class="panel event-final-scores"><h2>最终排名</h2>
+      ${eventResultList(results.map(row=>({...row,place:row.rank,podium:true})),"选手")}</section>`+history;
   }
   if (!board.desks.length) return history;
   const desks=[...board.desks].sort((a,b)=>Number(b.myTable)-Number(a.myTable));
   return `<section class="panel event-report"><h2>第 ${board.stageNo} 轮 · 比赛报分</h2>
+    ${board.roundStartsAt?`<p>${board.waitingForRound?"本轮尚未开赛，预计":"本轮计划开赛"} ${date(board.roundStartsAt)}（北京时间）</p>`:""}
     <p>${board.checkThreshold?`累计 ${board.checkThreshold} 分听牌，之后获单局第一夺冠，最多 5 局`:board.gameLimit?`本轮每桌 ${board.gameLimit} 局`:`本桌有人累计达到 ${board.pointsThreshold} 分后结算`}。名次自动保存，再次点击已选名次可取消。本桌队长、主办方或协办管理员确认后才能进入下一局。</p>
     ${desks.map((desk,index)=>{
       const registered=desk.seats.filter(seat=>seat.rank).length;
@@ -700,7 +777,7 @@ function eventTeamPanel(detail) {
   if (!event.teamSize) return "";
   return `<section class="panel"><h2>战队名单</h2>
     <p>${eventTeamMode[event.teamMode]} · 每队 ${event.teamSize} 人。${event.teammatesTogether?(event.advanceByTeamScore?"同队必须同桌。":"首轮同队同桌，后续轮次随机分桌。"):"队友可分桌。"}${event.advanceByTeamScore?"常规轮按全场战队总分整队晋级。同分时将全队各局名次从好到差排列并逐项比较，全部名次相同，再从最佳名次开始逐项比较首次取得的局次，较晚者优先；仍相同再按战队编号。":"常规轮按各桌个人积分晋级。"}</p>
-    ${(detail.teamStandings||[]).map(row=>`<div class="row"><strong>第 ${row.round} 轮 · ${escape(row.name)}</strong><small>${row.points} 分 · ${row.advanced?"已晋级":"未晋级"}</small></div>`).join("")}
+    ${(detail.teamStandings||[]).map(row=>`<div class="row"><strong>第 ${row.round} 轮 · ${escape(row.name)}</strong><small>${row.points} 分${row.advanced==null?"":row.advanced?" · 已晋级":" · 未晋级"}</small></div>`).join("")}
     ${teams.length?`<div class="event-draw-grid">${teams.map(team=>`<section class="event-draw-table">
       <header><h3>${escape(team.name)}</h3><small>${team.members.length} / ${event.teamSize} 人</small></header>
       <ol>${team.members.map(name=>`<li>${escape(name)}</li>`).join("")}</ol>
@@ -721,13 +798,25 @@ function freeTeamSignup(detail) {
   </section>`;
 }
 
+function eventSeating(seating) {
+  if (!seating) return "";
+  return `<section class="panel stack"><h2>${seating.mode==="free"?"自由选桌":"随机分桌"}</h2>
+    ${seating.firstRoundTeamLimit?`<p>首轮每桌同队最多 ${seating.firstRoundTeamLimit} 人。</p>`:""}
+    ${seating.tables.length?`<p>第 ${seating.stage} 轮${seating.myTable?` · 你在第 ${seating.myTable} 桌`:""}</p>
+      ${seating.tables.map(table=>`<div class="row"><span>第 ${table.number} 桌 · ${table.occupied}/${table.capacity} 人</span>
+        ${seating.open&&seating.myTable!==table.number&&table.occupied<table.capacity
+          ?action(`event-seat:${seating.stage}:${table.number}`,"选这桌","quiet"):""}</div>`).join("")}
+      ${seating.canFill?action(`event-fill-seats:${seating.stage}`,"系统补齐未选座位","quiet"):""}`:""}
+    </section>`;
+}
+
 function eventScoreSections(detail,board) {
-  return eventChampion(detail.event)+eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
+  return eventChampion(detail.event)+eventSeating(detail.seating)+eventScores(board, detail)+eventRegistrationRoster(detail)+eventTeamPanel(detail)+eventDraws(detail);
 }
 
 function reserveInviteForm() {
   return `<details class="panel"><summary>邀请赛事替补</summary><form class="stack reward-form" data-form="send-event-reserve">
-    <p>玩家接受邀请后进入候补名单，按接受时间排队。</p>
+    <p>玩家接受后进入候补名单。晋级轮优先按赛事规则从淘汰选手中顺延。</p>
     <label>受邀玩家的战网 ID<input name="gameId" maxlength="100" placeholder="昵称#数字编号" required></label>
     <button class="primary">发送替补邀请</button></form></details>`;
 }
@@ -770,7 +859,9 @@ function eventEditPayload(form,data) {
 
 async function eventDetail(id) {
   const path="/events/"+id;
-  const [detail,sponsors,board,rewards]=await Promise.all([api(path),api(path+"/sponsors"),api(path+"/scores"),api(path+"/rewards")]);
+  const [detail,sponsors,board,rewards,sources]=await Promise.all([
+    api(path),api(path+"/sponsors"),api(path+"/scores"),api(path+"/rewards"),api(path+"/prize-sources")
+  ]);
   const event=detail.event;
   const open=eventRegistrationOpen(event);
   const joined=["confirmed","waitlisted"].includes(detail.myRegistration);
@@ -805,10 +896,24 @@ async function eventDetail(id) {
             ${joined||detail.myRegistration==="removed"?`<div><dt>我的报名</dt><dd>${detail.myRegistration==="removed"?badge("已判弃权","dim"):badge(detail.myRegistration==="confirmed"?"已报名":"候补中","good")}</dd></div>`:""}
           </dl>
         </section>
+      <section class="panel stack"><h2>各轮开赛时间</h2>
+        <p>第 1 轮 · ${eventStartLabel(event)}（北京时间）</p>
+        ${roundScheduleList(detail.roundStartsAt,date)}
+        ${detail.canEditRoundSchedule?`<details><summary>设置后续轮次开赛时间</summary>
+          <form class="stack" data-form="event-round-schedule">
+            ${roundScheduleFields(detail.roundStartsAt,{lastRound:detail.rounds.length+1})}
+            <button type="submit" class="primary">保存各轮开赛时间</button>
+          </form>
+        </details>`:""}
+      </section>
       ${canEdit?organizerEditForm(event,detail.editVersion):""}
-      ${rewards.organizer&&(detail.rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)
-        &&Date.now()>=Date.parse(event.startsAt)?reserveInviteForm():""}
-      <section class="panel event-prize-pool"><div class="event-pool-total"><h2>${cancelled?"待登记退款":"人民币奖金池"}</h2><strong>${yuan(cancelled?refundable:event.poolFen)}</strong></div>
+      ${rewards.organizer&&detail.reserveInvitationsOpen?reserveInviteForm():""}
+      <section class="panel event-prize-pool"><div class="event-pool-total"><h2>${cancelled?"待登记退款":"人民币奖金池"}</h2><strong>${yuan(cancelled?refundable:sources.initialFen+sources.additionalFen+sources.communityFen)}</strong></div>
+      ${cancelled?"":`<dl class="prize-source-grid">
+        <div><dt>主办方承诺</dt><dd>${yuan(sources.initialFen)}</dd></div>
+        <div><dt>本场赞助到账</dt><dd>${yuan(sources.additionalFen)}</dd></div>
+        <div><dt>公共池划拨</dt><dd>${yuan(sources.communityFen)}</dd></div>
+      </dl>`}
       <details class="event-pool-details"><summary>${cancelled?"查看退款记录":"查看赞助与登记"}</summary>
       <p>${cancelled?"上方为尚未登记退款的追加赞助总额。主办方完成线下退款后登记。":"赞助只做登记，主办方确认到账后计入奖金池。"}</p>
       ${sponsors.filter(sponsor=>!cancelled||sponsor.kind==="additional").map(sponsor=>`<div class="row"><div><strong>${escape(sponsor.name)}</strong><br><small>${cancelled&&sponsor.status==="confirmed"?"待退款":sponsorStatus[sponsor.status]}</small></div><div class="actions">${yuan(sponsor.amountFen)}${sponsor.canConfirm?action("sponsor-confirm:"+sponsor.id,"确认到账","quiet"):""}${sponsor.canRefund?action("sponsor-refund:"+sponsor.id,"登记退款","quiet"):""}</div></div>`).join("")}
@@ -1006,8 +1111,16 @@ async function render() {
     }
     let html;
     if (route === "login" || route === "register") html = me ? await profile() : identityForm(route === "register");
+    else if (route === "leaderboard/hosting" || route.startsWith("leaderboard/hosting?")) html = await rankings("hosting",route.split("?")[1]);
     else if (route === "leaderboard" || route === "leaderboard/events") html = await rankings(route.endsWith("/events")?"competition":"casual");
     else if (route === "me") html = me ? await profile() : identityForm();
+    else if (route === "me/achievements") {
+      if (me) html = achievementCenter(await api("/me/achievements"),me.displayName);
+      else {
+        returnRoute = route;
+        html = identityForm();
+      }
+    }
     else if (route === "me/messages" || route.startsWith("me/messages?")) html = await reminderInbox(route.split("?")[1]);
     else if (route === "me/cars") html = await myActiveCars();
     else if (route === "me/cases") html = await cases();
@@ -1015,6 +1128,7 @@ async function render() {
     else if (route === "cars/new") { if (!requireGameId()) return; html = createCar(); }
     else if (/^cars\/\d+$/.test(route)) html = await carDetail(route.split("/")[1]);
     else if (route === "events") html = await eventHall();
+    else if (route === "events/prize-pool" || route.startsWith("events/prize-pool?")) html = await communityPrizePool(route.split("?")[1]);
     else if (route === "events/templates") html = await templates();
     else if (route === "events/templates/new") { if (!requireGameId()) return; html = customTemplateForm(); }
     else if (route === "events/new") { if (!requireGameId()) return; html = await createEvent(); }
@@ -1076,12 +1190,25 @@ root.addEventListener("submit", event => {
       if (me.gameId) resumeRoute();
       else location.hash = "me";
       await render();
+    } else if (type === "pool-sponsor") {
+      form.dataset.requestKey ||= crypto.randomUUID();
+      const eventId = data.eventId;
+      const path = eventId ? "/events/"+eventId+"/sponsors" : "/prize-pool/sponsors";
+      await api(path,"POST",{amountFen:poolAmount(data.amount),anonymous:data.anonymous==="on",
+        note:data.note,requestKey:form.dataset.requestKey});
+      showNotice(eventId ? "已登记本场赞助，等待主办方确认线下到账" : "已登记，等待运营确认线下到账");
+      if (eventId) location.hash = "events/"+eventId;
+      else await render();
     } else if (type === "player-password") {
       if(data.newPassword!==data.confirmation) throw new Error("两次输入的新密码不一致");
       await api("/me/password","PUT",{currentPassword:data.currentPassword,newPassword:data.newPassword});
       storeSession("");
       location.hash="login";
       showNotice("密码已更新，请用新密码登录");
+    } else if (type === "achievement-visibility") {
+      await api("/me/achievements/visibility", "PUT", new FormData(form).getAll("hidden"));
+      showNotice("成就展示设置已保存");
+      await render();
     } else if (type === "leaderboard-privacy") {
       await api("/me/leaderboard-privacy","PUT",{anonymous:data.anonymous==="on"});
       showNotice("排行榜隐私设置已保存");
@@ -1131,9 +1258,12 @@ root.addEventListener("submit", event => {
         ...(data.finalKind==="fixed_games"?{finalGames:Number(data.finalGames)}:data.finalKind==="check_bo5"?{checkThreshold:Number(data.checkThreshold)}:{finalThreshold:Number(data.finalThreshold)})});
       showNotice("模板已保存");
       location.hash="events/templates";
+    } else if (type === "hosting-season") {
+      location.hash="leaderboard/hosting?"+new URLSearchParams({season:data.season});
     } else if (type === "event-team-join") {
       if (!requireGameId()) return;
       const event = root.querySelector("[data-event]").dataset.event;
+      if (!await confirmEventRegistration()) return;
       await api("/events/"+event+"/registration","POST",data);
       await render();
     } else if (type === "create-event") {
@@ -1143,8 +1273,14 @@ root.addEventListener("submit", event => {
         templateId:Number(data.templateId),initialFen:fen(data.initial),
         signupOpensAt:dateTimeValue(data,"signupOpensAt")?.toISOString()??null,
         startsAt:dateTimeValue(data,"startsAt")?.toISOString()??null,
-        signupClosesAt:dateTimeValue(data,"signupClosesAt").toISOString()});
+        signupClosesAt:dateTimeValue(data,"signupClosesAt").toISOString(),roundStartsAt:readRoundSchedule(form,data),
+        seatingMode:data.seatingMode||undefined,firstRoundTeamLimit:data.firstRoundTeamLimit?Number(data.firstRoundTeamLimit):undefined});
       location.hash = "events/" + result.event.id;
+    } else if (type === "event-round-schedule") {
+      const eventId=form.closest("[data-event]").dataset.event;
+      await api("/events/"+eventId+"/round-schedule","PUT",readRoundSchedule(form,data));
+      showNotice("各轮开赛时间已保存");
+      await render();
     } else if (type === "event-edit") {
       const eventId=form.closest("[data-event]").dataset.event;
       const payload=eventEditPayload(form,data);
@@ -1176,6 +1312,22 @@ root.addEventListener("submit", event => {
 });
 
 root.addEventListener("click", event => {
+  const hallFilter = event.target.closest("[data-event-hall-filter]");
+  if (hallFilter) {
+    const hall = hallFilter.closest(".event-hall");
+    hall.querySelector("[data-hall-view]").dataset.hallView = hallFilter.dataset.eventHallFilter;
+    for (const button of hall.querySelectorAll("[data-event-hall-filter]")) {
+      button.setAttribute("aria-pressed", String(button === hallFilter));
+    }
+    return;
+  }
+
+  if (event.target.closest('[data-action="pool-login"]')) {
+    returnRoute = location.hash.slice(1);
+    location.hash = "login";
+    return;
+  }
+
   if (event.target.closest('[data-action="open-event-edit"]')) {
     const panel=root.querySelector("#event-edit-panel");
     if (panel) {
@@ -1306,8 +1458,16 @@ root.addEventListener("click", event => {
         showNotice("退款已登记");
       } else if (command.startsWith("sponsor-confirm:"))
         await api("/events/"+event+"/sponsors/"+command.split(":")[1]+"/confirm","POST");
+      else if (command.startsWith("event-seat:") || command.startsWith("event-fill-seats:")) {
+        const [,round,table]=command.split(":");
+        const base=`/events/${event}/rounds/${round}`;
+        if (!table && !await confirmAction("为尚未选桌的选手分配座位，已选桌位保留。")) return;
+        await api(table?`${base}/table/${table}`:`${base}/fill-seats`,table?"PUT":"POST");
+        await syncScores(true);
+        return;
+      }
       else if (command.startsWith("event-replace:")) {
-        if (!await confirmAction("确认该选手无法参赛？首轮优先使用报名候补，晋级轮按上一轮同桌名次递补。")) return;
+        if (!await confirmAction("确认该选手无法参赛？首轮优先使用报名候补，晋级轮按上一轮所有淘汰选手的总积分顺延递补。")) return;
         const [,desk,seat]=command.split(":");
         const replacement=await api(`/events/${event}/scores/desks/${desk}/seats/${seat}/replace`,"POST");
         showNotice(replacement.replacementName?replacement.replacementName+" 已替补入座":replacement.withdrawnName+" 已移除");
@@ -1322,7 +1482,8 @@ root.addEventListener("click", event => {
         return;
       } else {
         const withdrawing=command==="event-withdraw";
-        if(withdrawing&&root.querySelector("[data-event]").dataset.signupOpen==="false"&&!await confirmAction("晋级轮将按上一轮同桌名次递补。",{title:"退出比赛",confirmText:"确认弃权",danger:true})) return;
+        if(withdrawing&&root.querySelector("[data-event]").dataset.signupOpen==="false"&&!await confirmAction("晋级轮将按上一轮所有淘汰选手的总积分顺延递补。",{title:"退出比赛",confirmText:"确认弃权",danger:true})) return;
+        if (!withdrawing && !await confirmEventRegistration()) return;
         await api("/events/"+event+"/registration",withdrawing?"DELETE":"POST");
       }
       await render();
@@ -1545,7 +1706,8 @@ document.addEventListener("visibilitychange", pollScores);
 function updateEventTemplatePreview(form) {
   const choice=form.elements.templateId.selectedOptions[0];
   if(!choice) return;
-  const rule=JSON.parse(choice.dataset.rule);
+  const selected=JSON.parse(choice.dataset.rule);
+  const rule=selected.teamSize?{...selected,teammatesTogether:false,advanceByTeamScore:true}:selected;
   const capacity=form.elements.capacity;
   if(rule.singleTable&&!capacity.readOnly) {
     capacity.dataset.multiValue=capacity.value;
@@ -1554,6 +1716,10 @@ function updateEventTemplatePreview(form) {
     capacity.value=capacity.dataset.multiValue||"16";
   }
   capacity.readOnly=rule.singleTable;
+  const teamSeating=form.querySelector("[data-team-seating]");
+  teamSeating.hidden=!rule.teamSize;
+  for (const input of teamSeating.querySelectorAll("select,input")) input.disabled=!rule.teamSize;
+  form.elements.firstRoundTeamLimit.max=rule.teamSize||8;
   capacity.setCustomValidity(validTeamCapacity(rule,capacity.valueAsNumber)?"":rule.teammatesTogether?"参赛人数须为 8 的倍数且至少有两队":"参赛人数须按每队人数整分且至少有两队");
   form.querySelector("[data-template-preview]").innerHTML=eventTemplatePreview(rule,capacity.valueAsNumber);
 }
@@ -1562,6 +1728,7 @@ root.addEventListener("input",event=>{
   if(event.target.name==="capacity"&&event.target.form?.dataset.form==="create-event")
     updateEventTemplatePreview(event.target.form);
 });
+bindRoundScheduleFields(root);
 bindDateTimeFields(root,{
   onChange:form=>{
     if(form.dataset.form==="create-event") return validateEventTimes(form);

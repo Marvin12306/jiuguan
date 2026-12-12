@@ -30,6 +30,7 @@ import cn.jiuguan.entity.EventRuleVersion;
 import cn.jiuguan.entity.EventSponsorship;
 import cn.jiuguan.mapper.AppUserMapper;
 import cn.jiuguan.mapper.AuditEventMapper;
+import cn.jiuguan.mapper.CommunityPrizePoolMapper;
 import cn.jiuguan.mapper.EventDrawViewMapper;
 import cn.jiuguan.mapper.EventMapper;
 import cn.jiuguan.mapper.EventRegistrationMapper;
@@ -73,7 +74,7 @@ public class EventService {
         List.of("registration_open", "draw_pending", "draw_blocked", "drawn");
     private static final List<String> RESCHEDULABLE_SIGNUP =
         List.of("registration_open", "draw_pending", "draw_blocked");
-    private static final List<String> SPONSORABLE_STATUS =
+    static final List<String> SPONSORABLE_STATUS =
         List.of("registration_open", "drawn", "draw_blocked");
     private static final List<String> WITHDRAWABLE_STATUS =
         List.of("registration_open", "drawn", "running", "draw_blocked");
@@ -84,6 +85,7 @@ public class EventService {
     private final EventRegistrationMapper registrations;
     private final EventRuleVersionMapper ruleVersions;
     private final EventSponsorshipMapper sponsorships;
+    private final CommunityPrizePoolMapper communityPool;
     private final EventReserveInvitationMapper reserveInvitations;
     private final EventDrawViewMapper drawViews;
     private final AuditEventMapper audits;
@@ -92,19 +94,24 @@ public class EventService {
     private final EventTemplateService templates;
     private final EventTeamService teams;
     private final EventScoreService scores;
-    private final PlayerStatisticsService statistics;
+    private final PlayerAchievementService achievements;
     private final EventScoreSocket socket;
+    private final EventRoundScheduleService roundSchedule;
+    private final EventSeatingService seating;
 
     public EventService(EventMapper events, EventRegistrationMapper registrations,
                         EventRuleVersionMapper ruleVersions, EventSponsorshipMapper sponsorships,
+                        CommunityPrizePoolMapper communityPool,
                         EventReserveInvitationMapper reserveInvitations, EventDrawViewMapper drawViews,
                         AuditEventMapper audits, AppUserMapper users, AccountService accounts,
                         EventTemplateService templates, EventTeamService teams, EventScoreService scores,
-                        PlayerStatisticsService statistics, EventScoreSocket socket) {
+                        PlayerAchievementService achievements, EventScoreSocket socket,
+                        EventRoundScheduleService roundSchedule, EventSeatingService seating) {
         this.events = events;
         this.registrations = registrations;
         this.ruleVersions = ruleVersions;
         this.sponsorships = sponsorships;
+        this.communityPool = communityPool;
         this.reserveInvitations = reserveInvitations;
         this.drawViews = drawViews;
         this.audits = audits;
@@ -113,8 +120,10 @@ public class EventService {
         this.templates = templates;
         this.teams = teams;
         this.scores = scores;
-        this.statistics = statistics;
+        this.achievements = achievements;
         this.socket = socket;
+        this.roundSchedule = roundSchedule;
+        this.seating = seating;
     }
 
     // ---------- 查询 ----------
@@ -126,7 +135,7 @@ public class EventService {
     public EventRefreshVersion refreshVersion(long id) {
         var row = events.selectRefreshVersion(id);
         if (row == null) throw notFound("赛事不存在");
-        return new EventRefreshVersion(row.revision(), row.status(), row.signupOpen(), row.started());
+        return new EventRefreshVersion(row.revision(), row.status(), row.signupOpen(), row.started(), row.roundReady());
     }
 
     @Transactional(readOnly = true)
@@ -144,10 +153,12 @@ public class EventService {
         return new EventDetail(event, mine, issue, cancellation, tables, rounds,
             registrantRows.stream()
                 .map(row -> new EventRegistrant(row.displayName(), row.status(), row.playerId())).toList(),
-            statistics.publicBadges(registrantRows.stream().map(EventRegistrantRow::playerId).toList(), true),
+            achievements.badges(registrantRows.stream().map(EventRegistrantRow::playerId).toList(), true),
             event.teamSize() == null ? List.of() : teams.list(id),
-            event.advanceByTeamScore() ? teamStandings(id) : List.of(),
-            canEdit, editVersion(event));
+            event.teamSize() == null ? List.of() : teamStandings(id),
+            canEdit, editVersion(event), roundSchedule.times(id),
+            roundSchedule.canEdit(actor, event.status(), Long.parseLong(event.organizerId())), seating.view(id, actor),
+            events.isReserveWindowOpen(id));
     }
 
     private List<EventTeamStanding> teamStandings(long id) {
@@ -213,10 +224,18 @@ public class EventService {
         if ((template.custom() || template.checkThreshold() != null) && !template.singleTable()
             && (input.capacity() == 8 || !EventTemplateService.canReachFinal(input.capacity(), template.advancePerTable())))
             throw badRequest("该人数和晋级规则无法产生 8 人决赛");
-        if (template.advanceByTeamScore()
+        boolean seatingConfigured = input.seatingMode() != null || input.firstRoundTeamLimit() != null;
+        if (seatingConfigured && (size == null || !Set.of("random", "free").contains(
+                input.seatingMode() == null ? "" : input.seatingMode())))
+            throw badRequest("仅团队赛事可配置随机或自由分桌");
+        if (input.firstRoundTeamLimit() != null && (input.firstRoundTeamLimit() > size
+                || input.firstRoundTeamLimit() * ((input.capacity() + 7) / 8) < size))
+            throw badRequest("首轮每桌同队人数上限无法容纳完整战队");
+        boolean teamScoring = seatingConfigured || template.advanceByTeamScore();
+        if (teamScoring && input.capacity() > 8
             && !EventTemplateService.canReachTeamFinal(input.capacity(), template.advancePerTable(), size))
             throw badRequest("该人数与晋级配额无法让整队晋级至八人决赛");
-        if (Boolean.TRUE.equals(template.teammatesTogether()) && input.capacity() % 8 != 0)
+        if (!seatingConfigured && Boolean.TRUE.equals(template.teammatesTogether()) && input.capacity() % 8 != 0)
             throw badRequest("同队选手同桌时，参赛人数须为 8 的倍数");
 
         var event = new Event();
@@ -228,10 +247,11 @@ public class EventService {
         event.setSignupOpensAt(utc(opens));
         event.setTeamMode(template.teamMode());
         event.setTeamSize(size);
-        event.setTeammatesTogether(template.teammatesTogether());
-        event.setAdvanceByTeamScore(template.advanceByTeamScore());
+        event.setTeammatesTogether(seatingConfigured ? Boolean.FALSE : template.teammatesTogether());
+        event.setAdvanceByTeamScore(teamScoring);
         event.setInstantEvent(instant);
         events.insert(event);
+        if (seatingConfigured) seating.configure(event.getId(), input.seatingMode(), input.firstRoundTeamLimit());
 
         var version = new EventRuleVersion();
         version.setEventId(event.getId());
@@ -244,6 +264,8 @@ public class EventService {
         if (input.initialFen() != null && input.initialFen() > 0) {
             sponsorships.insertInitial(event.getId(), actor, input.initialFen());
         }
+        if (input.roundStartsAt() != null && !input.roundStartsAt().isEmpty())
+            roundSchedule.replace(event.getId(), actor, input.roundStartsAt());
         audit(event.getId(), actor, "event.published", event.getId());
         return detail(event.getId(), authorization);
     }
@@ -276,6 +298,7 @@ public class EventService {
             || (changeStart && !start.isAfter(now)) || !start.isAfter(cutoff))
             throw badRequest("新截止时间须晚于当前时间和报名开始，开赛须晚于截止");
 
+        if (changeStart) EventRoundScheduleService.validateAfterFirst(roundSchedule.times(id), start);
         String title = input.title().strip();
         String instructions = input.instructions().strip();
         if (!changeCutoff && !changeStart && title.equals(event.title()) && instructions.equals(event.instructions())) return;
@@ -298,7 +321,7 @@ public class EventService {
     public void inviteReserve(long id, EventReserveInviteRequest input, long actor, boolean administrator) {
         LockedEvent locked = lock(id);
         if (!administrator) requireOrganizer(locked, actor);
-        requireReserveWindow(id, locked);
+        requireReserveWindow(id);
         Long target = users.selectIdByGameId(input.gameId().strip());
         if (target == null) throw notFound("未找到可参赛的战网 ID");
         if (actor == target || locked.organizer() == target)
@@ -319,14 +342,14 @@ public class EventService {
     @Transactional
     public void replyReserve(long id, EventInviteReply reply, String authorization) {
         long actor = accounts.requireGameId(authorization).id();
-        LockedEvent locked = lock(id);
+        lock(id);
         String state = reserveInvitations.selectStatus(id, actor);
         if (state == null) throw notFound("没有该赛事的替补邀请");
         String result = reply.accept() ? "accepted" : "declined";
         if (state.equals(result)) return;
         if (!state.equals("pending")) throw conflict("邀请已处理");
         if (reply.accept()) {
-            requireReserveWindow(id, locked);
+            requireReserveWindow(id);
             requireNewReserve(id, actor);
             registrations.upsertWaitlisted(id, actor);
         }
@@ -340,9 +363,8 @@ public class EventService {
             throw conflict("该玩家已参赛、在候补名单中或已被移除");
     }
 
-    private void requireReserveWindow(long id, LockedEvent event) {
-        if (!(event.status().equals("running") || event.status().equals("drawn") && event.prizeClosed())
-            || !events.isReserveWindowOpen(id))
+    private void requireReserveWindow(long id) {
+        if (!events.isReserveWindowOpen(id))
             throw conflict("仅可在赛事进行中邀请候补。按团队总分晋级的赛事后续轮次需要整队递补");
     }
 
@@ -476,6 +498,7 @@ public class EventService {
         if (!CANCELLABLE_STATUS.contains(event.status()))
             throw conflict("已有正式成绩的赛事无法直接取消");
         int closed = sponsorships.rejectPendingAdditional(id);
+        communityPool.returnForCancellation(id, actor, reason.strip());
         events.updateStatus(id, "cancelled");
         audits.insertEventCancelled(actor, id, Long.toString(id), reason.strip(), closed);
         socket.changedAfterCommit("events", id);

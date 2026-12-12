@@ -142,7 +142,7 @@ call("/me/stats",expected=401)
 empty_stats=call("/me/stats",token=captain_token)
 assert empty_stats["casual"]["games"]==0
 assert empty_stats["carsHosted"]==0 and "goldenDriver" not in empty_stats["achievements"]
-assert empty_stats["achievements"]["casual"]["wins"]=={"current":0,"best":0,"unlockedAt":0,"nextGoal":2}
+assert empty_stats["achievements"]["streaks"]["wins"]=={"current":0,"best":0,"unlockedAt":0,"nextGoal":2}
 call(first + "/players/" + member, "PUT", {"rank": 2}, member_token, expected=204)
 call(first + "/players/" + captain, "PUT", {"rank": 1}, member_token, expected=204)
 call(first + "/players/" + member, "PUT", {"rank": 1}, captain_token, expected=409)
@@ -185,7 +185,7 @@ call(second_path + "/players/" + outsider, "PUT", {"rank": 8}, captain_token, ex
 for rank,(extra,_) in enumerate(extras,2):
     call(second_path+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
 call(second_path + "/confirm", "POST", token=captain_token)
-assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]=={
+assert call("/me/stats",token=captain_token)["achievements"]["streaks"]["wins"]=={
     "current":2,"best":2,"unlockedAt":2,"nextGoal":3
 }
 assert call(path)["achievementBadges"][captain]["wins"]==2
@@ -204,10 +204,10 @@ call(third_path+"/confirm","POST",token=captain_token,expected=409)
 for rank,(extra,_) in zip([1,3,4,5,6,7],extras):
     call(third_path+"/players/"+extra,"PUT",{"rank":rank},captain_token,204)
 call(third_path+"/confirm","POST",token=captain_token)
-assert call("/me/stats",token=captain_token)["achievements"]["casual"]["wins"]=={
+assert call("/me/stats",token=captain_token)["achievements"]["streaks"]["wins"]=={
     "current":0,"best":2,"unlockedAt":0,"nextGoal":2
 }
-assert call("/me/stats",token=outsider_token)["achievements"]["casual"]["eighths"]=={
+assert call("/me/stats",token=outsider_token)["achievements"]["streaks"]["eighths"]=={
     "current":2,"best":2,"unlockedAt":2,"nextGoal":3
 }
 assert captain not in call(path)["achievementBadges"]

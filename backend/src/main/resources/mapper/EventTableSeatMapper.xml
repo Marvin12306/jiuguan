@@ -88,27 +88,14 @@
         WHERE s.id = #{seat} AND s.table_id = #{desk} AND s.vacated_at IS NULL AND r.status = 'confirmed'
     </select>
 
-    <!--
-      递补来源：被替换者上一轮所在的那张桌里，按桌内名次最靠前且未晋级、
-      并且还没被本轮抽签用掉的选手。
-    -->
-    <select id="selectNextQualifier" resultMap="EventCandidateRow">
+    <select id="selectEliminatedCandidates" resultMap="EventCandidateRow">
         SELECT r.id, u.game_id, u.display_name
-        FROM event_stages st
-        JOIN event_draws d ON d.stage_id = st.id AND d.status = 'published'
-        JOIN event_tables t ON t.draw_id = d.id
-        JOIN event_table_seats origin
-            ON origin.table_id = t.id AND origin.registration_id = #{registration} AND origin.vacated_at IS NULL
-        JOIN event_table_seats seat ON seat.table_id = t.id AND seat.vacated_at IS NULL
-        JOIN event_stage_standings q
-            ON q.stage_id = st.id AND q.registration_id = seat.registration_id AND q.score_revision = 1
+        FROM event_stage_standings q
         JOIN event_registrations r ON r.id = q.registration_id AND r.status = 'confirmed'
         JOIN app_users u ON u.id = r.user_id AND u.status = 'active' AND u.game_id IS NOT NULL
-        WHERE st.event_id = #{eventId} AND st.stage_no = #{priorRound} AND st.status = 'completed' AND NOT q.advanced
+        WHERE q.stage_id = #{stage} AND q.score_revision = 1 AND NOT q.advanced
           AND NOT EXISTS (
               SELECT 1 FROM event_draw_entries used WHERE used.draw_id = #{draw} AND used.registration_id = r.id)
-        ORDER BY q.table_place, r.id
-        LIMIT 1
     </select>
 
     <!-- 加行锁，避免两个补位请求抢到同一位候补。 -->
@@ -117,6 +104,18 @@
         FROM event_registrations r
         JOIN app_users u ON u.id = r.user_id
         WHERE r.event_id = #{eventId} AND r.status = 'waitlisted' AND u.status = 'active' AND u.game_id IS NOT NULL
+        ORDER BY r.applied_at, r.id
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="selectInvitedCandidate" resultMap="EventCandidateRow">
+        SELECT r.id, u.game_id, u.display_name
+        FROM event_registrations r
+        JOIN app_users u ON u.id = r.user_id
+        JOIN event_reserve_invitations i ON i.event_id = r.event_id AND i.user_id = r.user_id
+        WHERE r.event_id = #{eventId} AND r.status = 'waitlisted'
+          AND i.status = 'accepted' AND u.status = 'active' AND u.game_id IS NOT NULL
         ORDER BY r.applied_at, r.id
         LIMIT 1
         FOR UPDATE

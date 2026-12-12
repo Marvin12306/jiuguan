@@ -25,7 +25,7 @@
         UPDATE car_rounds
         SET status = 'confirmed', confirmed_by = #{confirmedBy,jdbcType=BIGINT}, confirmed_at = UTC_TIMESTAMP(6),
             automatically_confirmed = #{automaticallyConfirmed}
-        WHERE id = #{id}
+        WHERE id = #{id} AND status = 'open'
     </update>
 
     <update id="voidRound">

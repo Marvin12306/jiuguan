@@ -58,7 +58,8 @@
     </select>
 
     <select id="selectTeamStandings" resultMap="EventTeamStandingRow">
-        SELECT st.stage_no, team.name, SUM(gr.points) AS team_points, MAX(q.advanced) AS qualified
+        SELECT st.stage_no, team.name, SUM(gr.points) AS team_points,
+               CASE WHEN st.kind = 'qualifier' THEN MAX(q.advanced) END AS qualified
         FROM event_stages st
         JOIN event_draws d ON d.stage_id = st.id AND d.status = 'published'
         JOIN event_tables t ON t.draw_id = d.id
@@ -68,8 +69,10 @@
         JOIN event_registrations r ON r.id = s.registration_id
         JOIN event_teams team ON team.id = r.team_id
         JOIN event_stage_standings q ON q.stage_id = st.id AND q.registration_id = r.id AND q.score_revision = 1
-        WHERE st.event_id = #{eventId} AND st.kind = 'qualifier'
-        GROUP BY st.stage_no, team.id, team.name
+        JOIN events e ON e.id = st.event_id
+        WHERE st.event_id = #{eventId}
+          AND (st.kind = 'final' OR e.advance_by_team_score)
+        GROUP BY st.stage_no, st.kind, team.id, team.name
         ORDER BY st.stage_no DESC, team_points DESC, <include refid="cn.jiuguan.mapper.EventStageMapper.TeamRankOrder"/>, team.id
     </select>
 

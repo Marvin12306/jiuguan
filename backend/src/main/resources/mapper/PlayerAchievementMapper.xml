@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.PlayerAchievementMapper">
+    <select id="progress" resultType="cn.jiuguan.mapper.PlayerAchievementMapper$Progress">
+        SELECT CAST(u.id AS CHAR) AS player_id,
+               COALESCE(p.wins_current, 0) AS wins_current, COALESCE(p.wins_best, 0) AS wins_best,
+               COALESCE(p.wins_level, 0) AS wins_level,
+               COALESCE(p.eighths_current, 0) AS eighths_current, COALESCE(p.eighths_best, 0) AS eighths_best,
+               COALESCE(p.eighths_level, 0) AS eighths_level,
+               COALESCE(p.golden_driver, FALSE) AS golden_driver, a.user_id IS NOT NULL AS below_mao
+        FROM app_users u
+        LEFT JOIN player_achievement_progress p ON p.user_id = u.id
+        LEFT JOIN player_achievement_reference_setting setting ON setting.id = 1
+        LEFT JOIN player_achievement_reference_awards a ON a.user_id = u.id
+          AND a.reference_game_id = setting.reference_game_id
+        WHERE u.id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <insert id="backfillReferenceAwards">
+        INSERT IGNORE INTO player_achievement_reference_awards(user_id, reference_game_id)
+        SELECT player.user_id, #{reference}
+        FROM confirmed_car_history target
+        JOIN confirmed_car_history player ON player.car_id = target.car_id AND player.round_no = target.round_no
+          AND player.user_id &lt;&gt; target.user_id AND player.`rank` &gt; target.`rank`
+        WHERE target.game_id_snapshot = #{reference}
+        <if test="user != null">AND player.user_id = #{user}</if>
+        UNION
+        SELECT player_registration.user_id, #{reference}
+        FROM event_draw_entries target_entry
+        JOIN event_registrations target_registration ON target_registration.id = target_entry.registration_id
+        JOIN event_table_seats target_seat ON target_seat.registration_id = target_entry.registration_id
+          AND target_seat.draw_id = target_entry.draw_id
+        JOIN event_game_results target ON target.seat_id = target_seat.id AND target.state = 'confirmed'
+        JOIN event_games game ON game.id = target.game_id AND game.status = 'confirmed'
+        JOIN event_game_results player ON player.game_id = game.id AND player.state = 'confirmed'
+          AND player.`rank` &gt; target.`rank`
+        JOIN event_table_seats player_seat ON player_seat.id = player.seat_id
+        JOIN event_registrations player_registration ON player_registration.id = player_seat.registration_id
+        WHERE target_entry.game_id_snapshot = #{reference}
+          AND player_registration.user_id &lt;&gt; target_registration.user_id
+        <if test="user != null">AND player_registration.user_id = #{user}</if>
+    </insert>
+    <select id="rebuildStreaks" resultType="cn.jiuguan.mapper.PlayerAchievementMapper$StreakCounts">
+        WITH placements AS (
+            SELECT p.`rank` AS placement, r.confirmed_at, 0 AS source_type, r.id AS match_id
+            FROM car_round_players p JOIN car_rounds r ON r.id = p.round_id
+            WHERE p.user_id = #{user} AND r.status = 'confirmed' AND p.excluded_at IS NULL AND p.`rank` IS NOT NULL
+            UNION ALL
+            SELECT result.`rank`, game.confirmed_at, 1, game.id
+            FROM event_registrations registration
+            JOIN event_table_seats seat ON seat.registration_id = registration.id
+            JOIN event_game_results result ON result.seat_id = seat.id AND result.state = 'confirmed'
+            JOIN event_games game ON game.id = result.game_id AND game.status = 'confirmed'
+            WHERE registration.user_id = #{user}
+        ), numbered AS (
+            SELECT placement,
+                   ROW_NUMBER() OVER (ORDER BY confirmed_at DESC, source_type DESC, match_id DESC) AS recent,
+                   ROW_NUMBER() OVER (PARTITION BY placement ORDER BY confirmed_at DESC, source_type DESC, match_id DESC) AS rank_recent
+            FROM placements
+        ), streaks AS (
+            SELECT placement, MIN(recent) AS closest, COUNT(*) AS length
+            FROM numbered WHERE placement IN (1, 8)
+            GROUP BY placement, recent - rank_recent
+        )
+        SELECT COALESCE(MAX(CASE WHEN placement = 1 AND closest = 1 THEN length ELSE 0 END), 0) AS wins_current,
+               COALESCE(MAX(CASE WHEN placement = 1 THEN length ELSE 0 END), 0) AS wins_best,
+               COALESCE(MAX(CASE WHEN placement = 8 AND closest = 1 THEN length ELSE 0 END), 0) AS eighths_current,
+               COALESCE(MAX(CASE WHEN placement = 8 THEN length ELSE 0 END), 0) AS eighths_best
+        FROM streaks
+    </select>
+</mapper>

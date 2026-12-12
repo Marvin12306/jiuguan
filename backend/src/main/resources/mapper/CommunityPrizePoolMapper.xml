@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.jiuguan.mapper.CommunityPrizePoolMapper">
+    <select id="eligibleEvents" resultType="cn.jiuguan.mapper.CommunityPrizePoolMapper$EventChoice">
+        SELECT CAST(id AS CHAR) AS id, title FROM events
+        WHERE prize_locked_at IS NULL AND starts_at &gt; UTC_TIMESTAMP(6)
+          AND status IN
+          <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+        ORDER BY starts_at, id
+    </select>
+    <sql id="donorName">IF(d.public_anonymous AND NOT #{admin}, '匿名赞助', donor.display_name)</sql>
+    <select id="ledger" resultType="cn.jiuguan.mapper.CommunityPrizePoolMapper$Entry">
+        SELECT kind, CAST(reference AS CHAR) AS reference, name, amount_fen, CAST(event_id AS CHAR) AS event_id,
+               event_title, occurred_at, operator, note, registration_status, original_fen
+        FROM (
+          <choose>
+            <when test="kind == 'available'">
+              SELECT 'available' AS kind, d.id AS reference, <include refid="donorName"/> AS name,
+                     d.amount_fen - COALESCE(a.fen, 0) AS amount_fen, NULL AS event_id, NULL AS event_title,
+                     d.confirmed_at AS occurred_at, NULL AS operator, NULL AS note, NULL AS registration_status,
+                     d.amount_fen AS original_fen
+              FROM community_pool_donations d JOIN app_users donor ON donor.id = d.submitted_by
+              LEFT JOIN (
+                SELECT donation_id, SUM(amount_fen) AS fen
+                FROM community_pool_allocations WHERE returned_at IS NULL GROUP BY donation_id
+              ) a ON a.donation_id = d.id
+              WHERE d.confirmed_at IS NOT NULL AND d.amount_fen &gt; COALESCE(a.fen, 0)
+            </when>
+            <when test="kind == 'supported'">
+              SELECT 'supported' AS kind, e.id AS reference, NULL AS name, SUM(a.amount_fen) AS amount_fen,
+                     e.id AS event_id, e.title AS event_title, MAX(a.created_at) AS occurred_at,
+                     NULL AS operator, NULL AS note, NULL AS registration_status, NULL AS original_fen
+              FROM community_pool_allocations a JOIN events e ON e.id = a.event_id
+              WHERE a.returned_at IS NULL
+              GROUP BY e.id, e.title
+            </when>
+            <otherwise>
+            SELECT 'registered' AS kind, d.id AS reference, <include refid="donorName"/> AS name, d.amount_fen,
+                   NULL AS event_id, NULL AS event_title, d.created_at AS occurred_at,
+                   NULL AS operator, d.note AS note,
+                   IF(d.confirmed_at IS NULL, 'pending', 'confirmed') AS registration_status, NULL AS original_fen
+            FROM community_pool_donations d JOIN app_users donor ON donor.id = d.submitted_by
+            WHERE #{admin} OR d.submitted_by = #{viewer}
+            UNION ALL
+            SELECT 'confirmed', d.id, <include refid="donorName"/>, d.amount_fen, NULL, NULL, d.confirmed_at,
+                   IF(#{admin}, actor.display_name, NULL), NULL, NULL, NULL
+            FROM community_pool_donations d JOIN app_users donor ON donor.id = d.submitted_by
+            JOIN app_users actor ON actor.id = d.confirmed_by
+            WHERE d.confirmed_at IS NOT NULL
+            UNION ALL
+            SELECT 'allocated', a.id, <include refid="donorName"/>, a.amount_fen, e.id, e.title, a.created_at,
+                   IF(#{admin}, actor.display_name, NULL), NULL, NULL, NULL
+            FROM community_pool_allocations a JOIN events e ON e.id = a.event_id
+            JOIN community_pool_donations d ON d.id = a.donation_id
+            JOIN app_users donor ON donor.id = d.submitted_by JOIN app_users actor ON actor.id = a.created_by
+            <if test="kind == 'allocated'">WHERE a.returned_at IS NULL</if>
+            UNION ALL
+            SELECT 'returned', a.id, <include refid="donorName"/>, a.amount_fen, e.id, e.title, a.returned_at,
+                   IF(#{admin}, actor.display_name, NULL), IF(#{admin}, a.return_reason, NULL), NULL, NULL
+            FROM community_pool_allocations a JOIN events e ON e.id = a.event_id
+            JOIN community_pool_donations d ON d.id = a.donation_id
+            JOIN app_users donor ON donor.id = d.submitted_by JOIN app_users actor ON actor.id = a.returned_by
+            WHERE a.returned_at IS NOT NULL
+            </otherwise>
+          </choose>
+        ) entries
+        <if test="kind != '' and kind != 'supported' and kind != 'available'">WHERE kind = #{kind}</if>
+        ORDER BY occurred_at DESC, reference DESC, kind
+        LIMIT 50 OFFSET #{offset}
+    </select>
+</mapper>

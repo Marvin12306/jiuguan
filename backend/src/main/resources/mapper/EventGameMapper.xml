@@ -103,7 +103,7 @@
 
     <update id="confirmGame">
         UPDATE event_games SET status = 'confirmed', confirmed_by = #{actor}, confirmed_at = UTC_TIMESTAMP(6)
-        WHERE id = #{game}
+        WHERE id = #{game} AND status = 'open'
     </update>
 
     <select id="hasStartedReporting" resultType="boolean">

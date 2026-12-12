@@ -1,6 +1,9 @@
+import { poolAmount, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals, poolYuan } from "./prize-pool-ui.js";
 import { confirmAction } from "./dialog-ui.js";
+import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, roundScheduleList } from "./event-round-schedule.js";
 
 const root = document.querySelector("#app");
+bindRoundScheduleFields(root);
 const notice = document.querySelector("#notice");
 let token = sessionStorage.getItem("jiuguan.session") || "";
 let me = null;
@@ -74,7 +77,7 @@ function loginForm() {
   </section>`;
 }
 
-const adminSections={overview:"运营概览",players:"玩家管理",cars:"车队管理",events:"赛事管理",cases:"举报与异议",audit:"操作记录"};
+const adminSections={overview:"运营概览",players:"玩家管理",cars:"车队管理",events:"赛事管理",seasons:"赛季管理",pool:"公共奖金池",cases:"举报与异议",audit:"操作记录"};
 
 function adminShell(section, content) {
   return '<div class="admin-context"><span>运营管理</span><h1>'+adminSections[section]+'</h1></div>'+
@@ -169,11 +172,63 @@ function playerLoginLabels(player) {
   ].join("");
 }
 
+async function prizePoolPage(query) {
+  const page = poolPage(query);
+  const pool = await api("/admin/prize-pool?page="+page);
+  const options = pool.events.map(event => `<option value="${escape(event.id)}">${escape(event.title)} · #${escape(event.id)}</option>`).join("");
+  const donations = pool.donations.map(item => `<li class="pool-donation">
+    <div class="pool-donation-heading">
+      <div><strong>${escape(item.name)}</strong> ${item.anonymous ? badge("对外匿名","dim") : ""}
+        <div class="pool-entry-meta"><span>#${escape(item.id)}</span>
+          <span>${item.confirmed ? "可划拨 "+poolYuan(item.availableFen) : "待确认到账"}</span></div>
+        ${item.note ? `<div class="pool-entry-note">${escape(item.note)}</div>` : ""}
+      </div>
+      <strong class="pool-entry-amount">${poolYuan(item.amountFen)}</strong>
+    </div>
+    ${item.confirmed ? (options ? `<details class="pool-allocation">
+      <summary>划拨赛事</summary>
+      <form class="pool-allocation-form" data-form="pool-allocate" data-id="${escape(item.id)}">
+        <label>划拨赛事<select name="eventId" required><option value="">请选择</option>${options}</select></label>
+        <label>划拨金额（元）<input name="amount" inputmode="decimal" required></label>
+        <button class="primary">确认划拨</button>
+        <p class="auth-error" role="alert" hidden></p>
+      </form>
+    </details>` : "<p class='pool-entry-meta'>暂无可划拨赛事。</p>") : `<form data-form="pool-confirm" data-id="${escape(item.id)}">
+      <button class="primary">确认线下到账</button>
+    </form>`}
+  </li>`).join("");
+  return adminShell("pool",`<section class="panel pool-overview">${poolTotals(pool.availableFen,pool.confirmedFen)}</section>
+    ${poolStatistics(pool.statistics)}
+    <section class="panel pool-admin-donations"><h2>赞助处理</h2>
+      ${donations ? `<ul class="pool-donations">${donations}</ul>` : "<p class='pool-empty'>本页暂无待处理赞助。</p>"}</section>
+    <section class="panel pool-ledger-panel"><h2>奖金池流水</h2>${poolLedger(pool.entries,"admin/events")}
+      ${poolPaging("admin/pool",page,pool.entries.length===50||pool.donations.length===50)}</section>`);
+}
+
+async function seasonPage() {
+  const seasons=await api("/admin/seasons");
+  const active=seasons.find(item=>item.endsAt==null);
+  return adminShell("seasons",`<section class="panel stack"><h2>赛季管理</h2>
+    <p>当前赛季：${active?escape(active.name):"尚未开启"}</p>
+    <p>开启新赛季后，后续结算的有效发车计入新赛季。既有排行和历史赛季保留。</p>
+    <form class="stack" data-form="switch-season" data-current="${active?.id||"0"}">
+      <label>新赛季名称<input name="name" maxlength="80" required></label>
+      <p class="auth-error" role="alert" hidden></p>
+      <button type="submit" class="primary">开启新赛季</button>
+    </form></section>
+    <section class="panel"><h2>赛季记录</h2>
+      ${seasons.length?seasons.map(season=>`<div class="row"><strong>${escape(season.name)}</strong>
+        <span>${date(season.startsAt)} 至 ${season.endsAt?date(season.endsAt):"现在"}</span></div>`).join(""):"<p>暂无赛季记录。</p>"}
+    </section>`);
+}
+
 async function adminPage(route) {
   const [path,query=""]=route.split("?");
   const [,resource,id]=path.split("/");
   const section=resource||"overview";
   if(id) return adminRecord(section,id,new URLSearchParams(query));
+  if(section==="seasons") return seasonPage();
+  if(section==="pool") return prizePoolPage(query);
   if(section==="cases") return adminShell(section,await cases());
   if(section==="audit") return auditPage(new URLSearchParams(query));
   if(section==="overview"){
@@ -273,6 +328,7 @@ function eventOperations(id,board) {
     data-desk="${desk.id}" data-game="${desk.nextGame}" data-seat="${seat}"`;
   return `<section class="panel stack" aria-labelledby="event-operations-title">
     <div class="score-title"><h2 id="event-operations-title">赛事处置</h2>${action("retry","刷新成绩","quiet")}</div>
+    ${board.waitingForRound?`<p>本轮尚未开赛，计划时间 ${date(board.roundStartsAt)}（北京时间）</p>`:""}
     ${board.desks.map((desk,index) => {
       const reported=desk.seats.filter(seat=>seat.rank).length;
       const ready=reported>0 && reported===desk.seats.length && new Set(desk.seats.map(seat=>seat.rank)).size===reported;
@@ -367,11 +423,23 @@ async function adminRecord(section,id,params) {
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
     ${eventOperations(id,scoreboard)}
+    ${detail.seating?.canFill?`<section class="panel"><h2>自由选桌</h2>
+      <form data-form="event-fill-seats" data-id="${id}" data-round="${detail.seating.stage}">
+        <button type="submit">系统补齐未选座位</button>
+        <p class="auth-error" role="alert" hidden></p>
+      </form></section>`:""}
     ${canEdit?eventEditForm(event,detail.editVersion,params.get("edit")==="1"):""}
-    ${(rounds.length===1||!event.advanceByTeamScore)&&["drawn","running"].includes(event.status)&&Date.now()>=Date.parse(event.startsAt)?
+    <section class="panel stack"><h2>各轮开赛时间</h2><p>第 1 轮 · ${date(event.startsAt)}（北京时间）</p>
+      ${roundScheduleList(detail.roundStartsAt,date)}
+      ${["registration_open","draw_pending","draw_blocked","drawn","running"].includes(event.status)?`<form class="stack" data-form="event-round-schedule" data-id="${id}">
+        ${roundScheduleFields(detail.roundStartsAt,{lastRound:rounds.length+1,picker:false})}
+        <button type="submit" class="primary">保存各轮开赛时间</button>
+      </form>`:""}
+    </section>
+    ${detail.reserveInvitationsOpen?
       `<details class="panel admin-management"><summary>邀请赛事替补</summary>
         <form class="stack" data-form="event-reserve" data-id="${id}">
-          <p>玩家接受后加入候补名单，由主办方安排递补入座。</p>
+          <p>玩家接受后进入候补名单。晋级轮优先按赛事规则从淘汰选手中顺延。</p>
           <label>受邀玩家的战网 ID<input name="gameId" maxlength="100" placeholder="昵称#数字编号" required></label>
           <p class="auth-error" role="alert" hidden></p><button class="primary">发送替补邀请</button>
         </form></details>`:""}
@@ -418,7 +486,7 @@ async function render() {
   try {
     if(token&&!me) me=await api("/me");
     const route=location.hash.slice(1);
-    const valid=/^admin(?:\/(?:cases|audit|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
+    const valid=/^admin(?:\/(?:cases|audit|pool|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
     const content=me?(route==="admin/password"?passwordPage():await adminPage(valid?route:"admin")):loginForm();
     if(version===renderVersion) {
       const openDesks=new Map(Array.from(root.querySelectorAll("[data-admin-desk]"),desk=>[desk.dataset.adminDesk,desk.open]));
@@ -458,10 +526,28 @@ root.addEventListener("submit",async event=>{
       location.hash="admin";
       showNotice("密码已更新，请重新登录");
       await render();
+    } else if(form.dataset.form==="pool-confirm") {
+      if(!await confirmAction("请确认已在线下核对到账金额。",{title:"确认到账",confirmText:"已核对"})) return;
+      await api("/admin/prize-pool/sponsors/"+form.dataset.id+"/confirm","POST");
+      showNotice("已确认到账");
+      await render();
+    } else if(form.dataset.form==="pool-allocate") {
+      const amountFen=poolAmount(data.amount);
+      if(!await confirmAction("将 "+poolYuan(amountFen)+" 从公共池划拨到所选赛事？",{title:"确认划拨",confirmText:"划拨"})) return;
+      form.dataset.requestKey ||= crypto.randomUUID();
+      await api("/admin/prize-pool/sponsors/"+form.dataset.id+"/allocations","POST",
+        {eventId:data.eventId,amountFen,requestKey:form.dataset.requestKey});
+      showNotice("已划拨赛事");
+      await render();
     } else if(form.dataset.form==="admin-search") {
       location.hash="admin/"+form.dataset.section+"?"+new URLSearchParams({q:data.q.trim(),status:data.status,...(data.login?{login:data.login}:{})});
     } else if(form.dataset.form==="audit-search") {
       location.hash="admin/audit?"+new URLSearchParams({kind:data.kind??form.dataset.kind,action:data.action,q:data.q.trim(),target:form.dataset.target});
+    } else if(form.dataset.form==="switch-season") {
+      if (!await confirmAction("后续结算将计入新赛季，历史排行保留。",{desktopOnly:true,title:"切换赛季",confirmText:"开启新赛季"})) return;
+      await api("/admin/seasons","POST",{name:data.name.trim(),expectedSeasonId:form.dataset.current});
+      showNotice("新赛季已开启");
+      await render();
     } else if(form.dataset.form==="player-permissions") {
       const reason=data.reason.trim();
       if(!reason) throw new Error("请填写操作原因");
@@ -501,6 +587,15 @@ root.addEventListener("submit",async event=>{
     } else if(form.dataset.form==="event-reserve") {
       await api(`/admin/events/${form.dataset.id}/reserve-invitations`,"POST",{gameId:data.gameId.trim()});
       showNotice("替补邀请已发送");
+      await render();
+    } else if(form.dataset.form==="event-fill-seats") {
+      if (!await confirmAction("为尚未选桌的选手分配座位，已选桌位保留。")) return;
+      await api(`/admin/events/${form.dataset.id}/rounds/${form.dataset.round}/fill-seats`,"POST");
+      showNotice("座位已补齐");
+      await render();
+    } else if(form.dataset.form==="event-round-schedule") {
+      await api("/admin/events/"+form.dataset.id+"/round-schedule","PUT",readRoundSchedule(form,data));
+      showNotice("各轮开赛时间已保存");
       await render();
     } else if(form.dataset.form==="event-edit") {
       const payload={title:data.title.trim(),instructions:data.instructions.trim(),reason:data.reason.trim(),

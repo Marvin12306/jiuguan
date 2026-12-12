@@ -50,6 +50,7 @@
             <arg column="status" javaType="java.lang.String"/>
             <arg column="signup_open" javaType="java.lang.Boolean"/>
             <arg column="started" javaType="java.lang.Boolean"/>
+            <arg column="round_ready" javaType="java.lang.Boolean"/>
         </constructor>
     </resultMap>
 
@@ -117,7 +118,13 @@
                e.status,
                e.status = 'registration_open' AND e.signup_closes_at &gt; UTC_TIMESTAMP(6)
                  AND (e.signup_opens_at IS NULL OR e.signup_opens_at &lt;= UTC_TIMESTAMP(6)) AS signup_open,
-               e.starts_at &lt;= UTC_TIMESTAMP(6) AS started
+               e.starts_at &lt;= UTC_TIMESTAMP(6) AS started,
+               NOT EXISTS (
+                   SELECT 1 FROM event_round_schedule schedule
+                   WHERE schedule.event_id = e.id
+                     AND schedule.stage_no = (SELECT MAX(stage_no) FROM event_stages WHERE event_id = e.id)
+                     AND schedule.starts_at &gt; UTC_TIMESTAMP(6)
+               ) AS round_ready
         FROM events e
         WHERE e.id = #{id}
     </select>
@@ -130,11 +137,14 @@
         SELECT reason FROM audit_events WHERE event_id = #{id} AND action = 'event.cancelled' ORDER BY id DESC LIMIT 1
     </select>
 
+    <sql id="reserveWindow">
+        (e.status = 'running' OR (e.status = 'drawn' AND e.starts_at &lt;= UTC_TIMESTAMP(6)))
+        AND (NOT e.advance_by_team_score
+             OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id = e.id) = 1)
+    </sql>
+
     <select id="isReserveWindowOpen" resultType="boolean">
-        SELECT NOT advance_by_team_score
-               OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id = events.id) = 1
-        FROM events
-        WHERE id = #{id}
+        SELECT <include refid="reserveWindow"/> FROM events e WHERE e.id = #{id}
     </select>
 
     <update id="activateRuleVersion">

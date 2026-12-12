@@ -18,6 +18,7 @@ import cn.jiuguan.mapper.AuditEventMapper;
 import cn.jiuguan.mapper.EventGameMapper;
 import cn.jiuguan.mapper.EventMapper;
 import cn.jiuguan.mapper.EventStageMapper;
+import cn.jiuguan.mapper.EventSeatingMapper;
 import cn.jiuguan.mapper.EventTableSeatMapper;
 import cn.jiuguan.mapper.model.EventCandidateRow;
 import cn.jiuguan.mapper.model.EventGameRankRow;
@@ -28,6 +29,8 @@ import cn.jiuguan.mapper.model.EventStageStandingRow;
 import cn.jiuguan.mapper.model.EventStateRow;
 import cn.jiuguan.mapper.model.EventTableRow;
 import cn.jiuguan.mapper.model.EventVacantSeatRow;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -59,17 +62,20 @@ public class EventScoreService {
 
     private final EventMapper events;
     private final EventStageMapper stages;
+    private final EventSeatingMapper seating;
     private final EventGameMapper games;
     private final EventTableSeatMapper seats;
     private final AuditEventMapper audits;
     private final AccountService accounts;
     private final EventDrawService draws;
     private final EventRewardService rewards;
+    private final PlayerAchievementService achievements;
     private final EventScoreSocket socket;
 
     public EventScoreService(EventMapper events, EventStageMapper stages, EventGameMapper games,
                              EventTableSeatMapper seats, AuditEventMapper audits, AccountService accounts,
-                             EventDrawService draws, EventRewardService rewards, EventScoreSocket socket) {
+                             EventDrawService draws, EventRewardService rewards, PlayerAchievementService achievements,
+                             EventScoreSocket socket, EventSeatingMapper seating) {
         this.events = events;
         this.stages = stages;
         this.games = games;
@@ -78,12 +84,18 @@ public class EventScoreService {
         this.accounts = accounts;
         this.draws = draws;
         this.rewards = rewards;
+        this.achievements = achievements;
         this.socket = socket;
+        this.seating = seating;
     }
 
     /** 一名选手在一张桌上的累计成绩。 */
     private record Standing(long registration, String snapshot, int points, List<Integer> ranks, int last,
                             List<EventScoreGameResult> games) {}
+    private static final Comparator<Standing> STANDING_ORDER = Comparator.comparingInt(Standing::points).reversed()
+        .thenComparing(Standing::ranks, EventScoreService::compareRanks)
+        .thenComparingInt(Standing::last);
+
     private record RankClaim(String seatId, int rank) {}
 
     // ---------- 成绩页 ----------
@@ -96,9 +108,12 @@ public class EventScoreService {
         Optional<EventStageRow> stage = stage(id);
         boolean roundReplacement = stage.isPresent()
             && (stage.get().number() == 1 || !events.isTeamAdvancement(id));
+        Instant roundStartsAt = stage.map(EventStageRow::scheduledStart).map(start -> start.toInstant(ZoneOffset.UTC)).orElse(null);
+        boolean waitingForRound = roundStartsAt != null && roundStartsAt.isAfter(Instant.now());
         List<EventScoreDesk> desks = List.of();
         if (stage.isPresent()) {
             EventStageRow current = stage.get();
+            boolean awaitingSeats = seating.awaitingSeats(current.id());
             List<EventTableRow> tableRows = stages.selectTables(current.id());
             List<Long> deskIds = tableRows.stream().map(EventTableRow::id).toList();
             Map<Long, Integer> nextGames = nextGames(deskIds);
@@ -111,15 +126,18 @@ public class EventScoreService {
                 int next = nextGames.getOrDefault(desk, 1);
                 List<Standing> scores = standingsByDesk.getOrDefault(desk, List.of());
                 boolean complete = !readyForGame(current, next, scores);
-                boolean editing = event.started() && REPORTABLE_STATE.contains(event.state()) && !complete;
+                boolean editing = event.started() && !waitingForRound && !awaitingSeats && REPORTABLE_STATE.contains(event.state()) && !complete;
                 List<RankClaim> claims = claimsByDesk.getOrDefault(desk, List.of());
                 boolean atTable = myDesks.contains(desk);
                 Integer threshold = current.checkThreshold();
                 Set<Long> onCheck = threshold == null ? Set.of()
                     : scores.stream().filter(row -> row.points() >= threshold)
                         .map(Standing::registration).collect(Collectors.toSet());
-                List<EventScoreSeat> seatViews = seatsByDesk.getOrDefault(desk, List.of()).stream().map(raw -> {
-                    boolean canEdit = organizer || raw.userId() == actor;
+                List<EventRawSeatRow> tableSeats = seatsByDesk.getOrDefault(desk, List.of());
+                boolean managesTable = organizer || tableSeats.stream()
+                    .anyMatch(seat -> seat.userId() == actor && seat.captain());
+                List<EventScoreSeat> seatViews = tableSeats.stream().map(raw -> {
+                    boolean canEdit = managesTable || raw.userId() == actor;
                     List<Integer> occupied = editing && canEdit
                         ? claims.stream().filter(claim -> !claim.seatId().equals(raw.seatId()))
                             .map(RankClaim::rank).distinct().toList()
@@ -130,23 +148,22 @@ public class EventScoreService {
                         editing && canEdit, raw.userId() == actor,
                         onCheck.contains(raw.registration()), occupied, raw.teamName(), raw.captain());
                 }).toList();
-                boolean canReplace = organizer && REPORTABLE_STATE.contains(event.state()) && !complete
+                boolean canReplace = organizer && !awaitingSeats && REPORTABLE_STATE.contains(event.state()) && !complete
                     && roundReplacement && !games.hasStartedReporting(desk);
-                boolean canConfirm = editing && (organizer
-                    || seatViews.stream().anyMatch(seat -> seat.mine() && seat.captain()));
+                boolean canConfirm = editing && managesTable;
                 return new EventScoreDesk(Long.toString(desk), table.number(), next, complete, editing,
                     atTable, canReplace, canConfirm, seatViews);
             }).toList();
         }
         List<EventScoreResult> results = stages.selectFinalResults(id).stream()
-            .map(row -> new EventScoreResult(row.name(), row.rank(), row.points(), row.playerId()))
+            .map(row -> new EventScoreResult(row.name(), row.rank(), row.points(), row.playerId(), row.teamName()))
             .toList();
         return new EventScoreboard(
             stage.map(EventStageRow::number).orElse(0),
             stage.map(EventStageRow::limit).orElse(null),
             stage.map(EventStageRow::threshold).orElse(null),
             stage.map(EventStageRow::checkThreshold).orElse(null),
-            organizer, desks, results, history(id));
+            organizer, roundStartsAt, waitingForRound, desks, results, history(id));
     }
 
     private List<EventScoreTableHistory> history(long eventId) {
@@ -195,7 +212,7 @@ public class EventScoreService {
         long actor = accounts.requirePlayer(authorization).id();
         EventStateRow event = event(id, true);
         EventStageRow stage = checkCurrent(id, desk, number, event);
-        requireSeatEditor(desk, seat, actor, event);
+        requireSeatEditor(id, desk, seat, actor, event);
         Long existing = games.selectOpenGame(desk, number);
         long game;
         if (existing == null) {
@@ -222,7 +239,7 @@ public class EventScoreService {
         long actor = accounts.requirePlayer(authorization).id();
         EventStateRow event = event(id, true);
         checkCurrent(id, desk, number, event);
-        requireSeatEditor(desk, seat, actor, event);
+        requireSeatEditor(id, desk, seat, actor, event);
         Long game = games.selectOpenGame(desk, number);
         if (game == null) throw conflict("名次已变化，请刷新后重试");
         if (games.deleteSubmittedRank(game, seat, rank) == 0) throw conflict("名次已变化，请刷新后重试");
@@ -240,8 +257,7 @@ public class EventScoreService {
         Long game = games.selectOpenGame(desk, number);
         if (game == null) throw conflict("本局尚未报分");
         if (!games.isScorecardComplete(game, desk)) throw conflict("全员名次齐全且没有重复后才能确认");
-        games.confirmResults(game);
-        games.confirmGame(game, actor);
+        achievements.confirmEvent(game, actor);
         audits.insertGameConfirmedAudit(id, actor, Long.toString(game));
         socket.changedAfterCommit("events", id);
         List<EventTableRow> tables = stages.selectTables(stage.id());
@@ -254,8 +270,16 @@ public class EventScoreService {
         var advancing = new ArrayList<DrawEntry>();
         boolean teamRound = tables.getFirst().advanceCount() > 0 && events.isTeamAdvancement(event);
         Set<Long> teamQualifiers = teamRound ? teamQualifiers(event, stage, tables) : Set.of();
+        Map<Long, Integer> finalTeamOrder = new HashMap<>();
+        if (tables.getFirst().advanceCount() == 0 && seating.settings(event) != null) {
+            var order = stages.selectFinalTeamOrder(stage.id());
+            for (int i = 0; i < order.size(); i++) finalTeamOrder.put(order.get(i), i);
+        }
         for (EventTableRow table : tables) {
             List<Standing> scores = finalOrder(standings(table.id()), stage.checkThreshold());
+            if (!finalTeamOrder.isEmpty()) scores = scores.stream()
+                .sorted(Comparator.comparingInt(score -> finalTeamOrder.getOrDefault(score.registration(), Integer.MAX_VALUE)))
+                .toList();
             for (int index = 0; index < scores.size(); index++) {
                 Standing standing = scores.get(index);
                 boolean advanced = teamRound
@@ -319,12 +343,13 @@ public class EventScoreService {
         EventVacantSeatRow absent = seats.selectActiveSeat(seat, desk);
         if (absent == null) throw conflict("该桌位已变更，请刷新后重试");
 
-        EventCandidateRow qualifier = afterAdvancement
-            ? seats.selectNextQualifier(absent.registration(), id, current.number() - 1, absent.draw())
-            : null;
-        EventCandidateRow candidate = qualifier != null ? qualifier : seats.selectWaitlistedCandidate(id);
+        EventCandidateRow candidate = afterAdvancement
+            ? nextEliminatedPlayer(id, current.number() - 1, absent.draw()) : null;
+        boolean fromWaitlist = candidate == null;
+        if (fromWaitlist) candidate = afterAdvancement
+            ? seats.selectInvitedCandidate(id) : seats.selectWaitlistedCandidate(id);
         if (candidate == null) {
-            if (afterAdvancement) throw conflict("暂无符合条件的晋级递补或候补选手，桌位未变更");
+            if (afterAdvancement) throw conflict("暂无符合条件的淘汰选手或已接受邀请的候补，桌位未变更");
             if (event.started()) throw conflict("暂无有效候补，未执行弃权补位");
             if (!seats.canVacateWithoutCandidate(desk, id))
                 throw conflict("当前赛制需要候补补位才能移除该选手");
@@ -340,8 +365,8 @@ public class EventScoreService {
                 absent.registration(), absent.number(), desk);
             return new EventSeatReplacement(absent.name(), null, absent.number());
         }
-        // 递补选手本来就在本轮名单里，不用改报名状态；候补要转正并继承战队。
-        if (qualifier == null) seats.confirmCandidate(absent.registration(), candidate.id());
+        // 候补需要转正并继承战队。已参赛的淘汰选手保留原报名记录。
+        if (fromWaitlist) seats.confirmCandidate(absent.registration(), candidate.id());
         seats.insertDrawEntry(absent.draw(), id, candidate.id(), candidate.gameId());
         seats.insertSeat(absent.draw(), desk, absent.number(), candidate.id());
         audits.insertAbsentReplacedAudit(actor, id, Long.toString(id),
@@ -350,13 +375,26 @@ public class EventScoreService {
         return new EventSeatReplacement(absent.name(), candidate.name(), absent.number());
     }
 
+    private EventCandidateRow nextEliminatedPlayer(long event, int priorRound, long draw) {
+        Long priorStage = stages.selectCompletedId(event, priorRound);
+        if (priorStage == null) return null;
+        var candidates = seats.selectEliminatedCandidates(priorStage, draw).stream()
+            .collect(Collectors.toMap(EventCandidateRow::id, candidate -> candidate));
+        if (candidates.isEmpty()) return null;
+        var desks = stages.selectTables(priorStage).stream().map(EventTableRow::id).toList();
+        return standingsByTable(desks).values().stream().flatMap(List::stream)
+            .filter(standing -> candidates.containsKey(standing.registration()))
+            .min(STANDING_ORDER.thenComparingLong(Standing::registration))
+            .map(standing -> candidates.get(standing.registration())).orElse(null);
+    }
+
     // ---------- 内部 ----------
 
-    private void requireSeatEditor(long desk, long seat, long actor, EventStateRow event) {
+    private void requireSeatEditor(long id, long desk, long seat, long actor, EventStateRow event) {
         Long player = seats.selectSeatPlayer(seat, desk);
         if (player == null) throw notFound("桌位不存在");
-        if (actor != player && !accounts.canManageEvent(actor, event.organizer()))
-            throw forbidden("只能登记自己的成绩");
+        if (actor != player && !accounts.canManageEvent(actor, event.organizer()) && !seats.isCaptain(desk, id, actor))
+            throw forbidden("仅本桌队长、主办方或协办管理员可代登记名次");
     }
 
     private EventStageRow checkCurrent(long event, long desk, int number, EventStateRow state) {
@@ -367,6 +405,10 @@ public class EventScoreService {
         if ((requireStarted && !state.started()) || !REPORTABLE_STATE.contains(state.state()))
             throw conflict("当前赛事不能报分");
         EventStageRow current = stage(event).orElseThrow(() -> conflict("赛事尚未分桌"));
+        if (seating.awaitingSeats(current.id())) throw conflict("本轮还有选手未入座");
+        if (requireStarted && current.scheduledStart() != null
+            && current.scheduledStart().toInstant(ZoneOffset.UTC).isAfter(Instant.now()))
+            throw conflict("本轮尚未到开赛时间");
         if (stages.selectTables(current.id()).stream().noneMatch(table -> table.id() == desk)
             || nextGame(desk) != number || !readyForGame(current, desk, number))
             throw conflict("该桌局已结束或已推进");
@@ -472,9 +514,7 @@ public class EventScoreService {
                 rows.stream()
                     .map(row -> new EventScoreGameResult(row.game(), row.rank(), row.points()))
                     .toList()))
-            .sorted(Comparator.comparingInt(Standing::points).reversed()
-                .thenComparing(Standing::ranks, EventScoreService::compareRanks)
-                .thenComparingInt(Standing::last))
+            .sorted(STANDING_ORDER)
             .toList()));
         return result;
     }

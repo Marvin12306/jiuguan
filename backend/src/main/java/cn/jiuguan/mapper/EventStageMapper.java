@@ -21,6 +21,10 @@ public interface EventStageMapper extends BaseMapper<EventStage> {
 
     /** 局号最大的阶段。赛事还没分桌时返回 null。 */
     EventStageRow selectCurrent(@Param("eventId") long eventId);
+    List<Long> selectFinalTeamOrder(@Param("stage") long stage);
+
+    Long selectCompletedId(@Param("event") long event, @Param("number") int number);
+
 
     List<EventTableRow> selectTables(@Param("stageId") long stageId);
 

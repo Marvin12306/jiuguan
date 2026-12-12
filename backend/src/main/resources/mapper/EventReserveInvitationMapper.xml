@@ -35,12 +35,12 @@
     <!-- 团队总分晋级的赛事只有第一轮能递补，后续轮次要整队补。 -->
     <select id="selectMine" resultMap="EventReserveInvitationRow">
         SELECT e.id AS event_id, e.title, u.display_name AS inviter, i.status,
-               (e.status = 'running' OR (e.status = 'drawn' AND e.starts_at &lt;= UTC_TIMESTAMP(6)))
-               AND (NOT e.advance_by_team_score
-                    OR (SELECT MAX(stage_no) FROM event_stages WHERE event_id = e.id) = 1) AS available
+               (<include refid="cn.jiuguan.mapper.EventMapper.reserveWindow"/>)
+               AND (r.status IS NULL OR r.status = 'withdrawn') AS available
         FROM event_reserve_invitations i
         JOIN events e ON e.id = i.event_id
         JOIN app_users u ON u.id = i.invited_by
+        LEFT JOIN event_registrations r ON r.event_id = i.event_id AND r.user_id = i.user_id
         WHERE i.user_id = #{userId}
         ORDER BY i.created_at DESC, i.id DESC
     </select>

@@ -8,4 +8,5 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 public record PlayerBadges(int wins, int eighths,
                            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean goldenDriver,
-                           @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean belowMao) {}
+                           @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean belowMao,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) Integer sponsorPlace) {}

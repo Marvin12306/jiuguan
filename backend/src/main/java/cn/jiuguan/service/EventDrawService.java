@@ -9,6 +9,7 @@ import cn.jiuguan.entity.EventTableEntity;
 import cn.jiuguan.mapper.AuditEventMapper;
 import cn.jiuguan.mapper.EventDrawMapper;
 import cn.jiuguan.mapper.EventStageMapper;
+import cn.jiuguan.mapper.EventSeatingMapper;
 import cn.jiuguan.mapper.EventTableMapper;
 import cn.jiuguan.mapper.EventTableSeatMapper;
 import cn.jiuguan.mapper.model.EventDrawEntryRow;
@@ -42,6 +43,7 @@ public class EventDrawService {
 
     private final EventDrawMapper draws;
     private final EventStageMapper stages;
+    private final EventSeatingMapper seating;
     private final EventTableMapper tables;
     private final EventTableSeatMapper seats;
     private final AuditEventMapper audits;
@@ -51,7 +53,7 @@ public class EventDrawService {
 
     public EventDrawService(EventDrawMapper draws, EventStageMapper stages, EventTableMapper tables,
                             EventTableSeatMapper seats, AuditEventMapper audits,
-                            EventTeamService teams, EventScoreSocket socket) {
+                            EventTeamService teams, EventScoreSocket socket, EventSeatingMapper seating) {
         this.draws = draws;
         this.stages = stages;
         this.tables = tables;
@@ -59,6 +61,7 @@ public class EventDrawService {
         this.audits = audits;
         this.teams = teams;
         this.socket = socket;
+        this.seating = seating;
     }
 
     /** 报名已截止、等待抽签的赛事。 */
@@ -90,12 +93,17 @@ public class EventDrawService {
     private void publish(long event, int stageNo, EventDrawRule rule, ArrayList<DrawEntry> entries,
                          String source, EventTeamSettings settings, String teamIssue) {
         EventDrawTeamRules team = draws.selectTeamRules(event);
+        var seatSettings = seating.settings(event);
         // teammates_together 可空；原实现用 rs.getBoolean 对 NULL 取 false，这里必须显式判真。
-        boolean together = Boolean.TRUE.equals(team.together())
+        boolean together = seatSettings == null && Boolean.TRUE.equals(team.together())
             && (stageNo == 1 || Boolean.TRUE.equals(team.advanceByTeamScore()));
         int count = entries.size();
         int tableCount = Math.max(1, (count + TABLE_SIZE - 1) / TABLE_SIZE);
         boolean finalStage = rule.single() || tableCount == 1;
+        int teamLimit = seatSettings != null && stageNo == 1 && seatSettings.firstRoundTeamLimit() != null
+            ? seatSettings.firstRoundTeamLimit() : TABLE_SIZE;
+        if (seatSettings != null && count > 0 && teamLimit * tableCount < team.size())
+            teamIssue = "首轮桌数不足，无法满足每桌同队人数上限";
         if (Boolean.TRUE.equals(team.advanceByTeamScore()) && !finalStage && count > 0
                 && !EventTemplateService.canReachTeamFinal(count, rule.advance(), team.size()))
             teamIssue = "有效选手人数无法按团队配额分桌并晋级至八人决赛";
@@ -145,7 +153,7 @@ public class EventDrawService {
         draw.setRevision(revision);
         draw.setStatus(blocked ? "blocked" : "published");
         draw.setRequestKey(requestKey);
-        draw.setAlgorithmVersion(ALGORITHM);
+        draw.setAlgorithmVersion(seatSettings == null ? ALGORITHM : "team-seating-v1");
         draw.setRandomSeed(Long.toString(seed));
         draw.setReason(reason);
         // published_at 没有默认值，且必须用数据库时钟；blocked 时留空。
@@ -160,18 +168,33 @@ public class EventDrawService {
                 teams.assignRandom(event, settings.size(), entries, new Random(seed).nextLong());
             Collections.shuffle(entries, new Random(seed));
             if (together) groupByTeam(event, entries);
+            var sizes = new ArrayList<Integer>();
+            for (int i = 0; i < tableCount; i++)
+                sizes.add(count / tableCount + (i < count % tableCount ? 1 : 0));
+            boolean free = seatSettings != null && seatSettings.mode().equals("free");
+            boolean constrained = seatSettings != null && teamLimit < team.size();
+            List<List<DrawEntry>> allocation = List.of();
+            if (constrained && !free) {
+                var teamIds = new HashMap<Long, Long>();
+                draws.selectTeamIds(event).forEach(row -> teamIds.put(row.registration(), row.teamId()));
+                var roster = entries.stream().map(entry -> new DrawEntry(entry.registration(), entry.gameId(),
+                    teamIds.get(entry.registration()))).toList();
+                allocation = EventSeatAllocation.allocate(roster, sizes, java.util.Map.of(), teamLimit).orElseThrow();
+            }
             int offset = 0;
             for (int i = 0; i < tableCount; i++) {
-                int size = count / tableCount + (i < count % tableCount ? 1 : 0);
+                int size = sizes.get(i);
                 var table = new EventTableEntity();
                 table.setDrawId(draw.getId());
                 table.setTableNo(i + 1);
                 table.setExpectedPlayers(size);
                 table.setAdvanceCount(finalStage ? 0 : rule.advance());
                 tables.insert(table);
-                for (int seat = 1; seat <= size; seat++) {
-                    seats.insertSeat(draw.getId(), table.getId(), seat, entries.get(offset++).registration());
-                }
+                if (free) continue;
+                List<DrawEntry> roster = constrained ? allocation.get(i) : entries.subList(offset, offset + size);
+                for (int seat = 1; seat <= size; seat++)
+                    seats.insertSeat(draw.getId(), table.getId(), seat, roster.get(seat - 1).registration());
+                offset += size;
             }
         }
 

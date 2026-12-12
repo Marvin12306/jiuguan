@@ -26,5 +26,5 @@ jiuguan:
     # 过期会话清理间隔，默认 10 分钟一次。
     interval-ms: ${JIUGUAN_SESSION_CLEANUP_INTERVAL_MS:600000}
   achievements:
-    # 「低于小毛」成就参照的战网 ID。设为空字符串即可关闭该成就。
+    # 数据库首次启用成就时使用的参考战网 ID。之后由管理接口统一修改。
     below-mao-game-id: ${JIUGUAN_BELOW_MAO_GAME_ID:小毛大王#51469}

@@ -1,5 +1,6 @@
 package cn.jiuguan.dto;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -16,4 +17,8 @@ public record EventDetail(
     List<EventTeam> teams,
     List<EventTeamStanding> teamStandings,
     boolean canEdit,
-    String editVersion) {}
+    String editVersion,
+    Map<Integer, Instant> roundStartsAt,
+    boolean canEditRoundSchedule,
+    EventSeating seating,
+    boolean reserveInvitationsOpen) {}

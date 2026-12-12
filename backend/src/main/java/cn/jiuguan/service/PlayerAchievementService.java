@@ -1,0 +1,225 @@
+package cn.jiuguan.service;
+
+import cn.jiuguan.common.Problems;
+import cn.jiuguan.dto.PlayerAchievements;
+import cn.jiuguan.dto.PlayerBadges;
+import cn.jiuguan.dto.PlayerStreak;
+import cn.jiuguan.dto.PlayerStreakSet;
+import cn.jiuguan.mapper.CarRoundMapper;
+import cn.jiuguan.mapper.AchievementDisplayMapper;
+import cn.jiuguan.mapper.EventGameMapper;
+import cn.jiuguan.mapper.PlayerAchievementMapper;
+import cn.jiuguan.mapper.PlayerAchievementMapper.Placement;
+import cn.jiuguan.mapper.PlayerStatisticsMapper;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class PlayerAchievementService implements ApplicationRunner {
+    private static final int GOLDEN_DRIVER_GOAL = 10;
+    private static final Set<String> TOGGLEABLE = Set.of("wins", "eighths", "goldenDriver", "belowMao", "sponsor");
+    private final PlayerAchievementMapper progress;
+    private final AchievementDisplayMapper display;
+    private final PlayerStatisticsMapper statistics;
+    private final CarRoundMapper carRounds;
+    private final EventGameMapper eventGames;
+    private final String initialReference;
+
+    public PlayerAchievementService(PlayerAchievementMapper progress, PlayerStatisticsMapper statistics,
+                                    CarRoundMapper carRounds, EventGameMapper eventGames, AchievementDisplayMapper display,
+                                    @Value("${jiuguan.achievements.below-mao-game-id:}") String reference) {
+        this.progress = progress;
+        this.display = display;
+        this.statistics = statistics;
+        this.carRounds = carRounds;
+        this.eventGames = eventGames;
+        this.initialReference = reference.strip();
+    }
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        // Whichever instance first initializes the database establishes the shared reference.
+        if (progress.reference() == null) {
+            String reference = validatedReference(initialReference);
+            if (progress.initializeReference(reference) == 1) backfillReference(reference);
+        }
+    }
+
+    public String reference() {
+        return progress.reference();
+    }
+
+    @Transactional
+    public String setReference(String value) {
+        String reference = validatedReference(value);
+        // The update locks the singleton until the historical awards and setting commit together.
+        progress.setReference(reference);
+        backfillReference(reference);
+        return reference;
+    }
+
+    private void backfillReference(String reference) {
+        if (!reference.isEmpty()) progress.backfillReferenceAwards(reference, null);
+    }
+
+    private static String validatedReference(String value) {
+        return "".equals(value) ? value : AccountService.validateGameId(value);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmCar(long round, long captain, Long actor) {
+        String reference = progress.lockReference();
+        var placements = progress.carPlacements(round);
+        var ids = Stream.concat(placements.stream().map(Placement::userId), Stream.of(captain))
+            .distinct().sorted().toList();
+        progress.lockProgress(ids);
+        requireConfirmed(carRounds.markConfirmed(round, actor, actor == null));
+        record(ids, placements, reference);
+        awardDriver(captain);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmEvent(long game, long actor) {
+        String reference = progress.lockReference();
+        var placements = progress.eventPlacements(game);
+        var ids = placements.stream().map(Placement::userId).distinct().sorted().toList();
+        progress.lockProgress(ids);
+        eventGames.confirmResults(game);
+        requireConfirmed(eventGames.confirmGame(game, actor));
+        record(ids, placements, reference);
+    }
+
+    // The confirmation trigger has queued exactly one change for a clean player.
+    // If an older writer or the migration already queued work, rebuild rather than increment twice.
+    private void record(List<Long> ids, List<Placement> placements, String reference) {
+        // Leave the trigger's entry queued if a request arrives before bootstrap commits.
+        if (reference == null) return;
+        int referenceRank = reference.isEmpty() ? 8 : placements.stream()
+            .filter(place -> reference.equals(place.gameId())).mapToInt(Placement::placement).min().orElse(8);
+        Map<Long, Placement> byUser = new HashMap<>();
+        placements.forEach(place -> byUser.put(place.userId(), place));
+        for (long user : ids) {
+            Integer pending = progress.lockPending(user);
+            if (pending == null) continue;
+            if (pending > 1) {
+                rebuild(user, reference);
+                continue;
+            }
+            Placement place = byUser.get(user);
+            if (place != null) {
+                progress.record(user, place.placement());
+                if (place.placement() > referenceRank) progress.awardBelowReference(user, reference);
+            }
+            progress.clearPending(user);
+        }
+    }
+
+    public List<Long> pendingPlayers() {
+        return progress.pendingPlayers();
+    }
+
+    @Transactional
+    public void reconcile(long user) {
+        String reference = progress.lockReference();
+        if (reference == null) return;
+        progress.lockProgress(List.of(user));
+        if (progress.lockPending(user) != null) rebuild(user, reference);
+    }
+
+    private void rebuild(long user, String reference) {
+        progress.replaceStreaks(user, progress.rebuildStreaks(user));
+        awardDriver(user);
+        if (!reference.isEmpty()) progress.backfillReferenceAwards(reference, user);
+        progress.clearPending(user);
+    }
+
+    private void awardDriver(long user) {
+        if (statistics.selectCompletedCarsByCaptain(List.of(user)).stream()
+            .anyMatch(row -> row.total() >= GOLDEN_DRIVER_GOAL)) progress.awardGoldenDriver(user);
+    }
+
+    private static void requireConfirmed(int updated) {
+        if (updated != 1) throw Problems.of(HttpStatus.CONFLICT, "本局已确认或已结束");
+    }
+
+    public PlayerAchievements personal(long id, boolean includeHistory) {
+        var ids = List.of(id);
+        var row = progress.progress(ids).getFirst();
+        var current = display.current(ids).getFirst();
+        var streaks = new PlayerStreakSet(streak(current.winsCurrent(), current.winsBest()),
+            streak(current.eighthsCurrent(), current.eighthsBest()));
+        var hidden = display.hidden(ids).stream().map(AchievementDisplayMapper.Hidden::achievement).sorted().toList();
+        var history = includeHistory ? display.archive(id).stream()
+            .map(season -> new PlayerAchievements.ArchivedSeason(season.id(), season.name(), level(season.winsBest()), level(season.eighthsBest())))
+            .toList() : List.<PlayerAchievements.ArchivedSeason>of();
+        return new PlayerAchievements(streaks, row.goldenDriver(), row.belowMao(), current.season(),
+            sponsorPlaces().get(id), hidden, history);
+    }
+
+    @Transactional
+    public void setHidden(long user, List<String> keys) {
+        if (keys.stream().anyMatch(key -> key == null || !TOGGLEABLE.contains(key)))
+            throw Problems.of(HttpStatus.BAD_REQUEST, "请选择有效的成就");
+        display.lockPlayer(user);
+        display.clearHidden(user);
+        new TreeSet<>(keys).forEach(key -> display.hide(user, key));
+    }
+
+    public Map<String, PlayerBadges> badges(List<String> ids, boolean competition) {
+        if (ids.isEmpty()) return Map.of();
+        var users = ids.stream().map(Long::valueOf).distinct().toList();
+        var hidden = display.hidden(users).stream().collect(Collectors.groupingBy(AchievementDisplayMapper.Hidden::userId,
+            Collectors.mapping(AchievementDisplayMapper.Hidden::achievement, Collectors.toSet())));
+        var current = display.current(users).stream().collect(Collectors.toMap(AchievementDisplayMapper.Current::userId, row -> row));
+        var sponsors = sponsorPlaces();
+        Map<String, PlayerBadges> badges = new HashMap<>();
+        progress.progress(users).forEach(row -> {
+            long id = Long.parseLong(row.playerId());
+            var disabled = hidden.getOrDefault(id, Set.of());
+            var score = current.get(id);
+            int wins = disabled.contains("wins") ? 0 : level(score.winsBest());
+            int eighths = disabled.contains("eighths") ? 0 : level(score.eighthsBest());
+            boolean driver = !competition && !disabled.contains("goldenDriver") && row.goldenDriver();
+            boolean below = !disabled.contains("belowMao") && row.belowMao();
+            Integer sponsor = disabled.contains("sponsor") ? null : sponsors.get(id);
+            if (wins > 0 || eighths > 0 || driver || below || sponsor != null)
+                badges.put(row.playerId(), new PlayerBadges(wins, eighths, driver, below, sponsor));
+        });
+        return badges;
+    }
+
+    private Map<Long, Integer> sponsorPlaces() {
+        return display.sponsors().stream().collect(Collectors.toMap(AchievementDisplayMapper.Sponsor::userId,
+            AchievementDisplayMapper.Sponsor::place));
+    }
+
+    private static int level(long best) {
+        if (best >= 5) return 5;
+        if (best >= 3) return 3;
+        return best >= 2 ? 2 : 0;
+    }
+
+    private static PlayerStreak streak(long current, long best) {
+        int level = level(best);
+        Integer nextGoal = switch (level) {
+            case 0 -> 2;
+            case 2 -> 3;
+            case 3 -> 5;
+            default -> null;
+        };
+        return new PlayerStreak(current, best, level, nextGoal);
+    }
+}

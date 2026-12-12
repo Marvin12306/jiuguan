@@ -12,6 +12,7 @@
             <arg column="points_threshold" javaType="java.lang.Integer"/>
             <arg column="check_threshold" javaType="java.lang.Integer"/>
             <arg column="status" javaType="java.lang.String"/>
+            <arg column="starts_at" javaType="java.time.LocalDateTime"/>
         </constructor>
     </resultMap>
 
@@ -64,12 +65,17 @@
     <select id="selectCurrent" resultMap="EventStageRow">
         SELECT s.id, s.rule_version_id, s.stage_no, s.game_limit, s.points_threshold,
                CASE WHEN s.kind = 'final' THEN JSON_VALUE(v.rules, '$.checkThreshold' RETURNING UNSIGNED) END AS check_threshold,
-               s.status
+               s.status, schedule.starts_at
         FROM event_stages s
+        LEFT JOIN event_round_schedule schedule ON schedule.event_id = s.event_id AND schedule.stage_no = s.stage_no
         JOIN event_rule_versions v ON v.id = s.rule_version_id
         WHERE s.event_id = #{eventId}
         ORDER BY s.stage_no DESC
         LIMIT 1
+    </select>
+
+    <select id="selectCompletedId" resultType="java.lang.Long">
+        SELECT id FROM event_stages WHERE event_id = #{event} AND stage_no = #{number} AND status = 'completed'
     </select>
 
     <select id="selectTables" resultMap="EventTableRow">
@@ -91,14 +97,16 @@
             <arg column="final_rank" javaType="java.lang.Integer"/>
             <arg column="points" javaType="java.lang.Integer"/>
             <arg column="player_id" javaType="java.lang.String"/>
+            <arg column="team_name" javaType="java.lang.String"/>
         </constructor>
     </resultMap>
 
     <select id="selectFinalResults" resultMap="EventScoreResultRow">
-        SELECT u.display_name, f.final_rank, f.points, r.user_id AS player_id
+        SELECT u.display_name, f.final_rank, f.points, r.user_id AS player_id, team.name AS team_name
         FROM event_final_results f
         JOIN event_registrations r ON r.id = f.registration_id
         JOIN app_users u ON u.id = r.user_id
+        LEFT JOIN event_teams team ON team.id = r.team_id AND team.event_id = f.event_id
         WHERE f.event_id = #{eventId}
           AND f.result_revision = (SELECT MAX(result_revision) FROM event_final_results WHERE event_id = #{eventId})
           AND f.final_rank IS NOT NULL
@@ -136,6 +144,23 @@
         SELECT r.id FROM event_registrations r
         JOIN ranked_teams q ON q.team_id = r.team_id
         WHERE r.event_id = #{eventId} AND r.status = 'confirmed'
+    </select>
+
+    <select id="selectFinalTeamOrder" resultType="java.lang.Long">
+        WITH ranked_teams AS (
+            SELECT r.team_id, ROW_NUMBER() OVER (ORDER BY SUM(gr.points) DESC,
+                <include refid="TeamRankOrder"/>, r.team_id) AS place
+            FROM event_games g
+            JOIN event_tables t ON t.id = g.table_id
+            JOIN event_draws d ON d.id = t.draw_id
+            JOIN event_game_results gr ON gr.game_id = g.id AND gr.state = 'confirmed'
+            JOIN event_table_seats s ON s.id = gr.seat_id
+            JOIN event_registrations r ON r.id = s.registration_id
+            WHERE d.stage_id = #{stage} AND d.status = 'published' AND g.status = 'confirmed' AND r.team_id IS NOT NULL
+            GROUP BY r.team_id
+        )
+        SELECT r.id FROM ranked_teams team JOIN event_registrations r ON r.team_id = team.team_id
+        ORDER BY team.place, r.id
     </select>
 
     <insert id="insertStanding">
