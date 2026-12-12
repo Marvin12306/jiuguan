@@ -5,10 +5,18 @@
 .team-tag.tone-3 { color:#b5d4ff; background:#293853; }
 
 .event-draw-mini-table { padding:0 14rpx; border:1rpx solid #664f65; border-radius:18rpx; }
-.event-draw-mini-seat { display:grid; grid-template-columns:40rpx minmax(0,1fr); align-items:center; gap:12rpx; }
-.event-draw-mini-player { flex:1; min-width:0; overflow-wrap:anywhere; }
+.screen .row.event-draw-mini-seat {
+  display:grid; grid-template-columns:40rpx minmax(0,1fr); align-items:center; gap:12rpx;
+  height:108rpx; box-sizing:border-box; padding:10rpx 12rpx; border-top:1px solid transparent;
+}
+.event-draw-mini-player { min-width:0; }
 .event-draw-mini-number { min-width:34rpx; text-align:center; color:#f4d6a5; }
-.event-draw-mini-status { display:flex; flex-wrap:wrap; align-items:center; gap:6rpx; }
+.event-draw-mini-name { gap:6rpx; }
+.event-draw-mini-name .team-tag {
+  max-width:42%; margin-left:0; flex:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.event-draw-mini-id { min-width:0; flex:1; }
+.event-draw-mini-id .copy-player-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .event-draw-mini-replacement { color:#ffdba9; background:#4c3430; border-color:#986742; }
 
 .car-roster-mini-heading { padding:0 0 8rpx; }
@@ -71,7 +79,7 @@
 .draw-round-chevron { color:#dfbf9a; font-size:15px; }
 .event-draw-mini-table { padding:7px 10px; }
 .event-draw-mini-table.draw-my-table { border-color:#7cb9a5; }
-.event-draw-mini-seat.draw-team-start { border-top:1px solid #a88c9968; padding-top:8px; }
+.screen .row.event-draw-mini-seat.draw-team-start { border-top-color:#a88c9968; }
 
 .registration-notice-body { height:48vh; max-height:380px; }
 .registration-notice-content { padding:10px 18px 16px; color:#eaddeb; font-size:15px; line-height:1.65; }
@@ -91,7 +99,20 @@
 }
 .result-columns { border-radius: 16rpx 16rpx 0 0; color: #d8c9d9; font-size: 24rpx; }
 .result-columns > text:first-child:not(.result-name) { width: 58rpx; }
-.result-entry { min-height: 74rpx; box-sizing: border-box; border-top: 1rpx solid #544657; }
+.result-entry .result-backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.result-entry > .result-grid, .result-entry > .result-games { position: relative; z-index: 1; }
+.result-mine > .result-entry-main { box-shadow: inset 5rpx 0 #a993e2; }
+.result-entry { position: relative; overflow: hidden; background: #211a2b; border-top: 1rpx solid #544657; }
+.result-entry-main { height: 108rpx; box-sizing: border-box; padding-block: 10rpx; background: transparent; }
 .result-entry:last-child { border-radius: 0 0 16rpx 16rpx; }
 .result-place {
   grid-column: 1;
@@ -106,8 +127,24 @@
   font-weight: 700;
 }
 .result-name { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
-.result-grid > .result-name:first-child { grid-column: 1 / 3; }
-.result-name .tag { margin-left: 8rpx; }
+.result-unranked > .result-name { grid-column: 1 / 3; }
+.result-identity { display: flex; flex-direction: column; justify-content: center; gap: 4rpx; }
+.result-name-line { display: flex; align-items: center; min-width: 0; height: 32rpx; }
+.result-player-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.result-badge-strip { width: 100%; height: 42rpx; white-space: nowrap; }
+.result-badge-line { display: inline-flex; height: 42rpx; align-items: center; gap: 6rpx; }
+.result-badge-line .tag, .result-badge-line .achievement-badge {
+  flex: none;
+  box-sizing: border-box;
+  height: 36rpx;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8rpx;
+  line-height: 30rpx;
+  font-size: 22rpx;
+}
+.result-badge-line .achievement-badge .achievement-emblem { width: 25rpx; height: 25rpx; }
+.result-badge-line .achievement-badge .achievement-emblem::after { inset: 0; }
 .result-first { background: linear-gradient(105deg, #503720, #28202d 70%); }
 .result-mine { box-shadow: inset 5rpx 0 #a993e2; }
 .result-medal-1 { background: #755020; color: #fff3d3; }
@@ -116,7 +153,7 @@
 .result-points { grid-column: 3; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .result-entry .result-points { color: #ffe0a6; font-size: 31rpx; font-weight: 700; }
 .result-note { color: #d8c9d9; font-size: 24rpx; font-weight: 400; }
-.result-games { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 12rpx; }
+.result-games { display: flex; flex-wrap: wrap; gap: 8rpx; padding: 0 16rpx 12rpx; }
 .result-game { display: flex; flex-wrap: wrap; gap: 6rpx 12rpx; padding: 8rpx 12rpx; background: #31273a; border-radius: 8rpx; font-size: 24rpx; color: #d8c9d9; }
 .result-game > text:nth-child(2) { color: #fff1df; font-weight: 600; }
 .result-history-desk { border-top: 1rpx solid #544657; margin-top: 12rpx; }

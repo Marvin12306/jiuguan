@@ -1,21 +1,30 @@
 <import src="../../ui/tavern-banner.wxml" />
 <import src="../../ui/player-controls.wxml" />
 <template name="resultColumns">
-  <view class="result-grid result-columns" aria-hidden="true">
+  <view class="result-grid result-columns {{ranked ? '' : 'result-unranked'}}" aria-hidden="true">
     <text wx:if="{{ranked}}">名次</text><text class="result-name">{{label}}</text><text class="result-points">积分</text>
   </view>
 </template>
 <template name="resultRow">
-  <view class="result-grid result-entry {{mine ? 'result-mine' : ''}} {{podium === 1 ? 'result-first' : ''}}">
-    <text wx:if="{{place}}" class="result-place result-medal-{{podium}}" aria-label="第 {{place}} 名">{{place}}</text>
-    <view class="result-name">
-      <text>{{entry.name}}</text><template is="belowMaoFeather" data="{{earned:badges.belowMao}}" />
-      <text wx:if="{{mine}}" class="tag event-advanced">我</text>
-      <text wx:if="{{entry.advanced === true}}" class="tag event-advanced">已晋级</text>
-      <text wx:elif="{{entry.advanced === false}}" class="tag">未晋级</text>
-      <template is="achievementBadges" data="{{badges:badges}}" />
+  <view class="result-entry {{mine ? 'result-mine' : ''}} {{podium === 1 ? 'result-first' : ''}}">
+    <view wx:if="{{theme}}" class="result-backdrop {{theme}}" aria-hidden="true">
+      <template is="achievementBackdrop" data="{{badges:badges}}" />
     </view>
-    <view class="result-points"><text>{{entry.points}}</text><text class="result-note"> 分</text></view>
+    <view class="result-grid result-entry-main {{place ? '' : 'result-unranked'}}">
+      <text wx:if="{{place}}" class="result-place result-medal-{{podium}}" aria-label="第 {{place}} 名">{{place}}</text>
+      <view class="result-name result-identity">
+        <view class="result-name-line"><text class="result-player-name" aria-label="{{entry.name}}">{{entry.name}}</text><template is="belowMaoFeather" data="{{earned:badges.belowMao}}" /></view>
+        <scroll-view class="result-badge-strip" scroll-x="{{true}}" show-scrollbar="{{false}}">
+          <view class="result-badge-line">
+            <text wx:if="{{mine}}" class="tag event-advanced">我</text>
+            <text wx:if="{{entry.advanced === true}}" class="tag event-advanced">已晋级</text>
+            <text wx:elif="{{entry.advanced === false}}" class="tag">未晋级</text>
+            <template is="achievementBadges" data="{{badges:badges,compact:true}}" />
+          </view>
+        </scroll-view>
+      </view>
+      <view class="result-points"><text>{{entry.points}}</text><text class="result-note"> 分</text></view>
+    </view>
     <view wx:if="{{entry.games.length}}" class="result-games" aria-label="逐局成绩">
       <view wx:for="{{entry.games}}" wx:for-item="game" wx:key="game" class="result-game">
         <text>第 {{game.game}} 局</text><text>第 {{game.rank}} 名</text><text>{{game.points}} 分</text>
@@ -32,6 +41,35 @@
       <text class="heading">{{record.championTeam ? '冠军战队' : '冠军'}} · {{record.championTeam ? record.championTeam.name : record.champion}}</text>
       <text wx:for="{{record.championTeam.members}}" wx:key="*this">{{item}}</text>
     </view>
+    <view wx:if="{{showFinalScores && scoreLoadError}}" class="card stack">
+      <text class="error">成绩暂时无法更新</text>
+      <button class="compact" bindtap="load" disabled="{{busy}}">重新加载成绩</button>
+    </view>
+    <view wx:if="{{results.length && finalTeamStandings.length}}" class="card event-results-card">
+      <view class="heading">团队决赛成绩</view>
+      <view wx:for="{{finalTeamStandings}}" wx:for-item="team" wx:key="name" class="result-team">
+        <view class="result-grid result-team-head {{team.place === 1 ? 'result-first' : ''}}">
+          <text class="result-place result-medal-{{team.place}}" aria-label="第 {{team.place}} 名">{{team.place}}</text>
+          <text class="result-name">{{team.name}}</text>
+          <view class="result-points"><text class="result-note result-total-label">团队总分</text><text>{{team.points}}</text><text class="result-note"> 分</text></view>
+        </view>
+        <template is="resultColumns" data="{{ranked:false,label:'队员'}}" />
+        <template wx:for="{{team.members}}" wx:for-item="member" wx:key="playerId" is="resultRow"
+          data="{{entry:member, badges:achievementBadges[member.playerId], theme:achievementThemes[member.playerId], mine:member.mine}}" />
+      </view>
+      <block wx:if="{{unassignedResults.length}}">
+        <template is="resultColumns" data="{{ranked:false,label:'未关联战队的选手'}}" />
+        <template wx:for="{{unassignedResults}}" wx:key="playerId" is="resultRow"
+          data="{{entry:item, badges:achievementBadges[item.playerId], theme:achievementThemes[item.playerId], mine:item.mine}}" />
+      </block>
+    </view>
+    <view wx:elif="{{results.length}}" class="card event-results-card">
+      <view class="heading">最终排名</view>
+      <template is="resultColumns" data="{{ranked:true,label:'选手'}}" />
+      <template wx:for="{{results}}" wx:key="playerId" is="resultRow"
+        data="{{entry:item, place:item.rank, podium:item.rank, badges:achievementBadges[item.playerId], theme:achievementThemes[item.playerId], mine:item.mine}}" />
+    </view>
+    <view wx:elif="{{showFinalScores && !scoreLoadError}}" class="card muted">暂无可显示的最终成绩。</view>
     <view class="card stack detail-summary">
       <text class="muted" wx:if="{{kind === 'cars'}}">{{record.memberCount}} / {{record.capacity}} 人</text>
       <text class="muted" wx:else>{{record.template}} · {{record.confirmed}} / {{record.capacity}} 人</text>
@@ -171,29 +209,9 @@
       </view>
       <button wx:if="{{desk.canConfirm && desk.ready}}" class="primary" data-desk="{{desk.id}}" data-game="{{desk.nextGame}}" loading="{{pendingDesk === desk.id}}" disabled="{{busy}}" bindtap="confirmEvent">确认本桌本局</button>
     </view>
-    <view wx:if="{{results.length && finalTeamStandings.length}}" class="card event-results-card">
-      <view class="heading">团队决赛成绩</view>
-      <view wx:for="{{finalTeamStandings}}" wx:for-item="team" wx:key="name" class="result-team">
-        <view class="result-grid result-team-head {{team.place === 1 ? 'result-first' : ''}}">
-          <text class="result-place result-medal-{{team.place}}" aria-label="第 {{team.place}} 名">{{team.place}}</text>
-          <text class="result-name">{{team.name}}</text>
-          <view class="result-points"><text class="result-note result-total-label">团队总分</text><text>{{team.points}}</text><text class="result-note"> 分</text></view>
-        </view>
-        <template is="resultColumns" data="{{ranked:false,label:'队员'}}" />
-        <template wx:for="{{team.members}}" wx:for-item="member" wx:key="playerId" is="resultRow"
-          data="{{entry:member, badges:achievementBadges[member.playerId], mine:member.mine}}" />
-      </view>
-      <block wx:if="{{unassignedResults.length}}">
-        <template is="resultColumns" data="{{ranked:false,label:'未关联战队的选手'}}" />
-        <template wx:for="{{unassignedResults}}" wx:key="playerId" is="resultRow"
-          data="{{entry:item, badges:achievementBadges[item.playerId], mine:item.mine}}" />
-      </block>
-    </view>
-    <view wx:elif="{{results.length}}" class="card event-results-card">
-      <view class="heading">最终排名</view>
-      <template is="resultColumns" data="{{ranked:true,label:'选手'}}" />
-      <template wx:for="{{results}}" wx:key="playerId" is="resultRow"
-        data="{{entry:item, place:item.rank, podium:item.rank, badges:achievementBadges[item.playerId], mine:item.mine}}" />
+    <view wx:if="{{!showFinalScores && scoreLoadError}}" class="card stack">
+      <text class="error">成绩暂时无法更新</text>
+      <button class="compact" bindtap="load" disabled="{{busy}}">重新加载成绩</button>
     </view>
     <view wx:if="{{history.length}}" class="card event-results-card">
       <view class="heading">各轮战绩与积分</view>
@@ -222,18 +240,24 @@
       <view wx:for="{{round.tables}}" wx:for-item="table" wx:key="number" class="event-draw-mini-table {{table.mine ? 'draw-my-table' : ''}}">
         <view class="row card-title-row"><view><text>第 {{table.number}} 桌</text><text wx:if="{{table.mine}}" class="tag event-advanced">我的桌</text></view><text class="muted">{{table.seats.length}} 人 · {{table.advanceCount ? (record.advanceByTeamScore ? '团队积分晋级' : '前 ' + table.advanceCount + ' 晋级') : '决赛'}}</text></view>
         <view wx:for="{{table.seats}}" wx:for-item="seat" wx:key="number" class="row event-draw-mini-seat {{seat.teamStart ? 'draw-team-start' : ''}} {{achievementThemes[seat.playerId]}}">
+          <template is="achievementBackdrop" data="{{badges:achievementBadges[seat.playerId]}}" />
           <text class="event-draw-mini-number">{{seat.number}}</text>
-          <view class="event-draw-mini-player">
-            <text wx:if="{{seat.teamName}}" class="team-tag team-prefix">{{seat.teamName}}</text><template is="copyablePlayerName" data="{{name:seat.displayName,gameId:seat.displayName}}" /><template is="belowMaoFeather" data="{{earned:achievementBadges[seat.playerId].belowMao}}" />
-            <view class="event-draw-mini-status">
-
-              <template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" />
-              <text wx:if="{{seat.captain}}" class="tag">桌长</text><text wx:if="{{seat.replacement}}" class="tag event-draw-mini-replacement">递补</text>
-              <text class="tag event-advanced" wx:if="{{seat.advanced === true}}">已晋级</text>
-              <text class="tag muted" wx:elif="{{seat.advanced === false}}">未晋级</text>
+          <view class="event-draw-mini-player result-identity">
+            <view class="event-draw-mini-name result-name-line">
+              <text wx:if="{{seat.teamName}}" class="team-tag team-prefix" aria-label="{{seat.teamName}}">{{seat.teamName}}</text>
+              <view class="event-draw-mini-id"><template is="copyablePlayerName" data="{{name:seat.displayName,gameId:seat.displayName}}" /></view>
+              <template is="belowMaoFeather" data="{{earned:achievementBadges[seat.playerId].belowMao}}" />
             </view>
+            <scroll-view class="result-badge-strip" scroll-x="{{true}}" show-scrollbar="{{false}}">
+              <view class="result-badge-line">
+                <text wx:if="{{seat.captain}}" class="tag">桌长</text>
+                <text wx:if="{{seat.replacement}}" class="tag event-draw-mini-replacement">递补</text>
+                <text class="tag event-advanced" wx:if="{{seat.advanced === true}}">已晋级</text>
+                <text class="tag muted" wx:elif="{{seat.advanced === false}}">未晋级</text>
+                <template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId],compact:true}}" />
+              </view>
+            </scroll-view>
           </view>
-
         </view>
       </view>
       </block>

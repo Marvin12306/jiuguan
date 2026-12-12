@@ -29,7 +29,7 @@ function confirmAction({title,content,confirmText="确认",cancelText="取消",d
 }
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false },
+  data:{ registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],scoreLoadError:"",showFinalScores:false,openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false },
   onLoad(options) {
     if (!["cars","events"].includes(options.type) || !/^\d+$/.test(options.id || "")) {
       this.setData({ error:"记录地址无效" }); return;
@@ -78,12 +78,15 @@ Page({
     const signedIn = Boolean(wx.getStorageSync(sessionKey));
     try {
       const isCar = this.data.kind === "cars";
-      const [detail,board,me] = await Promise.all([
+      const [detail,scores,me] = await Promise.all([
         request(this.path),
-        isCar ? null : request(this.path+"/scores"),
+        isCar ? null : request(this.path+"/scores").then(board=>({board}),error=>({error})),
         signedIn ? request("/me") : null
       ]);
+      const board = scores?.board;
+      const scoreLoadError = scores?.error?.message || "";
       const record = isCar ? detail.car : detail.event;
+      const showFinalScores = !isCar && ["results_public","completed"].includes(record.status);
       const joined = isCar ? detail.members.some(member => member.id === me?.id) :
         ["confirmed","waitlisted"].includes(detail.myRegistration);
       const pending = !isCar && record.status==="registration_open" && record.signupOpensAt && Date.now()<Date.parse(record.signupOpensAt);
@@ -142,7 +145,8 @@ Page({
         organizer:board?.organizer || false,checkThreshold:board?.checkThreshold||null,
         record,registrationPending:!!pending,label:pending?"待报名":(isCar ? carStatus : eventStatus)[record.status] || record.status,
         teamLabels:Object.fromEntries((detail.teams||[]).flatMap((team,i)=>team.members.map(name=>[name,{name:team.name,tone:i%4}]))),
-        teamStandings:(detail.teamStandings||[]).map(row=>({...row,key:row.round+"-"+row.name})), teams:detail.teams||[], joinableTeams:(detail.teams||[]).filter(team=>team.members.length<record.teamSize),
+        teamStandings:(detail.teamStandings||[]).filter(row=>row.advanced != null)
+          .map(row=>({...row,key:row.round+"-"+row.name})), teams:detail.teams||[], joinableTeams:(detail.teams||[]).filter(team=>team.members.length<record.teamSize),
         createTeam:canJoin && record.teamMode==="free" && (detail.teams||[]).length<record.capacity/record.teamSize,
         teamSignup:canJoin && record.teamMode==="free",
         teamIndex:background ? Math.min(this.data.teamIndex||0,Math.max(0,(detail.teams||[]).filter(team=>team.members.length<record.teamSize).length-1)) : 0,
@@ -155,18 +159,23 @@ Page({
         ],
         signupLabel:isCar?"":beijingTime(record.signupClosesAt).replace(" 开打",""),
         openDrawRound:this.data.openDrawRound ?? detail.rounds?.[detail.rounds.length-1]?.number ?? null,
-        history:[...(board?.history||[])].sort((a,b)=>b.stage-a.stage||a.table-b.table)
-          .map(table=>({...table,key:table.stage+"-"+table.table})),
+        scoreLoadError, showFinalScores,
+        ...(scoreLoadError ? {} : {
+          results,
+          finalTeamStandings:[...teamsByName.values()],
+          unassignedResults:unassigned,
+          history:[...(board?.history||[])].sort((a,b)=>b.stage-a.stage||a.table-b.table)
+            .map(table=>({...table,key:table.stage+"-"+table.table}))
+        }),
         members:(detail.members || []).map(member=>({...member,captain:member.id===record.captainId,
           removable:activeCar&&captain&&!hasDepartures&&member.id!==me.id})), rounds:[...(detail.rounds || [])].reverse().map(round=>({...round,
           playerCount:round.tables.reduce((total,table)=>total+table.seats.length,0),
           tables:round.tables.map(table=>({...table,mine:!!me&&table.seats.some(seat=>seat.playerId===me.id),
             seats:table.seats.map((seat,index)=>({...seat,teamStart:!!seat.teamName&&index>0&&seat.teamName!==table.seats[index-1].teamName}))}))
             .sort((a,b)=>Number(b.mine)-Number(a.mine))
-        })), drawIssue:detail.drawIssue || "", results,
+        })), drawIssue:detail.drawIssue || "",
         seating:detail.seating || null,
         canInviteReserve:!isCar && !!detail.reserveInvitationsOpen && !!board?.organizer,
-        finalTeamStandings:[...teamsByName.values()], unassignedResults:unassigned,
         roundSchedule:Object.entries(detail.roundStartsAt || {}).map(([number, time]) => ({number, time:beijingTime(time)})),
         roundWaiting:!!board?.waitingForRound,
         currentRoundStart:board?.roundStartsAt ? beijingTime(board.roundStartsAt) : "",
@@ -182,6 +191,7 @@ Page({
         this.setData({reminder:null,reminderError:"",reminderAuthorized:false,reminderHint:""});
       }
       this.reminderLoad = this.loadReminder(revision);
+      return !scoreLoadError;
     } catch (error) {
       if (signedIn && error.status===401 && !wx.getStorageSync(sessionKey) && revision===this.detailRevision) {
         if (background && this.data.busy) return false;

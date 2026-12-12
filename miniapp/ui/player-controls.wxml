@@ -19,11 +19,14 @@
   <template wx:if="{{badges.sponsorPlace}}" is="sponsorAchievement" data="{{place:badges.sponsorPlace}}" />
   <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><template is="streakEmblem" data="{{kind:'wins',tier:badges.wins}}" /><text>{{badges.wins}}连冠</text></view>
   <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><template is="streakEmblem" data="{{kind:'eighths',tier:badges.eighths}}" /><text>{{badges.eighths}}连八</text></view>
-  <image wx:if="{{badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5}}" class="eighths-background-art"
+  <template wx:if="{{!compact}}" is="achievementBackdrop" data="{{badges:badges}}" />
+  <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><template is="driverEmblem" /><text>黄金车夫</text></view>
+</template>
+<template name="achievementBackdrop">
+  <image wx:if="{{(badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5)}}" class="eighths-background-art"
     src="/assets/eighths-background-{{badges.eighths}}.png" mode="scaleToFill" aria-hidden="true" />
   <image wx:if="{{(badges.wins === 2 || badges.wins === 3 || badges.wins === 5) && !badges.eighths}}" class="crown-background-art"
     src="/assets/crown-background-{{badges.wins}}.png" mode="scaleToFill" aria-hidden="true" />
-  <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><template is="driverEmblem" /><text>黄金车夫</text></view>
 </template>
 <template name="ranks">
   <text wx:if="{{selectedRank}}" class="muted">再次点击已选名次可取消</text>
