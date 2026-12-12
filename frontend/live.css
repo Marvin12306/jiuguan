@@ -269,14 +269,23 @@ body:not(.admin-view) .live-shell .hall-hero {
 }
 .event-result-columns { color: var(--result-muted); font-size: .85rem; }
 .event-result-columns span:last-child { text-align: end; }
-.event-result-row { min-block-size: 3.35rem; border-block-start: 1px solid var(--edge); }
+/* Result rows keep one name line over one tag strip, so every row has the same height. */
+.event-result-row {
+  height: 5.25rem;
+  box-sizing: border-box;
+  padding-block: 6px;
+  overflow: hidden;
+  border-block-start: 1px solid var(--edge);
+}
+.event-result-row.has-games { height: 7.85rem; }
 .event-result-row[data-podium="1"] { background: linear-gradient(105deg, #503720, #28202d 70%); }
-.event-result-row[data-mine="true"] { box-shadow: inset 3px 0 #a993e2; }
+.event-result-row[data-mine="true"] { outline: 2px solid #a993e2; outline-offset: -2px; }
 .event-result-place {
   display: inline-grid;
   place-items: center;
+  align-self: center;
   inline-size: 2rem;
-  min-block-size: 1.85rem;
+  block-size: 1.85rem;
   border-radius: .45rem;
   background: #383043;
   color: #f7ebf6;
@@ -286,9 +295,17 @@ body:not(.admin-view) .live-shell .hall-hero {
 [data-podium="1"] > .event-result-place { background: #755020; color: #fff3d3; }
 [data-podium="2"] > .event-result-place { background: #43536a; color: #eff6ff; }
 [data-podium="3"] > .event-result-place { background: #674334; color: #ffe7d9; }
-.event-result-identity { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: .2rem .4rem; }
-.event-result-identity > strong { overflow-wrap: anywhere; }
-.event-result-identity .achievement-badge { margin: 0; }
+.event-result-identity { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.event-result-name { display: flex; align-items: center; min-width: 0; height: 1.95rem; white-space: nowrap; }
+.event-result-name > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-result-name .below-mao-feather { flex: none; }
+.event-result-tags {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
+  min-width: 0; min-height: 2.15rem; overflow-x: auto; scrollbar-width: none;
+}
+.event-result-tags::-webkit-scrollbar { display: none; }
+.event-result-tags > * { flex: none; }
+.player-shell .event-result-tags .achievement-badge { margin: 0; }
 .event-result-points {
   text-align: end;
   color: var(--result-accent);
@@ -300,13 +317,19 @@ body:not(.admin-view) .live-shell .hall-hero {
 .event-result-games {
   grid-column: 2 / -1;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: .4rem;
+  height: 2.15rem;
   margin-block-start: .45rem;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.event-result-games::-webkit-scrollbar { display: none; }
 .event-result-games li {
   display: flex;
   flex-wrap: wrap;
+  flex: none;
   gap: .15rem .5rem;
   padding: .3rem .5rem;
   border-radius: .35rem;
@@ -430,7 +453,14 @@ body:not(.admin-view) .live-shell .hall-hero {
 .registration-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:6px;list-style:none;margin:0;padding:0; }
 .registration-grid li { display:flex;align-items:center;gap:7px;min-width:0;padding:6px 8px;border-radius:8px;background:#19142088; }
 .registration-number { flex:none;min-width:2.1em;padding:2px;border-radius:5px;text-align:center;background:#493745;color:#ffe0b5;font-size:.77rem;font-variant-numeric:tabular-nums; }
-.registration-name { min-width:0;overflow-wrap:anywhere;font-size:.88rem; }
+.registration-name { min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:.88rem; }
+.registration-player { display:flex;align-items:center;min-width:0;height:1.95rem;white-space:nowrap; }
+.registration-player .copy-player-name { flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.registration-player .below-mao-feather { flex:none; }
+.registration-tags { display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0;min-height:2.15rem;overflow-x:auto;scrollbar-width:none; }
+.registration-tags::-webkit-scrollbar { display:none; }
+.registration-tags > * { flex:none; }
+.player-shell .registration-tags :is(.achievement-badge,.event-team-tag) { margin:0; }
 [data-registration-status="waitlisted"] .registration-number { background:#3c334c;color:#e7d2ef; }
 
 [data-form="event-template"] label[hidden] { display: none; }
@@ -665,7 +695,7 @@ body.player-view .player-shell .tavern-mark {
 .achievement-track small { font-size:.7rem; }
 
 /* The whole player row carries the achievement theme, with text badges for identification. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge) {
   --achievement-accent:#c79751;
   --achievement-ink:#493523;
   --achievement-highlight:#ac762033;
@@ -677,7 +707,7 @@ body.player-view .player-shell .tavern-mark {
   border-radius:9px;
   padding-inline:10px;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths) {
   --achievement-accent:#a789d6;
   --achievement-ink:#3c2b52;
   --achievement-highlight:#9d7be041;
@@ -685,7 +715,7 @@ body.player-view .player-shell .tavern-mark {
     radial-gradient(ellipse at right top,var(--achievement-highlight),transparent 62%),
     linear-gradient(95deg,var(--achievement-ink),#282130 86%);
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
   --achievement-accent:#c79751;
   background:
     repeating-linear-gradient(135deg,transparent 0 9px,#f9d5a40a 9px 10px),
@@ -860,18 +890,18 @@ body.player-view .player-shell .tavern-mark {
 .achievement-track li[data-unlocked="false"] { --crest:#c4b2c6; --crest-edge:#766378; --crest-bg:#302638; }
 
 /* Animate a translucent layer so the roster text and controls stay still. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge) {
   position:relative;
   isolation:isolate;
   --achievement-light:#ffcc6f25;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths) {
   --achievement-light:#c794ff38;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths):has(.achievement-badge:is(.wins,.driver)) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths):has(.achievement-badge:is(.wins,.driver)) {
   --achievement-light:#e4adce36;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge)::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge)::before {
   content:"";
   position:absolute; z-index:-1; inset:1px; border-radius:inherit; pointer-events:none;
   background:linear-gradient(110deg,transparent 26%,var(--achievement-light) 50%,transparent 74%) left center / 210% 100% no-repeat;
@@ -901,7 +931,7 @@ body.player-view .player-shell .tavern-mark {
 @keyframes tavern-art-drift { from { transform:translate(-1%,0) scale(1); } to { transform:translate(2%,-1.5%) scale(1.065); } }
 @keyframes tavern-embers { from { opacity:.22; transform:translateY(4px); } to { opacity:.65; transform:translateY(-5px); } }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge)::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge)::before {
   background-image:linear-gradient(110deg,transparent 26%,var(--achievement-light) 50%,transparent 74%),
     radial-gradient(circle at 81% 38%,var(--achievement-light) 0 2px,transparent 4px),
     radial-gradient(circle at 89% 64%,var(--achievement-light) 0 1px,transparent 3px);
@@ -1241,11 +1271,27 @@ body.player-view .player-shell .tavern-mark {
 
 .event-draw-round summary > .tag { margin-inline-start:8px; }
 .event-draws .event-draw-table { padding:12px; border:1px solid var(--edge); border-radius:13px; }
-.event-draws .event-draw-seat { display:grid; grid-template-columns:auto minmax(0,1fr); gap:9px; }
-.event-draw-player { min-width:0; }
-.event-draw-player > strong { display:block; }
-.event-draw-status { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
-.event-draw-status:has(> *) { margin-top:3px; }
+/* Every round stacks one name line over one badge strip, so rows keep the same height. */
+.event-draws .event-draw-seat { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:9px; }
+.event-draws .event-draw-player { min-width:0; display:flex; flex-direction:column; justify-content:center; gap:2px; }
+.event-draws .event-draw-player > strong {
+  flex:none; display:flex; align-items:center; min-width:0; height:1.95rem;
+  white-space:nowrap;
+}
+.event-draws .event-draw-player > strong .event-team-prefix {
+  flex:none; max-width:42%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.event-draws .event-draw-player > strong .copy-player-name {
+  flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.event-draws .event-draw-player > strong .below-mao-feather { flex:none; }
+.event-draws .event-draw-status {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:4px;
+  min-width:0; min-height:2.15rem; overflow-x:auto; scrollbar-width:none;
+}
+.event-draws .event-draw-status::-webkit-scrollbar { display:none; }
+.event-draws .event-draw-status > * { flex:none; }
+.event-draws .event-draw-status .achievement-badge { margin:0; }
 .event-draw-status .event-draw-replacement { color:#ffdba9; background:#4c3430; border-color:#986742; }
 
 /* Align event actions without tying their positions to player-name length. */
@@ -1276,6 +1322,7 @@ body.player-view .player-shell .tavern-mark {
 .event-detail-grid :is(.registration-grid li,.event-draws .event-draw-seat) {
   display:grid;
   grid-template-columns:var(--event-roster-number-width) minmax(0,1fr);
+  align-items:center;
   column-gap:8px;
 }
 .event-detail-grid :is(.registration-number,.event-draw-seat .seat-number) {
@@ -1305,7 +1352,14 @@ body.player-view .player-shell .tavern-mark {
 
 .player-view .player-shell .event-draws li.event-draw-seat,
 .player-shell .event-report .score-entries > .score-entry { padding-inline:10px; }
-.player-view .player-shell .event-detail-grid .registration-grid li { padding-inline:10px; }
+.player-view .player-shell .event-detail-grid .registration-grid li {
+  height:5.25rem;
+  box-sizing:border-box;
+  margin-block:0;
+  padding-block:6px;
+  padding-inline:10px;
+  overflow:hidden;
+}
 
 /* Single-table rounds use the full roster width; multi-table rounds retain equal cards. */
 .event-draws .event-draw-grid > .event-draw-table:only-child { grid-column:1/-1; }
@@ -1321,13 +1375,11 @@ body.player-view .player-shell .tavern-mark {
   margin-block:0;
   padding-block:6px;
 }
-.event-draws .event-draw-table:only-child .event-draw-player {
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  gap:4px 10px;
+.player-view .player-shell .event-draws li.event-draw-seat {
+  height:5.25rem;
+  box-sizing:border-box;
+  overflow:hidden;
 }
-.event-draws .event-draw-table:only-child .event-draw-status { margin-top:0; }
 .event-draws .event-draw-seat:nth-child(even):not(:has(.achievement-badge)),
 .event-report .score-entry:nth-child(even):not(:has(.achievement-badge)) {
   background:#ffffff06;
@@ -1353,26 +1405,26 @@ body.player-view .player-shell .tavern-mark {
     radial-gradient(ellipse 25% 28% at 62% 45%,transparent 93%,#ffd19959 96%,#ffddaebd 98%,transparent 100%);
 }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="2"]) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="2"]) {
   --eighths-art:url("/eighths-background-2.png");
   --eighths-poster:url("/eighths-poster-2.png");
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="3"]) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="3"]) {
   --eighths-art:url("/eighths-background-3.png");
   --eighths-poster:url("/eighths-poster-3.png");
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths[data-level="5"]) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="5"]) {
   --eighths-art:url("/eighths-background-5.png");
   --eighths-poster:url("/eighths-poster-5.png");
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths)::before {
   background:
     linear-gradient(90deg,#181320df 0%,#18132070 34%,transparent 66%),
     var(--eighths-art) center / 100% 100% no-repeat;
   animation:none;
 }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.eighths)::before {
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths)::before {
     background-image:linear-gradient(90deg,#181320df 0%,#18132070 34%,transparent 66%),var(--eighths-poster);
   }
 }
@@ -1391,7 +1443,7 @@ body.player-view .player-shell .tavern-mark {
   background:
     radial-gradient(circle at 46% 42%,#fff7da 0 17%,#ffdb97 25%,#ed9a51 34%,#a3462b 39%,transparent 43%);
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths)) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths)) {
   background:linear-gradient(104deg,#201c29 10%,#292031 59%,#372533);
   --crown-glow:#e8a05158;
   --crown-warmth:#ad483b36;
@@ -1407,7 +1459,7 @@ body.player-view .player-shell .tavern-mark {
     radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
     radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="3"]):not(:has(.achievement-badge.eighths)) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="3"]):not(:has(.achievement-badge.eighths)) {
   --crown-glow:#ffd06b74;
   --crown-warmth:#b5573d55;
   --solar-origin:73% 103%;
@@ -1426,7 +1478,7 @@ body.player-view .player-shell .tavern-mark {
     radial-gradient(circle at 57% 43%,#adcaff 0 .55px,transparent 1.6px),
     radial-gradient(circle at 84% 25%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="5"]):not(:has(.achievement-badge.eighths)) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="5"]):not(:has(.achievement-badge.eighths)) {
   --crown-glow:#ffe89791;
   --crown-warmth:#e21e794a;
   --solar-origin:69% 104%;
@@ -1449,7 +1501,7 @@ body.player-view .player-shell .tavern-mark {
     radial-gradient(circle at 79% 77%,#adcaff 0 .55px,transparent 1.6px),
     radial-gradient(circle at 93% 51%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
   background:
     radial-gradient(ellipse at var(--solar-loop),transparent 14%,var(--crown-warmth) 15%, transparent 17%),
     radial-gradient(circle at var(--solar-origin),#342029 var(--solar-radius),var(--solar-edge) calc(var(--solar-radius) + 1%),transparent calc(var(--solar-radius) + 3%)),
@@ -1458,7 +1510,7 @@ body.player-view .player-shell .tavern-mark {
   background-size:112% 112%;
   animation:crown-radiance var(--crown-cycle) ease-in-out infinite alternate;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after {
   content:"";
   position:absolute;
   z-index:-1;
@@ -1478,8 +1530,8 @@ body.player-view .player-shell .tavern-mark {
   46% { opacity:.88; transform:translateY(-2px); }
 }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before,
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { animation:none; opacity:.47; }
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { animation:none; opacity:.47; }
 }
 
 :is(.wins[data-level="2"],.wins [data-level="2"]) .achievement-emblem { border-color:#bb7954; }
@@ -1604,14 +1656,14 @@ body.player-view .player-shell .tavern-mark {
 }
 @keyframes driver-wheel-turn { to { transform:rotate(1turn); } }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver) {
   box-shadow:inset 3px 0 #d4a15f,inset 0 0 0 1px #c592564d;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),
 .profile-driver {
   background:linear-gradient(105deg,#423020,#28202d 55%,#191728);
 }
-:is(.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),.player-shell .profile-driver)::before {
+:is(.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),.player-shell .profile-driver)::before {
   content:"";
   position:absolute;
   z-index:-1;
@@ -1632,14 +1684,14 @@ body.player-view .player-shell .tavern-mark {
 }
 @media (prefers-reduced-motion:reduce) {
   .player-shell .driver-wheel,
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths)))::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths)))::before,
   .player-shell .profile-driver::before { animation:none; }
 }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="2"]) { --crown-background-art:url("/crown-background-2.png"); }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="3"]) { --crown-background-art:url("/crown-background-3.png"); }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins[data-level="5"]) { --crown-background-art:url("/crown-background-5.png"); }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="2"]) { --crown-background-art:url("/crown-background-2.png"); }
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="3"]) { --crown-background-art:url("/crown-background-3.png"); }
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="5"]) { --crown-background-art:url("/crown-background-5.png"); }
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
   inset:1px;
   background:
     linear-gradient(90deg,#1d1520d9 0%,#1d15204d 39%,transparent 69%),
@@ -1647,9 +1699,9 @@ body.player-view .player-shell .tavern-mark {
   opacity:1;
   animation:none;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { content:none; }
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { content:none; }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before { background-image:none; }
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before { background-image:none; }
 }
 
 
@@ -1769,7 +1821,7 @@ body.player-view .player-shell .tavern-mark {
 }
 .achievement-track li[data-unlocked="false"] .solar-rays::before,.achievement-track li[data-unlocked="false"] .solar-rays::after { animation:none; }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
   box-shadow:inset 2px 0 #dfad6d,inset -2px 0 #b6a1ef,inset 0 0 0 1px #d8b9df42;
 }
 
@@ -1825,7 +1877,7 @@ body.player-view .player-shell .tavern-mark {
 .draw-table-title { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
 .event-draw-table > header > small { color:#dfc7dc; }
 .event-draws .draw-my-table { border-color:#7cb9a5; box-shadow:inset 0 0 0 1px #7cb9a52c; }
-.event-draws .event-draw-seat.draw-team-start { border-top:1px solid #a88c9968; padding-top:9px; }
+.event-draws .event-draw-seat.draw-team-start { border-top-color:#a88c9968; }
 @media (max-width:480px) {
   .event-draws .draw-round-summary { gap:6px; }
   .draw-round-title { flex-direction:column; }
@@ -2122,12 +2174,17 @@ body.player-view .player-shell .tavern-mark {
   grid-template-columns: 2rem minmax(0,1fr) auto;
   align-items: center;
   gap: .65rem;
+  height: 5.25rem;
+  box-sizing: border-box;
   padding: .7rem .85rem;
   background: #302638;
   border-radius: .8rem .8rem 0 0;
 }
 .event-result-team-head[data-podium="1"] { background: linear-gradient(105deg,#503720,#28202d 75%); }
-.event-result-team-head h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.event-result-team-head h3 {
+  margin: 0; min-width: 0; font-size: 1rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .event-result-team-head .event-result-points small:first-child { display: block; }
 .event-result-team > .event-result-list { border: 0; border-radius: 0 0 .8rem .8rem; }
 .event-result-team .event-result-row:last-child { border-radius: 0 0 .8rem .8rem; }

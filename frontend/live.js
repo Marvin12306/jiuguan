@@ -584,10 +584,14 @@ async function createEvent() {
 }
 
 function eventResultRow({name, place, points, badges, status = "", games = [], mine = false, podium = false}) {
-  return `<li class="event-result-row" ${podium&&place<=3?`data-podium="${place}"`:""} ${mine?'data-mine="true"':""}>
+  return `<li class="event-result-row${games.length?" has-games":""}" ${podium&&place<=3?`data-podium="${place}"`:""} ${mine?'data-mine="true"':""}>
     ${place!=null?`<span class="event-result-place" aria-label="第 ${place} 名">${place}</span>`:""}
-    <div class="event-result-identity"><strong>${escape(name)}${belowMaoFeather(badges)}</strong>
-      ${mine?badge("我","good"):""}${status?badge(status,status==="已晋级"?"good":"dim"):""}${achievementTags(badges)}</div>
+    <div class="event-result-identity">
+      <div class="event-result-name"><strong>${escape(name)}</strong>${belowMaoFeather(badges)}</div>
+      <div class="event-result-tags">
+        ${mine?badge("我","good"):""}${status?badge(status,status==="已晋级"?"good":"dim"):""}${achievementTags(badges)}
+      </div>
+    </div>
     <div class="event-result-points"><strong>${points}</strong> <small>分</small></div>
     ${games.length?`<ul class="event-result-games" aria-label="逐局成绩">${games.map(game=>`<li>
       <span>第 ${game.game} 局</span><strong>第 ${game.rank} 名</strong><small>${game.points} 分</small></li>`).join("")}</ul>`:""}
@@ -735,10 +739,10 @@ function eventDraws(detail) {
         <ol>${table.seats.map((seat,seatIndex)=>`<li class="event-draw-seat${seat.teamName&&seatIndex>0&&seat.teamName!==table.seats[seatIndex-1].teamName?" draw-team-start":""}">
           <span class="seat-number" aria-label="座位 ${seat.number}">${seat.number}</span>
           <div class="event-draw-player"><strong>${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}${copyablePlayerName(seat.displayName)}${belowMaoFeather(detail.achievementBadges?.[seat.playerId])}</strong>
-            <div class="event-draw-status">${achievementTags(detail.achievementBadges?.[seat.playerId])}
-              ${seat.captain?badge("桌长","good"):""}
+            <div class="event-draw-status">${seat.captain?badge("桌长","good"):""}
               ${seat.replacement?badge("递补","event-draw-replacement"):""}
               ${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}
+              ${achievementTags(detail.achievementBadges?.[seat.playerId])}
             </div>
           </div>
         </li>`).join("")}</ol>
@@ -765,7 +769,11 @@ function eventRegistrationRoster(detail) {
           ${status==="confirmed"?`<progress class="tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="正式报名进度"></progress>`:""}
         </div>
         ${names.length?`<ol class="registration-grid" role="list">${names.map((person,index)=>`<li>
-          <span class="registration-number" aria-hidden="true">${index+1}</span><span class="registration-name">${copyablePlayerName(person.displayName)}${belowMaoFeather(achievementBadges?.[person.playerId])}${teammateTag(detail,person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</span>
+          <span class="registration-number" aria-hidden="true">${index+1}</span>
+          <div class="registration-name">
+            <div class="registration-player">${copyablePlayerName(person.displayName)}${belowMaoFeather(achievementBadges?.[person.playerId])}</div>
+            <div class="registration-tags">${teammateTag(detail,person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</div>
+          </div>
         </li>`).join("")}</ol>`:"<p class='muted'>暂无正式报名。</p>"}
       </section>`;
     }).join("")}</div>
