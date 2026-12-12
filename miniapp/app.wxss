@@ -768,3 +768,7 @@ page {
 .achievement-badge.eighths .streak-star {
   background:radial-gradient(circle,#fffefa 0 20%,var(--star-ink) 53%,#9ba9e2 94%);
 }
+
+.achievement-badge.sponsor { padding: 0 12rpx; background: #442619; color: #f3c297; border-color: #926044; }
+.achievement-badge.sponsor-place-2 { background: #293647; color: #d8e8fa; border-color: #74869e; }
+.achievement-badge.sponsor-place-1 { background: #4d3217; color: #ffdc87; border-color: #aa783a; }

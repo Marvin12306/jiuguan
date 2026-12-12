@@ -16,19 +16,57 @@ function achievements(record) {
     {title:"连八", description:"连续第 8 名", kind:"eighths", ...record.eighths}
   ].map(streak=>({...streak, levels:[2,3,5].map(goal=>({
     goal, unlocked:goal<=streak.unlockedAt,
-    label:goal<=streak.unlockedAt?"当前达成":goal===streak.nextGoal?"下一档":"未达成"
+    label:goal<=streak.unlockedAt?"已解锁":goal===streak.nextGoal?"下一档":"未达成"
   }))}));
 }
 
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
   data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
+  async toggleAchievementCenter() {
+    if (this.data.achievementCenterOpen) {
+      this.setData({achievementCenterOpen:false, achievementCenter:null});
+      return;
+    }
+    this.setData({achievementCenterOpen:true, achievementError:""});
+    await this.loadAchievementCenter();
+  },
+  async loadAchievementCenter() {
+    const revision = this.revision;
+    try {
+      const center = await request("/me/achievements");
+      if (revision !== this.revision || !this.data.achievementCenterOpen) return;
+      const hidden = center.hidden || [];
+      const preferences = Object.entries({wins:"连冠",eighths:"连八",goldenDriver:"黄金车夫",sponsor:"赞助商",belowMao:"毛之下"})
+        .map(([key,label]) => ({key,label,hidden:hidden.includes(key)}));
+      this.setData({achievementError:"", achievementCenter:{...center, cards:achievements(center.streaks || center.casual), preferences}});
+    } catch(error) {
+      if (revision === this.revision && this.data.achievementCenterOpen) this.setData({achievementError:error.message});
+    }
+  },
+  async saveAchievementVisibility(event) {
+    if (this.data.achievementSaving) return;
+    const revision = this.revision;
+    const hidden = event.detail.value.hidden || [];
+    this.setData({achievementSaving:true});
+    try {
+      await request("/me/achievements/visibility", "PUT", hidden);
+      if (revision !== this.revision) return;
+      this.setData({belowMao:!!this.data.achievementCenter?.belowMao && !hidden.includes("belowMao")});
+      await this.loadAchievementCenter();
+      wx.showToast({title:"设置已保存"});
+    } catch(error) {
+      wx.showToast({title:error.message,icon:"none"});
+    } finally {
+      this.setData({achievementSaving:false});
+    }
+  },
   onLoad(options) { if(["me","events"].includes(options.tab)) this.setData({tab:options.tab}); },
   onShareAppMessage() { return shareLobby(this.data.tab); },
   onShow() { this.load(); },
   selectTab(event) { return this.openTab(event.detail); },
   openTab(tab) {
-    this.setData({ tab, items:[], eventGroups:[], locked:[], error:"" });
+    this.setData({ tab, items:[], eventGroups:[], locked:[], error:"", achievementCenterOpen:false, achievementCenter:null });
     return this.load();
   },
   async openCarLogin() {
@@ -43,7 +81,7 @@ Page({
     this.setData({ busy:true, error:"", sessionRetry:false });
     try {
       if (tab === "me") {
-        if (!signedIn) { this.setData({ profile:null, stats:[] }); return; }
+        if (!signedIn) { this.setData({ profile:null, stats:[], achievementCenterOpen:false, achievementCenter:null }); return; }
         const profile=await request("/me");
         if(revision!==this.revision) return;
         this.setData({profile, webLogin:null,webLoginStatusError:"",leaderboardPrivacy:null, profileMark:Array.from(profile.displayName||"酒")[0], statsError:""});
@@ -58,11 +96,11 @@ Page({
           return;
         }
         if (revision !== this.revision) return;
-        this.setData({ profile, belowMao:!!stats.achievements?.belowMao, stats:[
-          { title:"日常车队", metrics:metrics(stats.casual,"发车次数",stats.carsHosted ?? "—","对局次数"),
-            achievements:achievements(stats.achievements?.casual), goldenDriver:stats.achievements?.goldenDriver },
-          { title:"赛事战绩", metrics:metrics(stats.competition,"参赛场次",stats.eventsPlayed), achievements:achievements(stats.achievements?.competition) }
+        this.setData({ profile, belowMao:!!stats.achievements?.belowMao && !stats.achievements?.hidden?.includes("belowMao"), stats:[
+          { title:"日常车队", metrics:metrics(stats.casual,"发车次数",stats.carsHosted ?? "—","对局次数") },
+          { title:"赛事战绩", metrics:metrics(stats.competition,"参赛场次",stats.eventsPlayed) }
         ] });
+        if (this.data.achievementCenterOpen) this.loadAchievementCenter();
       } else {
         const items = await request("/" + tab);
         const locked = tab === "cars" && signedIn ? await request("/cars/mine/locked").catch(() => []) : [];

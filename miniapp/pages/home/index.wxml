@@ -98,23 +98,48 @@
       <text wx:if="{{stats.length}}" class="muted">积分和场均分按已确认的对局计算。</text>
       <text wx:if="{{stats.length && statsIndex === 0}}" class="muted">队长的车队至少确认一局完整八人名次后，计一次有效发车。</text>
     </view>
-    <view wx:if="{{stats.length && stats[statsIndex].achievements.length}}" class="card stack profile-achievements">
-      <view class="heading">我的成就 · {{stats[statsIndex].title}}</view>
-      <text class="muted">按成绩确认时间统计，连续 2、3、5 局解锁对应成就。</text>
-      <view wx:for="{{stats[statsIndex].achievements}}" wx:key="title" class="achievement-tile {{item.kind}}">
+    <view class="card stack profile-achievements">
+      <button class="compact" bindtap="toggleAchievementCenter">{{achievementCenterOpen ? '收起成就中心' : '查看成就中心'}}</button>
+      <block wx:if="{{achievementCenterOpen && achievementCenter}}">
+      <view class="heading">主成就 · {{achievementCenter.activeSeason || '赛季前累计'}}</view>
+      <text class="muted">连续 2、3、5 局解锁，连续纪录中断后保留已解锁档位。</text>
+      <view wx:for="{{achievementCenter.cards}}" wx:key="title" class="achievement-tile {{item.kind}}">
         <view class="achievement-head level-{{item.unlockedAt || 2}}"><template is="streakEmblem" data="{{kind:item.kind,tier:item.unlockedAt || 2}}" />
           <view><text>{{item.title}}</text><text class="muted achievement-description">{{item.description}}</text></view></view>
-        <view class="row"><text class="muted">当前 {{item.current}} 局</text><text class="muted">历史最长 {{item.best}} 局</text></view>
+        <view class="row"><text class="muted">当前 {{item.current}} 局</text><text class="muted">最长连续 {{item.best}} 局</text></view>
         <view class="achievement-track">
           <view wx:for="{{item.levels}}" wx:for-item="level" wx:key="goal" class="achievement-step level-{{level.goal}} {{level.unlocked ? 'unlocked' : ''}}">
             <template is="streakEmblem" data="{{kind:item.kind,tier:level.goal}}" /><text>{{level.goal}} 连</text><text class="muted">{{level.label}}</text>
           </view>
         </view>
       </view>
-      <view wx:if="{{stats[statsIndex].goldenDriver}}" class="achievement-tile driver">
+      <view wx:if="{{achievementCenter.goldenDriver}}" class="achievement-tile driver">
         <view class="achievement-head"><template is="driverEmblem" />
           <view><text>黄金车夫</text><text class="muted achievement-description">隐藏成就已解锁 · 累计带队完成 10 次有效发车</text></view></view>
       </view>
+      </block>
+      <block wx:if="{{achievementCenterOpen && achievementCenter}}">
+        <template wx:if="{{achievementCenter.sponsorPlace}}" is="sponsorAchievement" data="{{place:achievementCenter.sponsorPlace}}" />
+        <text wx:else class="muted">公共奖金池已确认的公开赞助累计排名前三可获得赞助商成就。</text>
+        <view class="heading">娱乐成就</view>
+        <view class="row"><text>毛之下</text><template wx:if="{{achievementCenter.belowMao}}" is="belowMaoFeather" data="{{earned:true}}" /><text wx:else class="muted">未解锁</text></view>
+        <view class="heading">展示设置</view>
+        <text class="muted">勾选后，其他玩家看不到该成就。</text>
+        <form bindsubmit="saveAchievementVisibility">
+          <checkbox-group name="hidden">
+            <label wx:for="{{achievementCenter.preferences}}" wx:key="key" class="row"><text>隐藏{{item.label}}</text><checkbox value="{{item.key}}" checked="{{item.hidden}}" disabled="{{achievementSaving}}" /></label>
+          </checkbox-group>
+          <button class="compact" form-type="submit" disabled="{{achievementSaving}}">保存展示设置</button>
+        </form>
+        <view class="heading">历史赛季成就</view>
+        <view wx:for="{{achievementCenter.history}}" wx:key="id" class="achievement-tile">
+          <view><text>{{item.name}}</text></view>
+          <template is="achievementBadges" data="{{badges:item}}" />
+        </view>
+        <text wx:if="{{!achievementCenter.history.length}}" class="muted">暂无已解锁成就的历史赛季。</text>
+      </block>
+      <view wx:if="{{achievementCenterOpen && achievementError}}" class="row"><text class="error">{{achievementError}}</text><button class="compact" bindtap="loadAchievementCenter">重试</button></view>
+      <text wx:elif="{{achievementCenterOpen && !achievementCenter}}" class="muted">加载中…</text>
     </view>
     <view class="card stack">
       <view class="row"><text>排行榜匿名</text><switch wx:if="{{leaderboardPrivacy}}" checked="{{leaderboardPrivacy.anonymous}}" disabled="{{privacyBusy}}" color="#a77657" bindchange="updateLeaderboardPrivacy" /></view>

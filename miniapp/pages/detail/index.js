@@ -1,3 +1,16 @@
+const registrationNotice = {
+  "intro": "请在报名之前阅读以下须知，确认能按赛程参赛后再报名。",
+  "sections": [
+    {"title": "正式报名与候补", "paragraphs": ["提交报名后，请查看页面显示的是「已报名」还是「候补中」。候补选手请留意赛事页面和群内通知，确认补位后再按通知入桌。"]},
+    {"title": "赛程与分桌", "paragraphs": ["报名截止时间、开赛时间和赛制以赛事详情页为准。分桌公布后，请查看自己的轮次和桌号，提前上线联系同桌。对局局数、积分、晋级人数及同分判定按本场赛制执行。"]},
+    {"title": "弃权与比赛纪律", "paragraphs": [
+      "<strong>如临时无法参赛，请尽早在赛事页提交弃权，或联系主办方。已分桌后需要换人，由主办方安排补位，请勿私下换人。</strong>",
+      "<strong>任一轮比赛进行期间，严禁无故中途退赛。</strong> 如遇断线、身体不适或其他突发情况，请尽快联系本桌队长或主办方说明。<strong>经主办方核实为无故中途退赛的，将封禁其平台账号，并移出赛事群聊。</strong>"
+    ]},
+    {"title": "成绩登记与确认", "paragraphs": ["每局结束后，请在赛事页登记实际名次。选手可填写自己的名次，本桌队长可协助本桌选手填写、更正或取消名次。全桌名次填齐后，由队长或赛事管理人员确认。如有争议，请在确认前提出。"]},
+    {"title": "奖金与奖品", "paragraphs": ["如赛事设有奖金或奖品，以赛事页公示的奖励方案为准。主办方按公示方案线下发放，平台登记奖励分配和发放状态。"]}
+  ]
+};
 const {shareDetail, shareLobby} = require("../../share-card");
 const {watchScores, versionedRefresh} = require("../../score-sync");
 const Dialog = require("../../vendor/vant/dialog/dialog").default;
@@ -16,7 +29,7 @@ function confirmAction({title,content,confirmText="确认",cancelText="取消",d
 }
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false },
+  data:{ registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false },
   onLoad(options) {
     if (!["cars","events"].includes(options.type) || !/^\d+$/.test(options.id || "")) {
       this.setData({ error:"记录地址无效" }); return;
@@ -93,6 +106,15 @@ Page({
         if(detail.scoringEnabled && round.status==="open") carActions.push({key:"confirm",label:"确认本局",disabled:carScores.length!==8||carScores.some(score=>!score.rank)});
         if(!detail.scoringEnabled || round.status==="confirmed") carActions.push({key:"disband",label:"解散车队"});
       } else if(activeCar && joined && !leaveBlocked) carActions.push({key:"leave",label:deferLeave?"下车":"退出约局"});
+      const results=(board?.results || []).map(row=>({...row,mine:row.playerId===me?.id}));
+      const finalTeams=(detail.teamStandings || []).filter(row=>row.advanced==null);
+      const legacyTeams=new Map((detail.teams || []).flatMap(team=>team.members.map(name=>[name,team.name])));
+      const teamsByName=new Map(finalTeams.map((team,index)=>[team.name,{...team,place:index+1,members:[]}]));
+      const unassigned=[];
+      for (const row of results) {
+        const team=teamsByName.get(row.teamName ?? legacyTeams.get(row.name));
+        (team?.members ?? unassigned).push(row);
+      }
       const achievementBadges = detail.achievementBadges || {};
       const achievementThemes = Object.fromEntries(Object.entries(achievementBadges).map(([id, badges]) => {
         const trim = badges.goldenDriver ? " achievement-driver-trim" : "";
@@ -133,14 +155,21 @@ Page({
         ],
         signupLabel:isCar?"":beijingTime(record.signupClosesAt).replace(" 开打",""),
         openDrawRound:this.data.openDrawRound ?? detail.rounds?.[detail.rounds.length-1]?.number ?? null,
-        history:(board?.history||[]).map(table=>({...table,key:table.stage+"-"+table.table})),
+        history:[...(board?.history||[])].sort((a,b)=>b.stage-a.stage||a.table-b.table)
+          .map(table=>({...table,key:table.stage+"-"+table.table})),
         members:(detail.members || []).map(member=>({...member,captain:member.id===record.captainId,
           removable:activeCar&&captain&&!hasDepartures&&member.id!==me.id})), rounds:[...(detail.rounds || [])].reverse().map(round=>({...round,
           playerCount:round.tables.reduce((total,table)=>total+table.seats.length,0),
           tables:round.tables.map(table=>({...table,mine:!!me&&table.seats.some(seat=>seat.playerId===me.id),
             seats:table.seats.map((seat,index)=>({...seat,teamStart:!!seat.teamName&&index>0&&seat.teamName!==table.seats[index-1].teamName}))}))
             .sort((a,b)=>Number(b.mine)-Number(a.mine))
-        })), drawIssue:detail.drawIssue || "", results:board?.results || [],
+        })), drawIssue:detail.drawIssue || "", results,
+        seating:detail.seating || null,
+        canInviteReserve:!isCar && !!detail.reserveInvitationsOpen && !!board?.organizer,
+        finalTeamStandings:[...teamsByName.values()], unassignedResults:unassigned,
+        roundSchedule:Object.entries(detail.roundStartsAt || {}).map(([number, time]) => ({number, time:beijingTime(time)})),
+        roundWaiting:!!board?.waitingForRound,
+        currentRoundStart:board?.roundStartsAt ? beijingTime(board.roundStartsAt) : "",
         desks:(board?.desks || []).filter(desk => desk.myTable || desk.canReplace || desk.seats.some(seat => seat.editable))
           .map(desk => ({ ...desk, reported:desk.seats.filter(seat=>seat.rank).length, ready:desk.open && desk.seats.length>0 && desk.seats.every(seat=>seat.rank), seats:desk.seats.map(seat => ({ ...seat, options:rankButtons(seat.rank,seat.occupiedRanks)
           })) })),
@@ -202,11 +231,30 @@ Page({
     wx.navigateTo({url:"/pages/home/index?tab=me"});
   },
   async join(event) {
-    if (this.data.busy) return;
+    if (this.data.busy || this.pendingRegistration) return;
     if (!wx.getStorageSync(sessionKey)) return this.openJoinLogin();
     const choice=event.currentTarget.dataset.teamAction;
     const team=choice==="join"?{teamId:this.data.joinableTeams[this.data.teamIndex]?.id}
       :choice==="create"?{teamName:event.detail.value.teamName.trim()}:undefined;
+    if (this.data.kind === "events") {
+      this.pendingRegistration = {choice, team};
+      this.setData({showRegistrationNotice:true});
+      return;
+    }
+    return this.submitJoin(choice, team);
+  },
+  cancelRegistrationNotice() {
+    this.pendingRegistration = null;
+    this.setData({showRegistrationNotice:false});
+  },
+  async confirmRegistrationNotice() {
+    const pending = this.pendingRegistration;
+    this.cancelRegistrationNotice();
+    if (!pending) return;
+    if (!wx.getStorageSync(sessionKey)) return this.openJoinLogin();
+    return this.submitJoin(pending.choice, pending.team);
+  },
+  async submitJoin(choice, team) {
     this.setData({ busy:true,error:"",pendingJoin:choice||"direct" });
     try {
       await request(this.path + (this.data.kind === "cars" ? "/join" : "/registration"),"POST",team);
@@ -227,6 +275,15 @@ Page({
         this.setData({busy:false,error:openRecruitingCar(error)?"":error.message});
       }
     } finally { this.setData({pendingJoin:""}); }
+  },
+  chooseEventTable(event) {
+    const {stage, table}=event.currentTarget.dataset;
+    return this.mutate(this.path+`/rounds/${stage}/table/${table}`,"PUT");
+  },
+  async fillEventTables(event) {
+    const {stage}=event.currentTarget.dataset;
+    if (await confirmAction({title:"补齐座位",content:"系统将为未选桌选手分配座位，已选桌位保留。"}))
+      return this.mutate(this.path+`/rounds/${stage}/fill-seats`,"POST");
   },
   toggleRoster() { this.setData({showRoster:!this.data.showRoster}); },
   toggleDrawRound(event) {
@@ -362,13 +419,29 @@ Page({
   },
   withdraw() {
     if(this.data.withdrawLabel==="取消报名") return this.mutate(this.path+"/registration","DELETE");
-    return confirmAction({title:"确认弃权",content:"晋级轮将按上一轮同桌名次递补。"})
+    return confirmAction({title:"确认弃权",content:"晋级轮将按上一轮各桌淘汰选手的总积分顺延递补。"})
       .then(approved=>{if(approved) return this.mutate(this.path+"/registration","DELETE");});
   },
+  async sendReserveInvitation(event) {
+    if (this.data.busy || this.data.reserveSending || !this.data.canInviteReserve) return;
+    const gameId = event.detail.value.gameId.trim();
+    if (!gameId) { this.setData({reserveError:"请填写受邀玩家的战网 ID"}); return; }
+    this.setData({reserveSending:true,reserveError:""});
+    try {
+      await request(this.path+"/reserve-invitations","POST",{gameId});
+      this.setData({reserveGameId:""});
+      wx.showToast({title:"替补邀请已发送"});
+    } catch(error) {
+      this.setData({reserveError:error.message});
+    } finally {
+      this.setData({reserveSending:false});
+    }
+  },
+  reserveIdChanged(event) { this.setData({reserveGameId:event.detail.value}); },
   async replaceEventSeat(event) {
     if(this.data.busy) return;
     const {desk,seat}=event.currentTarget.dataset;
-    const approved=await confirmAction({title:"确认选手无法参赛",confirmText:"确认补位",danger:true,content:"首轮优先使用报名候补，晋级轮按上一轮同桌名次递补。"});
+    const approved=await confirmAction({title:"确认选手无法参赛",confirmText:"确认补位",danger:true,content:"首轮优先使用报名候补，晋级轮按上一轮各桌淘汰选手的总积分顺延递补。"});
     if(approved) await this.mutate(this.path+"/scores/desks/"+desk+"/seats/"+seat+"/replace","POST");
   },
   confirmEvent(event) {

@@ -4,16 +4,21 @@
   <view class="tabs">
     <button class="{{mode === 'casual' ? 'primary' : ''}}" data-mode="casual" bindtap="select">日常车队</button>
     <button class="{{mode === 'competition' ? 'primary' : ''}}" data-mode="competition" bindtap="select">赛事积分</button>
+    <button class="{{mode === 'hosting' ? 'primary' : ''}}" data-mode="hosting" bindtap="select">开车排行</button>
   </view>
+  <picker wx:if="{{mode === 'hosting' && seasonOptions.length}}" range="{{seasonOptions}}"
+    range-key="name" value="{{seasonIndex}}" bindchange="selectSeason">
+    <view class="card row"><text>赛季</text><text>{{seasonOptions[seasonIndex].name}} ›</text></view>
+  </picker>
   <view class="card">
-    <text class="muted">展示前 100 条</text>
+    <text class="muted">{{mode === 'hosting' ? '每完成一局有效结算计一次发车' : '展示前 100 条'}}</text>
     <view wx:for="{{rows}}" wx:key="key" class="row leaderboard-row">
       <text class="status-pill">{{item.rank}}</text>
-      <view class="leaderboard-name"><text>{{item.name}}</text><text class="muted">{{item.games}} 局</text></view>
-      <text class="capacity-number">{{item.points}} 分</text>
+      <view class="leaderboard-name"><text>{{item.name}}</text><text wx:if="{{mode !== 'hosting'}}" class="muted">{{item.games}} 局</text></view>
+      <text class="capacity-number">{{mode === 'hosting' ? item.games + ' 次' : item.points + ' 分'}}</text>
     </view>
     <text wx:if="{{busy}}" class="muted">加载中…</text>
     <view wx:elif="{{error}}" class="stack"><text class="error">{{error}}</text><button bindtap="load">重试</button></view>
-    <text wx:elif="{{!rows.length}}" class="muted">暂无已确认的积分记录。</text>
+    <text wx:elif="{{!rows.length}}" class="muted">暂无已确认的{{mode === 'hosting' ? '发车' : '积分'}}记录。</text>
   </view>
 </view>

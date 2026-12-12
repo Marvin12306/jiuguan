@@ -10,7 +10,13 @@
     <view wx:elif="{{kind === 'wins'}}" class="solar-rays"></view>
   </view>
 </template>
+<template name="sponsorAchievement">
+  <view wx:if="{{place}}" class="achievement-badge sponsor sponsor-place-{{place}}">
+    <text>赞助商 · {{place === 1 ? '金元宝' : place === 2 ? '银锭' : '铜板'}}</text>
+  </view>
+</template>
 <template name="achievementBadges">
+  <template wx:if="{{badges.sponsorPlace}}" is="sponsorAchievement" data="{{place:badges.sponsorPlace}}" />
   <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><template is="streakEmblem" data="{{kind:'wins',tier:badges.wins}}" /><text>{{badges.wins}}连冠</text></view>
   <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><template is="streakEmblem" data="{{kind:'eighths',tier:badges.eighths}}" /><text>{{badges.eighths}}连八</text></view>
   <image wx:if="{{badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5}}" class="eighths-background-art"
