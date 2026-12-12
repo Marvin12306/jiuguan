@@ -41,6 +41,77 @@
 .profile-performance .metric { min-width:0; }
 .profile-logout { color:#ffb4a8; margin-top:12rpx; }
 
+/* Achievement display settings keep the selected primary and each toggle explicit. */
+.achievement-section-head {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:20rpx;
+}
+.achievement-section-head .muted { display:block; margin-top:4rpx; line-height:1.5; }
+.achievement-choice-state {
+  flex:none; padding:8rpx 18rpx; border:1px solid #8a6443; border-radius:999rpx;
+  color:#ffe3ae; background:#4a3423; font-size:24rpx; font-weight:700; line-height:1.3;
+}
+.achievement-primary-picker { display:flex; flex-direction:column; gap:14rpx; }
+.achievement-primary-option {
+  position:relative; padding:8rpx; border:4rpx solid transparent; border-radius:32rpx;
+  transition:border-color .18s ease,background-color .18s ease;
+}
+.achievement-primary-option.wins { --choice-crest:#ffda91; --choice-bg:#4a3026; }
+.achievement-primary-option.eighths { --choice-crest:#e7c1ff; --choice-bg:#3b2952; }
+.achievement-primary-option.is-selected {
+  border-color:var(--choice-crest); background:color-mix(in srgb,var(--choice-bg) 72%,#1c1522);
+}
+.achievement-primary-option .achievement-tile { box-sizing:border-box; }
+.achievement-primary-check {
+  position:absolute; z-index:3; top:20rpx; right:20rpx; display:flex; align-items:center; justify-content:center;
+  width:48rpx; height:48rpx; box-sizing:border-box; border:4rpx solid #b9a7ba; border-radius:50%;
+  color:transparent; background:#231a29; font-size:26rpx; font-weight:800;
+}
+.achievement-primary-option.is-selected .achievement-primary-check {
+  color:#2a1c10; border-color:var(--choice-crest); background:var(--choice-crest);
+}
+.achievement-primary-option.is-selected .achievement-head { padding-right:58rpx; }
+.achievement-display-heading { margin-top:14rpx; }
+.achievement-display-list { display:flex; flex-direction:column; }
+.achievement-display-item {
+  display:grid; grid-template-columns:104rpx minmax(0,1fr) auto; align-items:center; gap:20rpx;
+  min-height:148rpx; padding:18rpx 0; border-top:1rpx solid #ffffff1c;
+}
+.achievement-display-item:first-child { border-top:0; }
+.achievement-display-art {
+  display:flex; align-items:center; justify-content:center; width:104rpx; height:104rpx;
+  box-sizing:border-box; border:1rpx solid #5d4a5f; border-radius:24rpx; background:#241b2b;
+}
+.achievement-display-item.is-unlocked .achievement-display-art { border-color:#8a6a4a; background:#3a2a25; }
+.achievement-display-art .achievement-emblem { width:68rpx; height:68rpx; border-radius:18rpx; }
+.achievement-display-art .below-mao-feather { width:56rpx; height:72rpx; }
+.achievement-sponsor-art {
+  display:flex; align-items:center; justify-content:center; width:64rpx; height:64rpx;
+  border:2rpx solid currentColor; border-radius:50%; font-size:30rpx; font-weight:800;
+}
+.achievement-sponsor-art.sponsor-place-1 { color:#ffdc87; background:#4d3217; }
+.achievement-sponsor-art.sponsor-place-2 { color:#d8e8fa; background:#293647; }
+.achievement-sponsor-art.sponsor-place-3 { color:#f3c297; background:#442619; }
+.achievement-locked-mark { color:#a996aa; font-size:44rpx; font-weight:800; }
+.achievement-display-copy { min-width:0; }
+.achievement-display-title { display:block; font-size:30rpx; font-weight:700; }
+.achievement-display-status {
+  display:inline-block; margin-top:10rpx; padding:4rpx 16rpx; border:1rpx solid #5d4a5f;
+  border-radius:999rpx; color:#cdbbcd; font-size:22rpx; font-weight:700;
+}
+.achievement-display-item.is-unlocked .achievement-display-status {
+  color:#ffe3ae; border-color:#8a6443; background:#4a3423;
+}
+.achievement-switch {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-width:120rpx; min-height:96rpx;
+}
+.achievement-switch-state { margin-top:2rpx; color:#ffe3ae; font-size:22rpx; font-weight:700; line-height:1.2; }
+@media (max-width:360px) {
+  .achievement-section-head { flex-direction:column; gap:10rpx; }
+  .achievement-display-item { grid-template-columns:minmax(0,1fr) auto; gap:14rpx; }
+  .achievement-display-art { display:none; }
+}
+
 .mini-nav-indicator {
   position:absolute; top:5px; left:5px; height:50px; width:calc((100% - 10px) / 3);
   border-radius:13px; pointer-events:none;

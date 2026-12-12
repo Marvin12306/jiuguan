@@ -20,6 +20,31 @@ function achievements(record) {
   }))}));
 }
 
+const primaryAchievements = [
+  {key:"wins", title:"连冠", description:"连续第 1 名", kind:"wins"},
+  {key:"eighths", title:"连八", description:"连续第 8 名", kind:"eighths"}
+];
+const displayAchievements = [
+  {key:"goldenDriver", title:"黄金车夫", description:"累计带队完成 10 次有效发车"},
+  {key:"sponsor", title:"赞助商", description:"公共奖金池公开赞助累计排名前三"},
+  {key:"belowMao", title:"毛之下", description:"同局名次低于小毛大王"}
+];
+
+function achievementCenter(center) {
+  const hidden = new Set(center.hidden || []);
+  const primary = primaryAchievements.some(item => item.key === center.primary) ? center.primary : "wins";
+  const cards = achievements(center.streaks || center.casual).map(card => ({
+    ...card, key:card.kind, selected:card.kind === primary
+  }));
+  const displays = displayAchievements.map(item => {
+    const unlocked = item.key === "goldenDriver" ? Boolean(center.goldenDriver)
+      : item.key === "sponsor" ? center.sponsorPlace != null : Boolean(center.belowMao);
+    return {...item, unlocked, visible:!hidden.has(item.key)};
+  });
+  return {...center, primary, primaryName:primaryAchievements.find(item => item.key === primary).title,
+    cards, displays};
+}
+
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
   data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
@@ -36,30 +61,44 @@ Page({
     try {
       const center = await request("/me/achievements");
       if (revision !== this.revision || !this.data.achievementCenterOpen) return;
-      const hidden = center.hidden || [];
-      const preferences = Object.entries({wins:"连冠",eighths:"连八",goldenDriver:"黄金车夫",sponsor:"赞助商",belowMao:"毛之下"})
-        .map(([key,label]) => ({key,label,hidden:hidden.includes(key)}));
-      this.setData({achievementError:"", achievementCenter:{...center, cards:achievements(center.streaks || center.casual), preferences}});
+      this.setData({achievementError:"", achievementCenter:achievementCenter(center)});
     } catch(error) {
       if (revision === this.revision && this.data.achievementCenterOpen) this.setData({achievementError:error.message});
     }
   },
-  async saveAchievementVisibility(event) {
-    if (this.data.achievementSaving) return;
+  async saveAchievementDisplay(change) {
+    if (this.data.achievementSaving || !this.data.achievementCenter) return;
     const revision = this.revision;
-    const hidden = event.detail.value.hidden || [];
+    const center = this.data.achievementCenter;
+    const primary = change.primary || center.primary;
+    const hidden = center.displays
+      .filter(item => item.key === change.key ? !change.visible : !item.visible)
+      .map(item => item.key);
+    const previous = center;
+    const optimistic = achievementCenter({...center, primary, hidden});
     this.setData({achievementSaving:true});
     try {
-      await request("/me/achievements/visibility", "PUT", hidden);
+      await request("/me/achievements/display", "PUT", {primary, hidden});
       if (revision !== this.revision) return;
-      this.setData({belowMao:!!this.data.achievementCenter?.belowMao && !hidden.includes("belowMao")});
+      this.setData({achievementCenter:optimistic,
+        belowMao:!!optimistic.belowMao && !hidden.includes("belowMao")});
+      wx.showToast({title:change.primary ? `已展示${optimistic.primaryName}` : `${displayAchievements.find(item => item.key === change.key).title}已${change.visible ? "展示" : "隐藏"}`});
       await this.loadAchievementCenter();
-      wx.showToast({title:"设置已保存"});
     } catch(error) {
+      if (revision === this.revision) this.setData({achievementCenter:previous});
       wx.showToast({title:error.message,icon:"none"});
     } finally {
+      // 页面在请求期间刷新时也要释放本轮保存锁，否则重新进入后控件会一直禁用。
       this.setData({achievementSaving:false});
     }
+  },
+  selectPrimaryAchievement(event) {
+    const primary = event.currentTarget.dataset.key;
+    if (primary === this.data.achievementCenter?.primary) return;
+    return this.saveAchievementDisplay({primary});
+  },
+  toggleAchievementDisplay(event) {
+    return this.saveAchievementDisplay({key:event.currentTarget.dataset.key, visible:event.detail.value});
   },
   onLoad(options) { if(["me","events"].includes(options.tab)) this.setData({tab:options.tab}); },
   onShareAppMessage() { return shareLobby(this.data.tab); },
