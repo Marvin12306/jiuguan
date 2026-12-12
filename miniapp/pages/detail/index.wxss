@@ -144,7 +144,7 @@
   font-size: 22rpx;
 }
 .result-badge-line .achievement-badge .achievement-emblem { width: 25rpx; height: 25rpx; }
-.result-badge-line .achievement-badge .achievement-emblem::after { inset: 0; }
+.result-badge-line .achievement-badge:not(.wins) .achievement-emblem::after { inset: 0; }
 .result-first { background: linear-gradient(105deg, #503720, #28202d 70%); }
 .result-mine { box-shadow: inset 5rpx 0 #a993e2; }
 .result-medal-1 { background: #755020; color: #fff3d3; }

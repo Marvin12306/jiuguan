@@ -104,7 +104,10 @@
       <view class="heading">主成就 · {{achievementCenter.activeSeason || '赛季前累计'}}</view>
       <text class="muted">连续 2、3、5 局解锁，连续纪录中断后保留已解锁档位。</text>
       <view wx:for="{{achievementCenter.cards}}" wx:key="title" class="achievement-tile {{item.kind}}">
-        <view class="achievement-head level-{{item.unlockedAt || 2}}"><template is="streakEmblem" data="{{kind:item.kind,tier:item.unlockedAt || 2}}" />
+        <view class="achievement-head level-{{item.unlockedAt || 2}} {{item.unlockedAt ? (item.kind === 'wins' ? 'achievement-crown' : 'achievement-stars') : ''}}">
+          <template wx:if="{{item.kind === 'wins' && item.unlockedAt}}" is="sunPanorama" data="{{tier:item.unlockedAt}}" />
+          <template wx:if="{{item.kind === 'eighths' && item.unlockedAt}}" is="starPanorama" data="{{tier:item.unlockedAt}}" />
+          <template is="streakEmblem" data="{{kind:item.kind,tier:item.unlockedAt || 2}}" />
           <view><text>{{item.title}}</text><text class="muted achievement-description">{{item.description}}</text></view></view>
         <view class="row"><text class="muted">当前 {{item.current}} 局</text><text class="muted">最长连续 {{item.best}} 局</text></view>
         <view class="achievement-track">

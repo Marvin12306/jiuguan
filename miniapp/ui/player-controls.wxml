@@ -3,11 +3,9 @@
 </template>
 <template name="driverEmblem"><view class="achievement-emblem" aria-hidden="true"><view class="driver-wheel"></view></view></template>
 <template name="streakEmblem">
-  <view class="achievement-emblem {{kind === 'eighths' ? 'star-map-' + tier : ''}}" aria-hidden="true">
-    <block wx:if="{{kind === 'eighths'}}">
-      <view wx:for="{{tier === 5 ? [1,2,3,4,5,6,7,8,9] : tier === 3 ? [1,2,3,4,5,6] : [1,2,3]}}" wx:key="*this" class="streak-star star-{{item}}"></view>
-    </block>
-    <view wx:elif="{{kind === 'wins'}}" class="solar-rays"></view>
+  <view class="achievement-emblem" aria-hidden="true">
+    <image wx:if="{{kind === 'eighths'}}" class="eighths-rays" src="/assets/eighths-rays-{{tier}}.png" mode="aspectFit" aria-hidden="true" />
+    <image wx:elif="{{kind === 'wins'}}" class="solar-rays" src="/assets/crown-rays-{{tier}}.png" aria-hidden="true" />
   </view>
 </template>
 <template name="sponsorAchievement">
@@ -23,10 +21,20 @@
   <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><template is="driverEmblem" /><text>黄金车夫</text></view>
 </template>
 <template name="achievementBackdrop">
-  <image wx:if="{{(badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5)}}" class="eighths-background-art"
-    src="/assets/eighths-background-{{badges.eighths}}.png" mode="scaleToFill" aria-hidden="true" />
-  <image wx:if="{{(badges.wins === 2 || badges.wins === 3 || badges.wins === 5) && !badges.eighths}}" class="crown-background-art"
-    src="/assets/crown-background-{{badges.wins}}.png" mode="scaleToFill" aria-hidden="true" />
+  <template wx:if="{{badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5}}" is="starPanorama" data="{{tier:badges.eighths}}" />
+  <template wx:if="{{(badges.wins === 2 || badges.wins === 3 || badges.wins === 5) && !badges.eighths}}" is="sunPanorama" data="{{tier:badges.wins}}" />
+</template>
+<template name="starPanorama">
+  <view class="star-panorama" aria-hidden="true">
+    <image class="eighths-background-art" src="/assets/eighths-background-{{tier}}.png" mode="heightFix" />
+    <image class="eighths-orbit-art" src="/assets/eighths-orbit-{{tier}}.png" mode="heightFix" />
+  </view>
+</template>
+<template name="sunPanorama">
+  <view class="sun-panorama" aria-hidden="true">
+    <image class="crown-background-art" src="/assets/crown-background-{{tier}}.png" mode="heightFix" />
+    <image class="crown-orbit-art" src="/assets/crown-orbit-{{tier}}.png" mode="heightFix" />
+  </view>
 </template>
 <template name="ranks">
   <text wx:if="{{selectedRank}}" class="muted">再次点击已选名次可取消</text>
