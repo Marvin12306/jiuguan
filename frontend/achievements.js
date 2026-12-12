@@ -11,16 +11,14 @@ export const belowMaoFeather = achievement => achievement?.belowMao
 const solarRays = '<span class="solar-rays"></span>';
 const driverEmblem = '<span class="achievement-emblem" aria-hidden="true"><span class="driver-wheel"></span></span>';
 
-function achievementEmblem(type,level) {
-  const count=level===5?9:level===3?6:3;
-  const stars=type==="eighths"?Array.from({length:count},(_,i)=>`<span class="streak-star star-${i+1}"></span>`).join(""):"";
-  return `<span class="achievement-emblem${type==="eighths"?` star-map-${level}`:""}" aria-hidden="true">${type==="wins"?solarRays:stars}</span>`;
+function achievementEmblem(type) {
+  return `<span class="achievement-emblem" aria-hidden="true">${type==="wins"?solarRays:""}</span>`;
 }
 
 export function achievementTags(badges) {
   return [[badges?.wins,"连冠","wins"],[badges?.eighths,"连八","eighths"]]
     .filter(([level])=>achievementLevels.includes(level))
-    .map(([level,label,type])=>`<span class="achievement-badge ${type}" data-level="${level}">${achievementEmblem(type,level)}${level}${label}</span>`).join("")
+    .map(([level,label,type])=>`<span class="achievement-badge ${type}" data-level="${level}">${achievementEmblem(type)}${level}${label}</span>`).join("")
     +sponsorBadge(badges?.sponsorPlace)+(badges?.goldenDriver?`<span class="achievement-badge driver">${driverEmblem}黄金车夫</span>`:"");
 }
 
@@ -37,12 +35,12 @@ export function achievementCenter(achievements, playerName) {
     <section class="panel achievement-mode-panel achievement-modes achievement-combined"><h2>主成就</h2>
       <ul>${[["连冠","连续第 1 名",wins,"wins"],["连八","连续第 8 名",eighths,"eighths"]].map(([name,description,streak,type])=>`
         <li class="achievement-tile ${type}">
-          <div class="achievement-head" data-level="${streak.unlockedAt||2}">${achievementEmblem(type,streak.unlockedAt||2)}
+          <div class="achievement-head"${streak.unlockedAt ? " data-earned" : ""} data-level="${streak.unlockedAt||2}">${achievementEmblem(type)}
             <div><strong>${name}</strong><small>${description}</small></div>
           </div>
           <div class="achievement-streak"><small>当前 <b>${streak.current}</b> 局</small><small>最长连续 <b>${streak.best}</b> 局</small></div>
           <ul class="achievement-track" aria-label="${name}解锁档位">${achievementLevels.map(level=>`
-            <li data-unlocked="${level<=streak.unlockedAt}" data-level="${level}">${achievementEmblem(type,level)}<strong>${level} 连</strong><small>${level<=streak.unlockedAt?"已解锁":level===streak.nextGoal?"下一档":"未达成"}</small></li>`).join("")}</ul>
+            <li data-unlocked="${level<=streak.unlockedAt}" data-level="${level}">${achievementEmblem(type)}<strong>${level} 连</strong><small>${level<=streak.unlockedAt?"已解锁":level===streak.nextGoal?"下一档":"未达成"}</small></li>`).join("")}</ul>
         </li>`).join("")}</ul>
     ${achievements.goldenDriver?`<div class="achievement-tile driver profile-driver"><div class="achievement-head">
       ${driverEmblem}<div><strong>黄金车夫</strong><small>隐藏成就已解锁 · 累计带队完成 10 次有效发车</small></div>

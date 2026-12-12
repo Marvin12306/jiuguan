@@ -285,6 +285,9 @@ async function profile() {
       <div><strong>${copyablePlayerName(me.displayName,me.gameId)}${belowMaoFeather(stats.achievements?.hidden?.includes("belowMao") ? null : stats.achievements)}</strong><small>国服战网 ID · 点击名称复制</small></div>
       <div class="profile-id-actions"><button type="button" class="quiet" data-action="edit-profile-id" aria-expanded="false" aria-controls="profile-edit">修改</button></div></div>` +
     `<div class="stack profile-layout">
+      <nav class="profile-shortcuts" aria-label="个人快捷入口">
+        ${nav("me/cars","进行中车队","quiet")}${nav("me/invitations","我的邀请","quiet")}${nav("me/cases","我的反馈","quiet")}
+      </nav>
       <div class="profile-stat-grid">
         <fieldset class="mobile-stat-switch"><legend>战绩概览</legend>
           <div><label><input type="radio" name="profile-stats" value="casual" checked>日常车队</label>
@@ -323,7 +326,7 @@ async function profile() {
           <div class="actions"><button type="submit" class="primary" data-idle="保存新密码" data-busy="正在保存…">保存新密码</button></div>
         </form>
       </details>`}
-      <div class="mobile-profile-actions actions">${links}${action("logout","退出登录","quiet")}</div>
+      <div class="mobile-profile-actions actions">${action("logout","退出登录","quiet")}</div>
     </div>`;
 }
 

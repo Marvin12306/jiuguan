@@ -954,81 +954,6 @@ body.player-view .player-shell .tavern-mark {
 }
 .achievement-emblem::before,.achievement-emblem::after { content:""; position:absolute; pointer-events:none; }
 .achievement-emblem::before { inset:13%; }
-.eighths .achievement-emblem {
-  border-radius:32%;
-  background:
-    radial-gradient(ellipse at 18% 29%,#6377b563,transparent 57%),
-    radial-gradient(ellipse at 83% 70%,var(--emblem-warm),transparent 60%),
-    linear-gradient(145deg,#272947,#1c182e 70%,#24203a);
-  border-color:#bdade55e;
-  box-shadow:inset 0 0 0 1px #14112780;
-}
-.eighths .achievement-emblem::before {
-  content:"";
-  position:absolute;
-  inset:0;
-  pointer-events:none;
-  background:var(--eighths-emblem-arcs);
-  -webkit-mask-image:linear-gradient(118deg,transparent 6%,#000 29% 72%,transparent 94%);
-  mask-image:linear-gradient(118deg,transparent 6%,#000 29% 72%,transparent 94%);
-  animation:eighths-emblem-orbit 5.8s ease-in-out infinite alternate;
-}
-.eighths .achievement-emblem::after {
-  content:"";
-  position:absolute;
-  inset:1px;
-  border-radius:inherit;
-  pointer-events:none;
-  background:linear-gradient(123deg,transparent 33%,#cadbff16 47%,#f4daff28 51%,transparent 66%) 100% / 250% 100%;
-  animation:eighths-emblem-sheen 7.4s ease-in-out infinite;
-}
-@keyframes eighths-emblem-orbit {
-  from { opacity:.48; transform:translate(-1%,1%) rotate(-5deg); }
-  to { opacity:.93; transform:translate(1%,-1%) rotate(5deg); }
-}
-@keyframes eighths-emblem-sheen {
-  0%,22% { opacity:0; background-position:100%; }
-  47% { opacity:.78; }
-  76%,100% { opacity:0; background-position:0%; }
-}
-@media (prefers-reduced-motion:reduce) {
-  .eighths .achievement-emblem::before,.eighths .achievement-emblem::after { animation:none; }
-}
-.eighths .streak-star {
-  position:absolute;
-  width:var(--star-size);
-  height:var(--star-size);
-  background:radial-gradient(circle,#fff 0 12%,var(--star-ink) 48%,#a8b7ec 100%);
-  transform:translate(-50%,-50%);
-  clip-path:polygon(50% 0,59% 39%,92% 50%,59% 61%,50% 100%,41% 61%,8% 50%,41% 39%);
-  animation:star-map-twinkle 4.8s ease-in-out infinite;
-}
-@keyframes star-map-twinkle {
-  0%,100% { opacity:.55; transform:translate(-55%,-45%) scale(.8); }
-  49% { opacity:1; transform:translate(-42%,-58%) scale(1.08); }
-}
-.eighths .star-map-2 .star-1 { left:33%; top:61%; --star-size:21%; --star-ink:#dceaff; animation-delay:-0.6s; }
-.eighths .star-map-2 .star-2 { left:66%; top:37%; --star-size:21%; --star-ink:#dceaff; animation-delay:-1.2s; }
-.eighths .star-map-2 .star-3 { left:50%; top:73%; --star-size:21%; --star-ink:#dceaff; animation-delay:-1.8s; }
-.eighths .star-map-3 .star-1 { left:31%; top:34%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-0.6s; }
-.eighths .star-map-3 .star-2 { left:71%; top:62%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-1.2s; }
-.eighths .star-map-3 .star-3 { left:22%; top:56%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-1.8s; }
-.eighths .star-map-3 .star-4 { left:46%; top:74%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-2.4s; }
-.eighths .star-map-3 .star-5 { left:60%; top:25%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-3.0s; }
-.eighths .star-map-3 .star-6 { left:80%; top:39%; --star-size:18%; --star-ink:#d4dfff; animation-delay:-3.6s; }
-.eighths .star-map-5 .star-1 { left:28%; top:51%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-0.6s; }
-.eighths .star-map-5 .star-2 { left:73%; top:48%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-1.2s; }
-.eighths .star-map-5 .star-3 { left:16%; top:65%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-1.8s; }
-.eighths .star-map-5 .star-4 { left:39%; top:26%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-2.4s; }
-.eighths .star-map-5 .star-5 { left:48%; top:72%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-3.0s; }
-.eighths .star-map-5 .star-6 { left:56%; top:17%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-3.6s; }
-.eighths .star-map-5 .star-7 { left:63%; top:76%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-4.2s; }
-.eighths .star-map-5 .star-8 { left:82%; top:33%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-4.8s; }
-.eighths .star-map-5 .star-9 { left:85%; top:70%; --star-size:16%; --star-ink:#e6dcff; animation-delay:-5.4s; }
-@media (prefers-reduced-motion:reduce) {
-  .eighths .streak-star { animation:none; }
-}
-.achievement-track li[data-unlocked="false"] .streak-star { animation:none; }
 .achievement-track li[data-unlocked="false"] .achievement-emblem { filter:grayscale(1); opacity:.66; }
 
 .profile-password summary { font-weight:700; cursor:pointer; }
@@ -1386,223 +1311,6 @@ body.player-view .player-shell .tavern-mark {
   border-radius:8px;
 }
 
-.eighths .star-map-2 {
-  --emblem-warm:#6966b663;
-  --eighths-emblem-arcs:
-    radial-gradient(ellipse 30% 38% at 48% 40%,transparent 93%,#8eacf34a 96%,#d1e0ffb8 98%,transparent 100%);
-}
-.eighths .star-map-3 {
-  --emblem-warm:#a46fa66a;
-  --eighths-emblem-arcs:
-    radial-gradient(ellipse 32% 30% at 43% 51%,transparent 93%,#79aef447 96%,#a9e1ffb8 98%,transparent 100%),
-    radial-gradient(ellipse 29% 32% at 60% 49%,transparent 93%,#ae8ef350 96%,#e5cbffb8 98%,transparent 100%);
-}
-.eighths .star-map-5 {
-  --emblem-warm:#bc79666b;
-  --eighths-emblem-arcs:
-    radial-gradient(ellipse 39% 35% at 50% 48%,transparent 94%,#ac99ff54 96%,#e5d4ffa8 98%,transparent 100%),
-    radial-gradient(ellipse 23% 26% at 40% 54%,transparent 93%,#a499f05c 96%,#d9cfffbc 98%,transparent 100%),
-    radial-gradient(ellipse 25% 28% at 62% 45%,transparent 93%,#ffd19959 96%,#ffddaebd 98%,transparent 100%);
-}
-
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="2"]) {
-  --eighths-art:url("/eighths-background-2.png");
-  --eighths-poster:url("/eighths-poster-2.png");
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="3"]) {
-  --eighths-art:url("/eighths-background-3.png");
-  --eighths-poster:url("/eighths-poster-3.png");
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="5"]) {
-  --eighths-art:url("/eighths-background-5.png");
-  --eighths-poster:url("/eighths-poster-5.png");
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths)::before {
-  background:
-    linear-gradient(90deg,#181320df 0%,#18132070 34%,transparent 66%),
-    var(--eighths-art) center / 100% 100% no-repeat;
-  animation:none;
-}
-@media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths)::before {
-    background-image:linear-gradient(90deg,#181320df 0%,#18132070 34%,transparent 66%),var(--eighths-poster);
-  }
-}
-
-/* Championship light is warmer and more directional than the eighth-place sky. */
-.wins .achievement-emblem {
-  background:
-    radial-gradient(circle at 50% 50%,transparent 53%,#e9bb705c 57%,transparent 63%),
-    conic-gradient(from 14deg,#342236,#79504a,#2c2030,#623947,#342236);
-  box-shadow:inset 0 0 0 1px #171221,inset 0 0 9px #ed9e4f59;
-}
-/* The bright disc masks the inner ends of the corona rays. */
-.wins .achievement-emblem::before {
-  inset:8%;
-  border-radius:50%;
-  background:
-    radial-gradient(circle at 46% 42%,#fff7da 0 17%,#ffdb97 25%,#ed9a51 34%,#a3462b 39%,transparent 43%);
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths)) {
-  background:linear-gradient(104deg,#201c29 10%,#292031 59%,#372533);
-  --crown-glow:#e8a05158;
-  --crown-warmth:#ad483b36;
-  --solar-origin:80% 105%;
-  --solar-radius:17%;
-  --solar-loop:78% 74%;
-  --solar-edge:#ffd08d9e;
-  --crown-trails:
-    radial-gradient(circle at 106% -90%,transparent calc(28% - 1px),#a8bded36 28%,transparent calc(28% + 1px));
-  --crown-cycle:9s;
-  --crown-embers:
-    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
-    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
-    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="3"]):not(:has(.achievement-badge.eighths)) {
-  --crown-glow:#ffd06b74;
-  --crown-warmth:#b5573d55;
-  --solar-origin:73% 103%;
-  --solar-radius:23%;
-  --solar-loop:68% 62%;
-  --solar-edge:#ffe3a1c0;
-  --crown-trails:
-    radial-gradient(circle at 106% -90%,transparent calc(21% - 1px),#a8bded36 21%,transparent calc(21% + 1px)),
-    radial-gradient(circle at 106% -90%,transparent calc(35% - 1px),#e7b18f55 35%,transparent calc(35% + 1px));
-  --crown-cycle:7.8s;
-  --crown-embers:
-    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
-    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
-    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
-    radial-gradient(circle at 23% 25%,#fff2bb 0 .9px,transparent 3px),
-    radial-gradient(circle at 57% 43%,#adcaff 0 .55px,transparent 1.6px),
-    radial-gradient(circle at 84% 25%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="5"]):not(:has(.achievement-badge.eighths)) {
-  --crown-glow:#ffe89791;
-  --crown-warmth:#e21e794a;
-  --solar-origin:69% 104%;
-  --solar-radius:28%;
-  --solar-loop:61% 44%;
-  --solar-edge:#fff1b8df;
-  --crown-trails:
-    radial-gradient(circle at 106% -90%,transparent calc(18% - 1px),#a8bded36 18%,transparent calc(18% + 1px)),
-    radial-gradient(circle at 106% -90%,transparent calc(29% - 1px),#e7b18f55 29%,transparent calc(29% + 1px)),
-    radial-gradient(circle at 106% -90%,transparent calc(42% - 1px),#f5d8a94a 42%,transparent calc(42% + 1px));
-  --crown-cycle:6.3s;
-  --crown-embers:
-    radial-gradient(circle at 14% 63%,#fff2bb 0 .9px,transparent 3px),
-    radial-gradient(circle at 39% 21%,#adcaff 0 .55px,transparent 1.6px),
-    radial-gradient(circle at 68% 68%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
-    radial-gradient(circle at 23% 25%,#fff2bb 0 .9px,transparent 3px),
-    radial-gradient(circle at 57% 43%,#adcaff 0 .55px,transparent 1.6px),
-    radial-gradient(circle at 84% 25%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px),
-    radial-gradient(circle at 33% 79%,#fff2bb 0 .9px,transparent 3px),
-    radial-gradient(circle at 79% 77%,#adcaff 0 .55px,transparent 1.6px),
-    radial-gradient(circle at 93% 51%,#ffcf9f 0 .75px,#d381604d 1.4px,transparent 2.5px);
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
-  background:
-    radial-gradient(ellipse at var(--solar-loop),transparent 14%,var(--crown-warmth) 15%, transparent 17%),
-    radial-gradient(circle at var(--solar-origin),#342029 var(--solar-radius),var(--solar-edge) calc(var(--solar-radius) + 1%),transparent calc(var(--solar-radius) + 3%)),
-    radial-gradient(ellipse at var(--solar-origin),var(--crown-glow),transparent 69%),
-    radial-gradient(ellipse at 91% 67%,var(--crown-warmth),transparent 54%);
-  background-size:112% 112%;
-  animation:crown-radiance var(--crown-cycle) ease-in-out infinite alternate;
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after {
-  content:"";
-  position:absolute;
-  z-index:-1;
-  top:1px; bottom:1px; left:1px; right:1px;
-  pointer-events:none;
-  border-radius:inherit;
-  background-image:var(--crown-embers), var(--crown-trails);
-  background-repeat:no-repeat;
-  animation:crown-embers 5.6s ease-in-out -1.5s infinite;
-}
-@keyframes crown-radiance {
-  from { opacity:.48; background-position:8% 42%; }
-  to { opacity:.84; background-position:35% 55%; }
-}
-@keyframes crown-embers {
-  0%,100% { opacity:.3; transform:translateY(2px); }
-  46% { opacity:.88; transform:translateY(-2px); }
-}
-@media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before,
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { animation:none; opacity:.47; }
-}
-
-:is(.wins[data-level="2"],.wins [data-level="2"]) .achievement-emblem { border-color:#bb7954; }
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem {
-  border-color:#ecc17a;
-  box-shadow:inset 0 0 0 2px #3b2430, inset 0 0 0 3px #eab56d70;
-}
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem {
-  border-color:#ffe3a3;
-  background:
-    radial-gradient(circle at 50% 50%,transparent 51%,#ffe7aa79 56%,transparent 67%),
-    conic-gradient(from 12deg,#50374e,#aa7352,#33283e,#78583f,#50374e);
-  box-shadow:inset 0 0 0 1px #7d493b,0 0 7px #f5bc617d;
-}
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::before {
-  background:
-    radial-gradient(circle at 46% 42%,#fff9de 0 19%,#ffe1a1 27%,#ffb85f 35%,#b54a36 41%,transparent 45%);
-}
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::after {
-  inset:24%;
-  border:1px solid #fff0b580;
-  border-radius:50%;
-}
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::before {
-  inset:5%;
-  background:
-    radial-gradient(circle,#fffbe2 0 19%,#ffe0a1 27%,#ff914e 34%,#bd4d45 40%,transparent 44%);
-}
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::after {
-  inset:17%;
-  border:1px solid #ffe7b59e;
-  border-radius:50%;
-  box-shadow:0 0 5px #ffbf6580;
-}
-
-/* Solar emblems use separate motion from the roster background. */
-.wins .achievement-emblem::before {
-  animation:solar-disc-breathe 4.8s ease-in-out infinite;
-}
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::before {
-  animation:solar-corona-turn 16s linear infinite;
-}
-:is(.wins[data-level="3"],.wins [data-level="3"]) .achievement-emblem::after {
-  animation:solar-ring-breathe 4.5s ease-in-out -1s infinite;
-}
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::before {
-  animation:solar-corona-turn 11s linear infinite;
-}
-:is(.wins[data-level="5"],.wins [data-level="5"]) .achievement-emblem::after {
-  animation:solar-ring-breathe 3.6s ease-in-out -.8s infinite;
-  box-shadow:0 0 5px #ffbf6580,inset 0 0 0 2px #ffdd8e45;
-}
-@keyframes solar-disc-breathe {
-  0%,100% { transform:scale(.91); opacity:.78; }
-  48% { transform:scale(1.04); opacity:1; }
-}
-@keyframes solar-corona-turn {
-  from { transform:rotate(0deg); }
-  to { transform:rotate(360deg); }
-}
-@keyframes solar-ring-breathe {
-  0%,100% { opacity:.35; transform:scale(.9); }
-  50% { opacity:.88; transform:scale(1.14); }
-}
-.wins .achievement-track li[data-unlocked="false"] .achievement-emblem::before,
-.wins .achievement-track li[data-unlocked="false"] .achievement-emblem::after { animation:none; }
-@media (prefers-reduced-motion:reduce) {
-  .wins .achievement-emblem::before,
-  .wins .achievement-emblem::after { animation:none !important; }
-}
-
 .car-roster-heading {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
   margin-bottom:12px;
@@ -1688,22 +1396,95 @@ body.player-view .player-shell .tavern-mark {
   .player-shell .profile-driver::before { animation:none; }
 }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="2"]) { --crown-background-art:url("/crown-background-2.png"); }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="3"]) { --crown-background-art:url("/crown-background-3.png"); }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="5"]) { --crown-background-art:url("/crown-background-5.png"); }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before {
+/* Both sky layers share a 68% focal point. Fit their height without stretching. */
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="2"]),
+.wins .achievement-head[data-level="2"] {
+  --streak-sky:url("/crown-background-2.png");
+  --streak-motion:url("/crown-orbit-2.png");
+  --achievement-accent:#e79a65;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="3"]),
+.wins .achievement-head[data-level="3"] {
+  --streak-sky:url("/crown-background-3.png");
+  --streak-motion:url("/crown-orbit-3.png");
+  --achievement-accent:#ffce72;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="5"]),
+.wins .achievement-head[data-level="5"] {
+  --streak-sky:url("/crown-background-5.png");
+  --streak-motion:url("/crown-orbit-5.png");
+  --achievement-accent:#ff9978;
+}
+/* When both streaks are earned, the constellation stays behind both badges. */
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="2"]),
+.eighths .achievement-head[data-level="2"] {
+  --streak-sky:url("/eighths-poster-2.png");
+  --streak-motion:url("/eighths-background-2.png");
+  --achievement-accent:#87b8e4;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="3"]),
+.eighths .achievement-head[data-level="3"] {
+  --streak-sky:url("/eighths-poster-3.png");
+  --streak-motion:url("/eighths-background-3.png");
+  --achievement-accent:#bc9ef7;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="5"]),
+.eighths .achievement-head[data-level="5"] {
+  --streak-sky:url("/eighths-poster-5.png");
+  --streak-motion:url("/eighths-background-5.png");
+  --achievement-accent:#efc3b3;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths),
+.achievement-tile.eighths .achievement-head[data-earned] { --sky-base:#110f22; }
+@media (prefers-reduced-motion:no-preference) {
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths)::after,
+  .achievement-tile.eighths .achievement-head[data-earned]::after {
+    content:"";
+    position:absolute;
+    inset:1px;
+    border-radius:inherit;
+    pointer-events:none;
+    z-index:-1;
+    background:
+      radial-gradient(ellipse at 56% 80%,#6543e540,transparent 30%),
+      radial-gradient(ellipse at 46% 22%,#65c4fa35,transparent 28%);
+    background-size:140% 125%;
+    animation:nebula-drift 9s ease-in-out infinite alternate;
+  }
+}
+@keyframes nebula-drift {
+  from { background-position:80% 0; opacity:.4; }
+  to { background-position:12% 100%; opacity:1; }
+}
+.achievement-tile:is(.wins,.eighths) .achievement-head[data-earned] {
+  position:relative;
+  isolation:isolate;
+  min-height:68px;
+  padding:10px;
+  border-radius:8px;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge:is(.wins,.eighths)),
+.achievement-tile:is(.wins,.eighths) .achievement-head[data-earned] {
+  text-shadow:0 1px 3px #100c1c,0 0 5px #100c1c;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge:is(.wins,.eighths))::before,
+.achievement-tile:is(.wins,.eighths) .achievement-head[data-earned]::before {
+  content:"";
+  position:absolute;
   inset:1px;
+  border-radius:inherit;
+  pointer-events:none;
+  z-index:-1;
   background:
-    linear-gradient(90deg,#1d1520d9 0%,#1d15204d 39%,transparent 69%),
-    var(--crown-background-art) center / 100% 100% no-repeat #281c28;
-  opacity:1;
+    linear-gradient(90deg,#171120cc 0%,#17112091 42%,transparent 63% 73%,#160f22cc 92%),
+    var(--streak-motion) 68% center / auto 100% no-repeat,
+    var(--streak-sky) 68% center / auto 100% no-repeat var(--sky-base,#181220);
   animation:none;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::after { content:none; }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):not(:has(.achievement-badge.eighths))::before { background-image:none; }
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge:is(.wins,.eighths))::before,
+  .achievement-tile:is(.wins,.eighths) .achievement-head[data-earned]::before { --streak-motion:none; }
 }
-
 
 .below-mao-feather {
   position:relative;
@@ -1778,70 +1559,144 @@ body.player-view .player-shell .tavern-mark {
   background:linear-gradient(140deg,var(--crest-bg),#231b2d 64%);
 }
 .achievement-tile:is(.wins,.eighths) .achievement-track li { padding-block:7px; }
-.achievement-tile.eighths .achievement-track li[data-unlocked="false"] .achievement-emblem::before,
-.achievement-tile.eighths .achievement-track li[data-unlocked="false"] .achievement-emblem::after {
-  animation:none;
+
+/* The constellation art stays upright within each polished gem. */
+.eighths[data-level="2"],.eighths [data-level="2"] {
+  --crest-edge:#87b8e4;
+  --gem-tone:#263d69;
+  --gem-light:#81cbff69;
+  --gem-ink:#e2f4ff;
+  --gem-period:5.8s;
+  --gem-rays:url("/eighths-rays-2.png");
+}
+.eighths[data-level="3"],.eighths [data-level="3"] {
+  --crest-edge:#bc9ef7;
+  --gem-tone:#3b2866;
+  --gem-light:#b594ff85;
+  --gem-ink:#f1e6ff;
+  --gem-period:4.9s;
+  --gem-rays:url("/eighths-rays-3.png");
+}
+.eighths[data-level="5"],.eighths [data-level="5"] {
+  --crest-edge:#efc3b3;
+  --gem-tone:#55285d;
+  --gem-light:#fd9cd992;
+  --gem-ink:#ffe9ce;
+  --gem-period:4.2s;
+  --gem-rays:url("/eighths-rays-5.png");
+}
+.player-shell .achievement-badge.eighths[data-level] {
+  color:var(--gem-ink);
+  border-color:var(--crest-edge);
+  background:linear-gradient(115deg,var(--gem-tone),#17142c 84%);
+}
+.eighths .achievement-emblem {
+  box-sizing:border-box;
+  border:1px solid var(--crest-edge);
+  border-radius:30%;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 15% 0%,#a5caff52,transparent 57%),
+    radial-gradient(ellipse at 84% 94%,var(--gem-light),transparent 64%),
+    linear-gradient(135deg,var(--gem-tone),#100f28 65%);
+  box-shadow:inset 0 1px 1px #ffffff69,0 0 4px var(--gem-light);
+}
+.eighths .achievement-emblem::before {
+  background:var(--gem-rays) center / contain no-repeat;
+  inset:0;
+  width:100%;
+  height:100%;
+  animation:constellation-glow var(--gem-period) ease-in-out infinite alternate;
+}
+.eighths .achievement-emblem::after {
+  inset:0;
+  background:linear-gradient(112deg,transparent 32%,#f7f9ff45 50%,transparent 68%);
+  transform:translateX(-100%);
+  animation:constellation-glint 7s ease-in-out infinite;
+}
+@keyframes constellation-glow {
+  from { opacity:.83; transform:scale(.96); }
+  to { opacity:1; transform:scale(1); }
+}
+@keyframes constellation-glint {
+  0%,32% { transform:translateX(-100%); }
+  62%,100% { transform:translateX(100%); }
+}
+.eighths .achievement-head:not([data-earned]) .achievement-emblem { filter:grayscale(1); opacity:.66; }
+.eighths .achievement-head:not([data-earned]) .achievement-emblem::before,
+.eighths .achievement-head:not([data-earned]) .achievement-emblem::after,
+.eighths [data-unlocked="false"] .achievement-emblem::before,
+.eighths [data-unlocked="false"] .achievement-emblem::after { animation:none; }
+@media (prefers-reduced-motion:reduce) {
+  .eighths .achievement-emblem::before,.eighths .achievement-emblem::after { animation:none; }
 }
 
-/* Layered corona: narrow primary rays and a shorter, softer secondary halo. */
-.wins .achievement-emblem { isolation:isolate; }
-.solar-rays {
-  position:absolute;
-  inset:2%;
-  z-index:-1;
-  border-radius:50%;
-  pointer-events:none;
-  --sun-ray-color:#ffbf72;
-  --sun-ray-step:45deg;
-  --sun-ray-duration:18s;
+/* Separate the rotating rays from the stationary polished solar core. */
+.wins[data-level="2"], .wins [data-level="2"] {
+  --sun-metal:#ec985e;
+  --sun-lens:#ff9c38;
+  --sun-enamel:#532d20;
+  --sun-period:26s;
+  --sun-rays:url("/crown-rays-2.png");
 }
-.solar-rays::before,.solar-rays::after {
+.wins[data-level="3"], .wins [data-level="3"] {
+  --sun-metal:#ffda81;
+  --sun-lens:#ffe359;
+  --sun-enamel:#53361b;
+  --sun-period:21s;
+  --sun-rays:url("/crown-rays-3.png");
+}
+.wins[data-level="5"], .wins [data-level="5"] {
+  --sun-metal:#ffab85;
+  --sun-lens:#ff6240;
+  --sun-enamel:#632039;
+  --sun-period:17s;
+  --sun-rays:url("/crown-rays-5.png");
+}
+.player-shell .achievement-badge.wins[data-level] {
+  --crest-edge:var(--sun-metal);
+  color:#ffe7b4;
+  background:linear-gradient(110deg,var(--sun-enamel),#241623 85%);
+  border-color:color-mix(in srgb,var(--sun-metal) 70%,#442438);
+}
+.wins .achievement-emblem {
+  border:0;
+  border-radius:50%;
+  background:radial-gradient(circle,var(--sun-enamel) 20%,transparent 70%);
+  box-shadow:none;
+}
+.wins .solar-rays {
+  position:absolute;
+  inset:-2%;
+  background:var(--sun-rays) center / contain no-repeat;
+  animation:sun-turn var(--sun-period) linear infinite;
+}
+.wins .achievement-emblem::before {
+  inset:30%;
+  z-index:1;
+  border-radius:50%;
+  background:radial-gradient(circle at 36% 30%,#ffffef 5%,#fff3ad 25%,var(--sun-lens) 57%,#962a20 89%);
+  box-shadow:0 0 0 1px #6e3126,0 0 5px var(--sun-lens),inset 0 0 0 1px #fff5c4b0;
+  animation:sun-glow 4s ease-in-out infinite alternate;
+}
+.wins .achievement-emblem::after { content:none; }
+:is(.wins[data-level="5"], .wins [data-level="5"]) .achievement-emblem::after {
   content:"";
-  position:absolute;
-  inset:0;
-  border-radius:50%;
-  pointer-events:none;
+  inset:34%;
+  z-index:2;
+  background:#fffdd9;
+  clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
 }
-.solar-rays::before {
-  background:repeating-conic-gradient(from 3deg,transparent 0deg,#e38d4e55 2deg,var(--sun-ray-color) 3.5deg,#ffe5b1b8 4.6deg,#d7824c55 6deg,transparent 8deg var(--sun-ray-step));
-  -webkit-mask-image:radial-gradient(circle,transparent 27%,#000b 34%,#000 41%,#000a 54%,#0004 65%,transparent 73%);
-  mask-image:radial-gradient(circle,transparent 27%,#000b 34%,#000 41%,#000a 54%,#0004 65%,transparent 73%);
-  animation:solar-corona-turn var(--sun-ray-duration) linear infinite;
-}
-.solar-rays::after {
-  background:repeating-conic-gradient(from 17deg,transparent 0deg,#ffca8769 3deg,#ffe6a1b8 5deg,#eea16460 7deg,transparent 10deg var(--sun-ray-step));
-  -webkit-mask-image:radial-gradient(circle,transparent 29%,#000b 38%,#0006 47%,#0002 54%,transparent 60%);
-  mask-image:radial-gradient(circle,transparent 29%,#000b 38%,#0006 47%,#0002 54%,transparent 60%);
-  animation:solar-disc-breathe 5.2s ease-in-out infinite;
-}
-.wins[data-level="3"] .solar-rays,.wins [data-level="3"] .solar-rays { --sun-ray-step:36deg; --sun-ray-color:#ffe3a0; --sun-ray-duration:15s; }
-.wins[data-level="5"] .solar-rays,.wins [data-level="5"] .solar-rays { --sun-ray-step:30deg; --sun-ray-color:#fff0be; --sun-ray-duration:12s; }
+@keyframes sun-turn { to { transform:rotate(360deg); } }
+@keyframes sun-glow { from { opacity:.85; } to { opacity:1; transform:scale(1.08); } }
+.wins .achievement-track [data-unlocked="false"] .solar-rays,
+.wins .achievement-track [data-unlocked="false"] .achievement-emblem::before { animation:none; }
 @media (prefers-reduced-motion:reduce) {
-  .solar-rays::before,.solar-rays::after { animation:none; }
+  .wins .solar-rays,.wins .achievement-emblem::before { animation:none; }
 }
-.achievement-track li[data-unlocked="false"] .solar-rays::before,.achievement-track li[data-unlocked="false"] .solar-rays::after { animation:none; }
 
 .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
   box-shadow:inset 2px 0 #dfad6d,inset -2px 0 #b6a1ef,inset 0 0 0 1px #d8b9df42;
-}
-
-/* Material contrast keeps the sun and the star field legible at badge size. */
-.achievement-badge.wins .achievement-emblem {
-  border-color:#e5ad718c;
-  background:
-    radial-gradient(circle at 38% 33%,#9a614d75,transparent 69%),
-    linear-gradient(155deg,#4b2e31,#241d29 78%);
-  box-shadow:inset 0 0 0 1px #1c1626,0 0 4px #f4a35742;
-}
-.achievement-badge.eighths .achievement-emblem {
-  border-color:#b5b4ec94;
-  box-shadow:inset 0 0 0 1px #18182e,0 0 4px #ac9ef34a;
-}
-.achievement-badge.wins .solar-rays {
-  filter:drop-shadow(0 0 1px #f4bd7570);
-}
-.achievement-badge.eighths .streak-star {
-  background:radial-gradient(circle,#fffefa 0 20%,var(--star-ink) 53%,#9ba9e2 94%);
 }
 
 .event-card-champion {

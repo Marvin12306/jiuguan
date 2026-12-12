@@ -34,3 +34,59 @@
     text-align:center;
   }
 }
+
+.profile-shortcuts { display:none; }
+
+@media (max-width:760px) {
+  .player-shell :is(main,.stack,.panel,.card,.row > div,.grid > *) { min-width:0; }
+  .player-shell :is(input:not([type=radio],[type=checkbox]),select,textarea) {
+    max-width:100%;
+    font-size:16px;
+  }
+  .player-shell .actions > :is(.btn,button) {
+    max-width:100%;
+    min-height:44px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    text-align:center;
+  }
+  body.player-view .player-shell .mobile-profile-banner {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:1fr auto;
+    align-items:end;
+    min-height:clamp(116px,32vw,160px);
+    column-gap:8px;
+  }
+  .mobile-profile-banner a { grid-area:1 / 2 / 3; min-height:44px; align-self:end; }
+  .player-shell .mobile-profile-id { padding:12px; }
+  .mobile-profile-id small { font-size:12px; color:var(--muted); }
+  .mobile-profile-id .profile-mark { border:1px solid #bb895b80; border-radius:50%; }
+  .profile-layout .profile-shortcuts {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px;
+  }
+  .profile-shortcuts a { min-height:44px; padding:6px 2px; font-size:14px; text-align:center; }
+  .profile-layout .mobile-stat-switch { margin:4px 0 0; padding:0; border:0; }
+  .mobile-stat-switch div { padding:4px; border-radius:13px; background:#191320; }
+  .mobile-stat-switch label { background:transparent; }
+  .mobile-stat-switch label:has(:focus-visible) { outline:2px solid white; }
+  .mobile-stat-switch input { position:absolute; opacity:0; }
+  .profile-stat-grid .profile-stat-card { padding:10px; }
+  .profile-stat-card h2 { display:none; }
+  .profile-stat-card dl { margin:0; gap:6px; }
+  .profile-stat-card dl > div { padding:9px 6px; text-align:center; }
+  .profile-stat-card dd { font-size:clamp(17px,4.8vw,22px); line-height:1.3; }
+  .profile-layout .profile-stat-note { margin:0; font-size:13px; line-height:1.55; }
+  .profile-layout .mobile-profile-actions { display:grid; }
+  .player-shell .profile-layout details > summary { min-height:44px; line-height:44px; }
+}
+@media (min-width:360px) and (max-width:760px) {
+  .profile-stat-card dl { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:359px) {
+  body.player-view .player-shell { padding-inline:max(9px,env(safe-area-inset-left)) max(9px,env(safe-area-inset-right)); }
+  .player-shell .mobile-profile-id { gap:6px; padding:9px; }
+  .profile-shortcuts a { font-size:13px; }
+}
