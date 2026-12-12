@@ -84,7 +84,13 @@
       <text class="muted">网页登录时可使用战网 ID {{profile.gameId}} 和已设置的密码。</text>
     </view>
     <view class="card profile-performance">
-      <view class="heading">战绩概览</view>
+      <view class="stats-heading">
+        <view class="heading">战绩概览</view>
+        <picker wx:if="{{seasons.length}}" class="stats-season" mode="selector" range="{{seasons}}" range-key="name"
+          value="{{seasonIndex}}" disabled="{{statsBusy || seasons.length === 1}}" bindchange="selectStatsSeason" aria-label="选择战绩赛季">
+          <view class="stats-selection"><text>{{seasons[seasonIndex].name}}</text><view wx:if="{{seasons.length > 1}}" class="stats-chevron"></view></view>
+        </picker>
+      </view>
       <view wx:if="{{stats.length}}" class="stats-tabs">
         <button wx:for="{{stats}}" wx:key="title" class="stats-tab {{statsIndex === index ? 'stats-tab-selected' : ''}}" aria-pressed="{{statsIndex === index}}" data-index="{{index}}" bindtap="selectStats">{{item.title}}</button>
       </view>
@@ -93,10 +99,13 @@
           <text class="value">{{item.value}}</text><text class="muted">{{item.label}}</text>
         </view>
       </view>
-      <text wx:elif="{{statsError}}" class="error">{{statsError}}</text>
-      <button wx:if="{{statsError}}" class="compact" bindtap="load">重试</button>
-      <text wx:if="{{stats.length}}" class="muted">积分和场均分按已确认的对局计算。</text>
-      <text wx:if="{{stats.length && statsIndex === 0}}" class="muted">队长的车队至少确认一局完整八人名次后，计一次有效发车。</text>
+      <text wx:if="{{statsBusy}}" class="muted">正在更新战绩…</text>
+      <view wx:elif="{{statsError}}" class="row">
+        <text class="error">{{statsError}}</text>
+        <button class="compact" bindtap="retryStats">重试</button>
+      </view>
+      <text wx:elif="{{stats.length && !stats[statsIndex].games}}" class="muted">所选范围暂无已确认的{{statsIndex === 0 ? '日常' : '赛事'}}战绩。</text>
+      <text wx:if="{{stats.length}}" class="muted stats-help">{{statsIndex === 0 ? '八人车每完整结算一局，队长记一次发车。' : '仅统计已确认的对局，同一赛事在所选范围内计一次参赛。'}}</text>
     </view>
     <view id="achievement-center" class="card stack profile-achievements">
       <button class="compact" bindtap="toggleAchievementCenter">{{achievementCenterOpen ? '收起成就中心' : '查看成就中心'}}</button>

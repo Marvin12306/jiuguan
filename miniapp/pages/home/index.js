@@ -47,7 +47,7 @@ function achievementCenter(center) {
 
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
+  data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, seasonIndex:0, seasons:[], statsBusy:false, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
   async toggleAchievementCenter() {
     if (this.data.achievementCenterOpen) {
       this.setData({achievementCenterOpen:false, achievementCenter:null});
@@ -120,7 +120,7 @@ Page({
     this.setData({ busy:true, error:"", sessionRetry:false });
     try {
       if (tab === "me") {
-        if (!signedIn) { this.setData({ profile:null, stats:[], achievementCenterOpen:false, achievementCenter:null }); return; }
+        if (!signedIn) { this.setData({ profile:null, stats:[], seasons:[], seasonIndex:0, statsBusy:false, achievementCenterOpen:false, achievementCenter:null }); return; }
         const profile=await request("/me");
         if(revision!==this.revision) return;
         this.setData({profile, webLogin:null,webLoginStatusError:"",leaderboardPrivacy:null, profileMark:Array.from(profile.displayName||"酒")[0], statsError:""});
@@ -128,17 +128,9 @@ Page({
         request("/me/leaderboard-privacy").then(privacy=>{
           if(revision===this.revision) this.setData({leaderboardPrivacy:privacy});
         }).catch(()=>{});
-        let stats;
-        try {stats=await request("/me/stats");}
-        catch(error) {
-          if(revision===this.revision) this.setData({stats:[],statsError:error.message});
-          return;
-        }
+        const selected = this.data.seasons[this.data.seasonIndex]?.id || "all";
+        await this.loadStats(selected, true);
         if (revision !== this.revision) return;
-        this.setData({ profile, belowMao:!!stats.achievements?.belowMao && !stats.achievements?.hidden?.includes("belowMao"), stats:[
-          { title:"日常车队", metrics:metrics(stats.casual,"发车次数",stats.carsHosted ?? "—","对局次数") },
-          { title:"赛事战绩", metrics:metrics(stats.competition,"参赛场次",stats.eventsPlayed) }
-        ] });
         if (this.data.achievementCenterOpen) this.loadAchievementCenter();
       } else {
         const items = await request("/" + tab);
@@ -187,6 +179,43 @@ Page({
     } finally {
       this.setData({privacyBusy:false});
     }
+  },
+  async loadStats(id, refreshOptions=false) {
+    const revision = this.revision;
+    const attempt = this.statsAttempt = (this.statsAttempt || 0) + 1;
+    const valid = () => revision === this.revision && attempt === this.statsAttempt;
+    this.retryStatsId = id;
+    this.setData({statsBusy:true,statsError:""});
+    try {
+      const [stats, list] = await Promise.all([
+        request("/me/stats?season="+encodeURIComponent(id)),
+        refreshOptions ? request("/seasons").catch(()=>null) : null
+      ]);
+      if (!valid()) return;
+      const seasons = list ? [{id:"all",name:"全部累计"}, ...list.map(row=>({
+        id:String(row.id),name:row.endsAt==null?"当前赛季 · "+row.name:row.name
+      }))] : this.data.seasons.length ? this.data.seasons : [{id:"all",name:"全部累计"}];
+      const seasonIndex = seasons.findIndex(row=>row.id===id);
+      if (seasonIndex<0) throw new Error("赛季已变化，请重试");
+      this.setData({seasons, seasonIndex,
+        statsError:refreshOptions && !list ? "赛季列表加载失败" : "",
+        ...(refreshOptions ? {belowMao:!!stats.achievements?.belowMao && !stats.achievements?.hidden?.includes("belowMao")} : {}),
+        stats:[
+          {title:"日常车队",games:stats.casual.games,metrics:metrics(stats.casual,"发车次数",stats.carsHosted,"对局次数")},
+          {title:"赛事战绩",games:stats.competition.games,metrics:metrics(stats.competition,"参赛场次",stats.eventsPlayed)}
+        ]});
+    } catch(error) {
+      if (valid()) this.setData({statsError:error.message || "战绩加载失败"});
+    } finally {
+      if (valid()) this.setData({statsBusy:false});
+    }
+  },
+  retryStats() { return this.loadStats(this.retryStatsId || "all", true); },
+  selectStatsSeason(event) {
+    const index = Number(event.detail.value);
+    const choice = this.data.seasons[index];
+    if (!choice || this.data.statsBusy || index===this.data.seasonIndex) return;
+    return this.loadStats(choice.id);
   },
   selectStats(event) { this.setData({statsIndex:Number(event.currentTarget.dataset.index)}); },
   toggleEditId() { this.setData({editingId:!this.data.editingId,idError:""}); },
@@ -284,7 +313,7 @@ Page({
   },
   async forgetSession() {
     clearSession();
-    this.setData({editingId:false,webLogin:null,webLoginOpen:false,webLoginError:"",statsIndex:0});
+    this.setData({editingId:false,webLogin:null,webLoginOpen:false,webLoginError:"",statsIndex:0,seasonIndex:0,seasons:[],stats:[],statsBusy:false});
     this.resetWechatFlow();
     await this.load();
   }

@@ -189,3 +189,14 @@
 }
 .lobby-champion > text { flex:none; }
 .lobby-champion-copy { min-width:0; overflow-wrap:anywhere; font-weight:650; }
+.stats-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.stats-heading .heading { flex:none; margin:0; }
+.stats-season { min-width:0; max-width:64%; }
+.stats-selection {
+  display:flex; align-items:center; min-height:44px; gap:10px; padding:0 12px;
+  box-sizing:border-box; border:1px solid #896251; border-radius:12px;
+  color:#ffdfb0; background:#302333; font-size:14px;
+}
+.stats-selection text { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.stats-chevron { flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
+.stats-help { display:block; margin-top:6px; line-height:1.6; }
