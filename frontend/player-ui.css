@@ -268,3 +268,487 @@
 .profile-stat-status { margin:0; color:#ffda9b; }
 .profile-stat-status:empty { display:none; }
 .profile-stat-grid[aria-busy=true] .profile-stat-card { opacity:.65; }
+
+/* 个人主页 */
+.player-pass {
+  padding:clamp(14px,3vw,30px); margin-bottom:12px; border:1px solid #946647;
+  background:linear-gradient(90deg,#141327eb,transparent 76%),linear-gradient(0deg,#141327ad,transparent 55%),url("/tavern-journal.jpg") 66% 50%/cover;
+  border-radius:22px; box-shadow:inset 0 0 0 4px #26182245;
+}
+.pass-top,.pass-owner { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.pass-top h1 { margin:0; font-size:clamp(20px,3vw,32px); color:#fff0ce; }
+.pass-owner { margin-top:clamp(22px,5vw,56px); }
+.pass-owner > div { flex:1; min-width:0; overflow-wrap:anywhere; color:#ffdfab; font-size:clamp(16px,2vw,22px); }
+.pass-owner small { display:block; margin-top:4px; color:#d8c5cd; font-size:14px; }
+.pass-mark {
+  display:grid; place-items:center; flex:none; width:clamp(40px,6vw,68px); aspect-ratio:1;
+  border:1px solid #f2bb73; border-radius:50%; background:linear-gradient(145deg,#8c563b,#342039);
+  box-shadow:inset 0 0 0 4px #36202b80; color:#ffdfa4; font-size:clamp(20px,3vw,32px); font-weight:800;
+}
+.player-shell .player-pass .quiet { padding:6px 12px; min-height:44px; background:#291d2dd9; }
+.profile-report {
+  display:grid; gap:14px; padding:clamp(12px,2vw,24px); border:1px solid #785663;
+  background:linear-gradient(155deg,#392739,#221929 76%); border-radius:20px; min-width:0;
+}
+.profile-report .profile-season select { width:auto; max-width:100%; justify-self:end; opacity:1; }
+.profile-report .profile-season select:disabled { appearance:none; padding-inline:16px; background:#50352e; color:#ffdc9d; }
+.profile-report .profile-stat-card { background:#1f1727; box-shadow:none; border-color:#533c51; }
+.profile-report .profile-stat-card dl > div { background:#302235; text-align:center; border-radius:12px; }
+.profile-report .profile-stat-card dl > div:nth-child(2) { order:-1; background:linear-gradient(140deg,#67412e,#432c31); }
+.profile-report .profile-stat-card dl > div:nth-child(2) dt { color:#ffe2b4; }
+.profile-report .profile-stat-card dl > div:nth-child(3) { order:-1; }
+.profile-report .profile-stat-note { font-size:13px; line-height:1.6; }
+@media(min-width:761px) {
+  .profile-layout .profile-shortcuts { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .profile-layout .profile-shortcuts a { text-align:center; }
+  .profile-layout .profile-edit:not(.is-editing), .profile-layout .desktop-profile-copy { display:none; }
+  .profile-layout .mobile-profile-actions { display:flex; justify-content:end; }
+}
+@media(max-width:760px) {
+  .profile-report .profile-stat-card { padding:0; border:0; background:none; }
+  .profile-report .profile-stat-card dl { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .profile-report .profile-stat-card dl > div { padding:clamp(8px,3.1vw,12px) 2px; }
+  .profile-report .profile-stat-card dt { font-size:14px; }
+  .profile-report .profile-stat-card dd { margin-top:6px; }
+  .profile-report .profile-season h2 { font-size:17px; }
+  .profile-report .profile-season select { font-size:14px; }
+}
+
+/* 玩家端通用配色与操作层级 */
+body.player-view {
+  --ink:#fff2d9; --muted:#ccbfd1; --gold:#f4c276; --edge:#5b455c;
+  --paper:#2b2134; --night:#17131f; color:var(--ink);
+  background-color:var(--night); scroll-padding-bottom:100px;
+}
+.player-shell main { min-width:0; }
+body.player-view .player-shell main :is(.panel,.card) {
+  border-radius:18px; border-color:#72567099;
+  box-shadow:0 8px 24px #100c171f,inset 0 1px #fff5da08;
+}
+.player-shell main .panel { background-color:var(--paper); }
+.player-view .player-shell main :is(.btn,button):not(.copy-player-name,.rank-choice,.el-button) {
+  border-radius:11px; min-height:44px; transition:background-color .15s,box-shadow .15s;
+}
+.player-view .player-shell main :is(.btn,button).primary:not(:disabled),
+.player-view .event-own-seat .rank-picker:not([open]) summary {
+  text-shadow:none; color:#291a20; background:linear-gradient(#ffdc97,#f4c276); border:1px solid #ffda9d;
+  box-shadow:0 3px 10px #140c1b44,inset 0 1px #fff1c088; font-weight:750;
+}
+.player-view .player-shell :is(button,.btn):not(:disabled):active { box-shadow:inset 0 3px 8px #180f2280; }
+.player-shell :is(.live-form,.event-create-form,.auth-form,.reward-form,.profile-layout) :is(input:not([type=checkbox],[type=radio]),textarea,select) {
+  border-radius:11px; color:var(--ink); background-color:#1e1828; border-color:#715777;
+}
+.player-shell :is(input:not([type=checkbox],[type=radio]),textarea,select):focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.player-shell :is(.page-head,.hall-hero,.event-stage) h1 { letter-spacing:.015em; line-height:1.22; }
+.player-shell main :is(.page-head,.hall-hero,.event-stage) p { line-height:1.6; }
+.player-shell main :is(.tag,.badge) { font-weight:650; }
+.player-shell .hall-empty {
+  display:grid; place-items:center; min-height:132px; text-align:center; padding:24px;
+  color:var(--muted); border:1px dashed #896b84; border-radius:18px;
+  background:radial-gradient(ellipse at top,#57394d60,transparent 80%),#211b29;
+}
+.player-shell .hall-empty::before { content:""; width:46px; height:2px; background:linear-gradient(90deg,transparent,var(--gold),transparent); }
+.player-shell .recruiting-card,.player-shell .locked-card {
+  background:linear-gradient(135deg,#3a2a3f,#241b2d); border-top:2px solid #ae8059;
+}
+.player-shell .locked-card { border-top-color:#75bbaa; }
+.player-shell .recruiting-card p { overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.player-shell .tavern-progress { accent-color:var(--gold); height:6px; }
+.player-shell .event-hall { --scene:url("/event-art-dragon.jpg"); }
+body.player-view .player-shell .event-hall .event-card {
+  background:var(--panel-fill); border-color:#69617a;
+}
+.player-shell .event-hall .event-card {
+  display:flex; flex-direction:column; align-items:stretch; gap:12px; padding:16px; overflow:hidden;
+}
+.player-shell .event-hall .event-card[data-art="1"] { --scene:url("/event-art-stag.jpg"); }
+.player-shell .event-hall .event-card[data-art="2"] { --scene:url("/event-art-tide.jpg"); }
+.player-shell .event-hall .event-card .event-card-top {
+  display:flex; align-items:center; justify-content:space-between; margin:-16px -16px 0; padding:12px 16px;
+  background:linear-gradient(90deg,#101126e0,#12112833),var(--scene) center 42%/cover;
+  min-height:76px; border-bottom:1px solid #eac0873b;
+}
+.event-kind { font-size:14px; font-weight:650; color:#ffe5ba; text-shadow:0 1px 4px #110f18; }
+.player-shell .event-hall .event-card .tag { color:#f5e5fa; background:#302638; border:1px solid #937d9b; }
+.player-shell .event-hall .event-card .tag.good { background:#183d38; border-color:#508f79; color:#a7efd2; }
+.player-shell .event-hall .event-card[data-phase=running] .tag { background:#54371e; color:#ffdb96; border-color:#c69856; }
+.player-shell .event-hall .event-card h3 { margin:0; font-size:18px; line-height:1.4; }
+.player-shell .event-hall .event-card p { margin:3px 0 0; color:var(--muted); font-size:14px; }
+.player-shell .event-hall .card-dates { margin-top:auto; }
+.player-shell .event-hall .card-dates > span { background:#15192f; }
+.player-shell .event-hall .card-dates strong { font-size:14px; font-variant-numeric:tabular-nums; }
+@media(hover:hover) {
+  body.player-view .player-shell main a.card:hover { border-color:#bf925f; box-shadow:0 6px 22px #0003; }
+  .player-shell .btn.primary:hover,.player-shell button.primary:not(:disabled):hover { filter:brightness(1.06); }
+}
+
+/* 比赛进行中与最终排名 */
+.match-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin:0 0 18px; }
+.match-head>div { display:flex; gap:10px; align-items:center; flex-wrap:wrap; min-width:0; }
+.match-head h1 { font-size:30px; margin:0; overflow-wrap:anywhere; }
+.match-tools { order:2; }
+.match-tools [data-toggle-match] { display:none; }
+.player-shell .event-report { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; }
+.player-shell .event-report > h2 { grid-area:1 / 1; margin:0; font-size:18px; }
+.report-rules { grid-area:1 / 2; color:#ffdbab; font-size:14px; }
+.report-rules[open] { grid-area:auto; grid-column:1/-1; }
+.report-rules summary { display:flex; align-items:center; justify-content:end; min-height:44px; cursor:pointer; }
+.report-rules summary::after { content:"⌄"; margin-left:6px; }
+.report-rules[open] summary::after { content:"⌃"; }
+.player-shell .event-report > :is(.event-desk,p) { grid-column:1/-1; min-width:0; margin:0; }
+.player-shell .event-desk > summary { min-height:44px; padding:10px 12px; line-height:24px; }
+.player-shell .event-desk .score-progress { margin:0 0 12px; }
+.player-shell .event-desk .score-progress .car-capacity { margin:0 0 5px; font-size:14px; }
+.player-shell .event-desk .score-progress progress { display:block; margin:0; }
+.player-shell .event-report .event-game-steps { padding:12px; gap:6px; }
+.player-shell .event-game-steps li { flex:1 0 auto; text-align:center; }
+.player-shell .event-game-steps small { display:inline; margin-left:4px; }
+.player-shell .tag.seat-marker {
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+  min-height:0; height:22px; padding:0 6px; border-radius:6px;
+  font-size:12px; font-weight:700; line-height:1; white-space:nowrap;
+  background:#113839; border:1px solid #438a7e; color:#b4f6dc; text-shadow:none;
+}
+.player-shell .tag.seat-captain {
+  color:#ffdfa2; border-color:#b68649; background:#48311d;
+}
+.player-shell .tag.seat-table { margin-inline-start:8px; vertical-align:middle; }
+.player-shell .tag.seat-table::before {
+  content:""; width:6px; height:6px; margin-right:5px; border-radius:50%; background:#7aeac2;
+}
+.player-shell .event-seat-name { gap:3px 6px; }
+.seat-id-tail { display:inline-block; max-width:100%; vertical-align:baseline; }
+@media(min-width:521px) {
+  .event-report .score-entry:not(:has([data-action^="event-replace:"])) .event-seat-name { grid-column:1/3; }
+}
+@media(max-width:420px) {
+  .event-seat-name > strong:has(.name-sponsor) { font-size:13px; }
+  .event-seat-name .below-mao-feather { margin-inline:3px 0; }
+  .event-seat-name .name-sponsor { margin-inline-start:2px; }
+}
+.player-shell .event-seat-name .seat-roles {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0;
+}
+.player-shell .seat-roles:empty { display:none; }
+.player-shell .seat-roles .achievement-badge { margin:0; }
+@media(max-width:760px) {
+  .player-shell .event-seat-name .seat-roles { flex-basis:100%; }
+}
+.player-shell .event-report .score-entry:not(.event-own-seat)::before { opacity:.56; }
+.player-shell .event-report .score-entry.event-own-seat { border-color:#daaf75; outline:1px solid #ffd288; }
+.player-view .player-shell .event-report .rank-picker:not([data-registered=true]) summary {
+  background:#242b43; color:#f4f1ff; border-color:#767892;
+}
+.player-view .player-shell .event-report .rank-picker:not([data-registered=true]) summary:hover { background:#363d5b; }
+.player-view .player-shell .score-entry .rank-picker summary { min-height:44px; font-weight:650; }
+.player-shell .score-entry :is(.event-score-state,.rank-picker) { font-variant-numeric:tabular-nums; }
+.player-shell .score-entry .event-score-state { padding:5px 8px; border-radius:8px; color:#f4e7fc; background:#241a2df2; }
+.player-shell .event-final-scores > h2 { margin-top:0; }
+.player-shell .event-result-points { font-variant-numeric:tabular-nums; }
+.player-shell .event-report .event-desk[open] { background:#1e1727; border-color:#69506a; }
+
+/* 榜单和个人荣誉 */
+#app[data-page=leaderboard] main { max-width:920px; margin-inline:auto; }
+.player-shell .ranking-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:5px; background:#1d1726; border:1px solid #554351; border-radius:15px; }
+.player-view .player-shell main .ranking-tabs .btn { background:none; box-shadow:none; border-color:transparent; color:var(--muted); }
+.player-view .player-shell main .ranking-tabs .btn.primary { background:linear-gradient(#ffdc97,#f4c276); border-color:#ffda9d; color:#291a20; }
+.rank-summary,.rank-personal { display:flex; align-items:center; gap:12px; }
+.rank-summary { flex-wrap:wrap; margin:12px 0; font-variant-numeric:tabular-nums; }
+.rank-personal { flex:1 1 330px; flex-wrap:wrap; }
+.rank-personal button { margin-left:auto; }
+.rank-personal strong,.ranking-list .ranking-points { color:#ffda98; font-size:17px; }
+.rank-personal span:last-of-type { border-left:1px solid #68617a; padding-left:12px; }
+.player-shell .ranking-list { padding:10px 14px; }
+.player-shell .ranking-list :is(li,.rank-columns) {
+  display:grid; grid-template-columns:42px minmax(0,1fr) 14% 16%;
+  align-items:center; gap:8px; font-variant-numeric:tabular-nums; padding:10px 8px;
+}
+.player-shell .ranking-list.hosting-list :is(li,.rank-columns) { grid-template-columns:42px minmax(0,1fr) minmax(72px,16%); }
+.ranking-list :is(.rank-columns,li) > :first-child { text-align:center; }
+.ranking-list :is(.rank-columns,li) > :nth-child(n+3) { text-align:right; }
+.ranking-list li { min-height:56px; border-color:#ffffff1c; }
+.rank-columns,.ranking-list li small { color:var(--muted); font-size:14px; }
+.player-shell .ranking-list li[data-place] .ranking-place {
+  width:32px; justify-self:center; background:transparent; color:#c7c7df;
+}
+.ranking-list [data-place="1"] { --medal:#ffcd68; --shine:#fff2ba; }
+.ranking-list [data-place="2"] { --medal:#b2c6ea; --shine:#f3f8ff; }
+.ranking-list [data-place="3"] { --medal:#dc9264; --shine:#ffdbad; }
+.player-shell .ranking-list li:is([data-place="1"],[data-place="2"],[data-place="3"]) .ranking-place {
+  height:34px; padding-bottom:3px; color:#271c23;
+  background:linear-gradient(115deg,var(--medal),var(--shine) 45%,var(--medal) 48% 82%,var(--shine));
+  clip-path:polygon(0 0,27% 10%,50% 0,73% 10%,100% 0,91% 72%,50% 100%,9% 72%);
+}
+.player-shell .ranking-list [data-my-rank] {
+  background:linear-gradient(95deg,#67453499,#47344877); border-radius:10px; box-shadow:inset 3px 0 #ffcb77;
+}
+.player-shell .ranking-list [data-my-rank]:focus { outline:2px solid #ffda98; }
+.ranking-list [data-my-rank] .tag { margin-inline-start:6px; }
+.player-shell .achievement-guide summary { color:#f4cf98; cursor:pointer; min-height:44px; padding:10px 0; }
+.player-shell .pool-totals dd { font-size:clamp(20px,3vw,32px); font-variant-numeric:tabular-nums; }
+.player-shell .pool-totals>div:first-child { background:linear-gradient(120deg,#5b3d30,#412935); border-color:#a4784e; }
+.player-shell .pool-stat-link { min-height:44px; display:flex; align-items:center; gap:8px; }
+.player-shell .pool-leaderboard-list li:first-child { background:linear-gradient(90deg,#5e403855,transparent); }
+@media(min-width:761px) {
+  .player-shell .pass-top .btn { display:none; }
+  .player-shell .hall-hero,.player-shell .event-stage { min-height:clamp(220px,19vw,280px); }
+  .player-shell .event-hall .event-stage { background-position:65% 66%; }
+  .player-shell .event-hall .event-card .mobile-event-progress { display:block; margin:0; }
+}
+@media(max-width:760px) {
+  html:has(.player-view) { scroll-padding-block-end:calc(92px + env(safe-area-inset-bottom)); }
+  .player-shell .match-head { display:block; margin-bottom:12px; }
+  .player-shell .match-head h1 { font-size:20px; line-height:1.4; }
+  .match-head .match-tools { justify-content:space-between; gap:4px; margin-bottom:6px; }
+  .player-shell .match-tools [data-toggle-match] { display:inline-flex; }
+  .player-view .player-shell .match-tools .quiet { display:flex; align-items:center; background:transparent; border:none; padding:6px 4px; font-size:14px; color:#ffd69f; box-shadow:none; }
+  .match-head + .event-detail-grid #match-links:not(.expanded) { display:none; }
+  .player-shell .event-report { padding:6px 9px 10px; gap:4px; }
+  .player-shell .event-report > h2 { font-size:16px; }
+  .player-shell .event-report .event-report-body { padding:0 7px 8px; }
+  .player-shell .event-report .event-desk > summary { padding:9px 8px; }
+  .player-shell .event-desk .score-progress { margin-bottom:8px; }
+  .player-shell .event-game-steps small { display:block; margin:0; }
+  .player-shell .event-hall .event-card .event-card-top { margin:-11px -11px 0; padding:10px 12px; min-height:clamp(54px,13vw,76px); }
+  .player-shell .event-hall .event-card .event-card-top + div { display:block; }
+  .player-shell .event-hall .event-card .card-dates { margin:0; }
+  .player-shell .ranking-list { padding:6px; }
+  .player-shell main .rank-summary { padding:8px 10px; gap:8px; font-size:14px; }
+  .rank-personal { gap:7px; }
+  .rank-personal span:last-of-type { padding-left:7px; }
+  .rank-personal strong,.ranking-list .ranking-points { font-size:15px; }
+  .rank-personal button { padding:6px; font-size:13px; }
+  .player-shell .ranking-list.hosting-list :is(li,.rank-columns) { grid-template-columns:32px minmax(0,1fr) 72px; }
+  .player-shell .ranking-list :is(li,.rank-columns) { grid-template-columns:32px minmax(0,1fr) 42px 58px; gap:5px; padding:9px 4px; font-size:14px; }
+  .player-shell .ranking-list .ranking-place { width:30px; height:30px; }
+  .player-shell .ranking-list small { font-size:13px; }
+  .player-view .player-shell .ranking-tabs .btn { font-size:14px; padding-inline:3px; }
+  #app[data-page=leaderboard] .page-head { position:relative; }
+  #app[data-page=leaderboard] .page-head .actions { position:absolute; right:10px; top:10px; width:auto; display:flex; }
+  #app[data-page=leaderboard] .page-head h1 { padding-inline-end:84px; font-size:23px; }
+  .player-shell .hall-empty { font-size:15px; line-height:1.6; padding:20px 14px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .player-view :is(.mobile-nav-indicator,.player-shell *,.player-shell *::before,.player-shell *::after) {
+    transition:none!important; animation:none!important; scroll-behavior:auto!important;
+  }
+}
+.player-view .player-shell .event-own-seat .rank-picker summary span { text-shadow:none; }
+.player-shell .event-report .rank-picker[open] .rank-picker-panel { background:#22182b; }
+.player-shell .score-entry:has(.rank-picker[open]) { scroll-margin-block:18px 100px; }
+.player-shell .event-hall .event-card .cardfoot { border-top:none; padding-top:0; }
+@media(prefers-reduced-transparency:reduce) {
+  .player-view .mobile-nav,.player-view .player-shell .panel { backdrop-filter:none; background-color:var(--paper); }
+}
+.player-view .player-shell .match-tools [data-sync-retry][hidden] { display:none; }
+.player-shell .rank-picker { scroll-margin-block:12px; }
+
+/* 赛事大厅 · 庆典主画面与分主题卡面 */
+.player-shell .event-hall .event-stage {
+  --cup-scene:linear-gradient(90deg,#181025ec,#21142bd6 29%,#20122a55 50%,transparent 66%),
+    url("/event-art-cup.jpg") 58% 47%/cover no-repeat;
+  background:var(--cup-scene);
+  min-height:clamp(236px,22vw,320px);
+}
+.player-shell .event-hall .event-card .event-card-top { align-items:flex-end; }
+.player-shell .event-hall .event-card .event-kind {
+  font-size:13px; line-height:1.5; padding:3px 8px; border-radius:8px;
+  background:#171021cc; color:#fff3d6;
+}
+@media(max-width:760px) {
+  body.player-view .player-shell .event-hall .event-stage {
+    background:#21172a;
+    --mobile-banner:linear-gradient(90deg,#191027f2,#21152cd4 27%,#21152c55 55%,transparent 68%),
+      url("/event-art-cup.jpg") 58% 47%/cover no-repeat;
+    min-height:clamp(95px,24vw,150px);
+  }
+  .player-shell .event-hall .event-stage::before { inset:0; animation:none; }
+  .player-shell .event-hall .event-stage-copy { max-width:55%; }
+  body.player-view .event-hall .event-stage-copy p { display:none; }
+}
+
+/* 组队大厅 · 虚席以待 */
+@media(min-width:761px) {
+  body.player-view .player-shell .hall-hero {
+    min-height:clamp(238px,26vw,364px);
+    background:#211323;
+  }
+  .player-shell .hall-hero .hero-art {
+    background:linear-gradient(90deg,#211323 12%,#211323bb 29%,transparent 52%),
+      url("/hall-invitation.jpg") right 40% / max(88%,748px) auto no-repeat;
+  }
+}
+@media(max-width:760px) {
+  body.player-view .player-shell .hall-hero {
+    --mobile-banner:linear-gradient(90deg,#190e24ee,#241326c9 33%,transparent 61%),
+      linear-gradient(0deg,#180f23df,transparent 40%),
+      url("/hall-invitation.jpg") 77% 38% / cover no-repeat;
+    background:#211323;
+    min-height:clamp(158px,45vw,246px);
+  }
+  .player-shell .hall-hero::before { inset:0; animation:none; }
+  .player-shell .hall-hero p { text-shadow:0 1px 4px #150e1e; }
+}
+
+/* 夜色酒馆：同一处山谷，按页面切换前景插图 */
+body.player-view {
+  --night:#101329;
+  --paper:#1c2038;
+  --edge:#545371;
+  --muted:#c8c9dd;
+  --panel-fill:linear-gradient(140deg,#272943fa,#191b32fa);
+  --brass:#ce9c62;
+  --frame:1px solid #9676589c;
+  --chapter:url("/tavern-strategy.jpg");
+  --veil:linear-gradient(90deg,#11132bee 0%,#15172fc4 36%,#15172f0d 72%,#10102324);
+  background:var(--night);
+}
+.player-shell .tavern-backdrop {
+  display:block;
+  background:linear-gradient(180deg,#0c10285c,#10122a73 58%,#0e112542),url("/tavern-valley.jpg") center/cover no-repeat;
+}
+.player-shell .tavern-backdrop::after {
+  background:radial-gradient(ellipse at center,#13163170,transparent 78%);
+}
+body.player-view .player-shell { max-width:1536px; }
+#app[data-page=me] { --chapter:url("/tavern-journal.jpg"); }
+#app[data-page=leaderboard] { --chapter:url("/tavern-orrery.jpg"); }
+#app[data-page=cars] { --chapter:url("/hall-invitation.jpg"); }
+.player-shell .live-header {
+  background:linear-gradient(115deg,#151729f7,#1e2038f5);
+  border:var(--frame); border-radius:18px; border-image:none;
+  box-shadow:0 8px 28px #08091455,inset 0 1px #fff2cb13;
+  padding:10px 14px; margin:18px 0 22px;
+}
+.player-shell .live-header .brand { color:#ffe3b1; }
+.player-shell .live-header nav .btn.quiet { color:#e0dff0; background:transparent; box-shadow:none; border-color:transparent; }
+.player-shell .live-header nav .btn[aria-current=page] {
+  color:#ffe1a8; border-color:#b88854; background:linear-gradient(140deg,#63402f,#382a31);
+  box-shadow:inset 0 -2px #f1b96c40;
+}
+.player-shell .live-header nav .btn:hover { border-color:#b39473; }
+.player-view .player-shell main .panel:not(.achievement-center-header,.pool-overview),
+.player-view .player-shell main :is(.profile-report,.auth-panel,.section-links,.ranking-tabs,.hall-empty) {
+  background:var(--panel-fill);
+  border-color:#68617a;
+  box-shadow:inset 0 1px #ffdbac0f,0 10px 28px #09091942;
+}
+.player-view .player-shell main :is(.hall-hero,.event-stage,.player-pass,.pool-overview,.achievement-center-header,.page-head) {
+  border:var(--frame);
+  border-radius:19px;
+  box-shadow:inset 0 0 0 3px #170f23a6,0 10px 28px #07071855;
+}
+.player-view .player-shell main :is(.page-head,.pool-overview,.achievement-center-header) {
+  background:var(--veil),var(--chapter) 63% 46%/cover no-repeat;
+  padding:clamp(18px,2.5vw,34px);
+  min-height:clamp(146px,13vw,208px);
+  color:#fff2d9;
+}
+.player-shell .achievement-center-header { --chapter:url("/tavern-orrery.jpg"); }
+.player-shell .pool-overview {
+  --chapter:url("/tavern-treasury.jpg");
+  --veil:linear-gradient(90deg,#14162bf5,#14162bce 34%,#14162b1f 77%);
+}
+.player-shell .page-head h1,.player-shell .match-head h1,.player-shell .pool-overview h1,
+.player-shell .achievement-center-header h1,.player-shell .pass-top h1 {
+  font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;
+  letter-spacing:.035em;
+  text-shadow:0 2px 7px #100e1e;
+}
+.player-shell .page-head p,.player-shell .achievement-center-header p { color:#f1e5df; text-shadow:0 1px 4px #120d20; }
+.player-shell main .actions > .quiet,.player-shell .profile-shortcuts a.quiet,
+.player-shell .mobile-event-links .btn.quiet,.player-shell .pool-overview .quiet {
+  background:linear-gradient(#323450,#23253d); color:#f0ebff; border-color:#686481; box-shadow:inset 0 1px #fff1dd0f;
+}
+.player-shell main .actions > .quiet:hover,.player-shell .profile-shortcuts a.quiet:hover { border-color:var(--brass); }
+.player-shell .profile-report .profile-stat-card dl>div:not(:nth-child(2)),
+.player-shell .pool-statistics dl>div,.player-shell .pool-totals>div:not(:first-child),
+.player-shell .hall-search input,.player-shell .profile-report .mobile-stat-switch div {
+  background:#15192f; border-color:#525673;
+}
+.player-shell .pool-statistics dl>div:hover { border-color:var(--brass); }
+.player-shell .match-head,.player-shell .rank-summary {
+  border:var(--frame); background:#15182fea; padding:12px 16px; border-radius:16px;
+}
+.player-shell :is(.section-head,.event-hall-group,.my-locked-cars)>h2 { text-shadow:0 1px 6px #080718,0 2px 16px #080718; }
+.player-shell .event-hall-group h2 span { background:#191a30; }
+.player-shell .auth-layout .auth-art {
+  background:linear-gradient(0deg,#0f1026f5,transparent 65%),url("/tavern-valley.jpg") 86% center/cover;
+}
+@media(min-width:761px) {
+  .player-shell .pool-overview .pool-totals { max-width:55%; }
+  .player-shell .page-head > div:first-child { max-width:60%; }
+  .player-shell .page-head:has(.actions) { align-items:flex-start; flex-direction:column; gap:14px; }
+  .player-shell .page-head .actions { flex-wrap:wrap; }
+  .player-shell .page-head:has(+ .event-detail-grid) .actions { justify-content:start; }
+  .player-shell .live-header { gap:6px; }
+}
+@media(max-width:760px) {
+  body.player-view .player-shell .tavern-backdrop {
+    display:block; background:linear-gradient(#10122e85,#12132a55 48%,#10142d99),url("/tavern-valley.jpg") 68% center/cover;
+  }
+  body.player-view .player-shell main .page-head {
+    border:none; background:none; box-shadow:none; padding:0; min-height:0;
+  }
+  body.player-view .player-shell main .page-head > div:first-child:has(h1) {
+    background:linear-gradient(90deg,#10132cec,#0e11278c 50%,transparent 85%),linear-gradient(0deg,#101026b0,transparent 75%),var(--chapter) 61% center/cover;
+    border-radius:16px;
+  }
+  body.player-view .player-shell main :is(.pool-overview,.achievement-center-header) { padding:14px; min-height:132px; }
+  body.player-view .player-shell .pool-overview { background-position:center,65% top; background-size:cover,auto 128px; background-color:var(--paper); }
+  .player-shell .pool-overview .pool-totals { margin-top:42px; }
+  .player-shell .pool-overview-heading h1 { font-size:20px; }
+  .player-shell .pool-overview-heading .btn { font-size:13px; padding:7px; }
+  .player-shell .match-head { padding:0 10px 9px; }
+  .player-shell .mobile-event-switch { background:#171a31; }
+  .player-view .mobile-nav { background:#171a30fa; border:var(--frame); box-shadow:0 4px 18px #080818a8; }
+  .player-view .mobile-nav-indicator { background:linear-gradient(#574035,#382b31); border-color:#c39253; }
+  .player-view .player-shell .auth-art { --mobile-banner:linear-gradient(0deg,#10132bf5,transparent 85%),url("/tavern-valley.jpg") center 55%/cover; }
+}
+.player-view .player-shell main form :is(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=hidden])):not(.el-input__inner) {
+  background-color:#14172b; border-color:#605978; color:#fff2df;
+}
+.player-shell .achievement-guide { padding-inline:12px; background:#14172bd9; border-radius:12px; }
+.player-shell .achievement-guide[open] { padding-bottom:12px; }
+.player-shell .hall-empty { border-style:solid; }
+@media(max-width:760px) {
+  .player-shell .match-head h1 { font-size:clamp(16px,4.6vw,20px); letter-spacing:0; }
+  .player-shell .match-head > div { gap:6px; }
+  .player-shell .achievement-center-header p,.pass-owner small { text-shadow:0 1px 4px #0b0a15,0 1px 8px #0b0a15; }
+  .player-shell .achievement-center-header { --veil:linear-gradient(90deg,#10122cef,transparent 78%),linear-gradient(0deg,#141328cb,transparent 46%); }
+}
+
+/* 月夜酒馆 · 导航与快捷入口 */
+.tavern-sign { display:block; flex:none; filter:drop-shadow(0 2px 4px #0e0b2680); }
+.player-view .tavern-icon {
+  display:block; width:20px; height:20px; flex:none;
+  stroke:currentColor; stroke-width:1.75; fill:none;
+  stroke-linecap:round; stroke-linejoin:round; pointer-events:none;
+}
+.player-view .player-shell a.btn:has(> .tavern-icon) {
+  line-height:1.35; display:inline-flex; align-items:center; justify-content:center; gap:7px;
+}
+.player-view .mobile-nav a { justify-items:center; }
+.player-view .mobile-nav .tavern-icon { width:24px; height:24px; }
+.player-view :is(.live-header,.mobile-nav) [aria-current] .tavern-icon {
+  color:#ffdb91; --wash:#eda64b44; filter:drop-shadow(0 1px 3px #e889412e);
+}
+.player-view :is(.mobile-event-links,.profile-shortcuts) .tavern-icon { color:#efc58f; }
+@media(max-width:760px) {
+  .player-view .player-shell .mobile-event-links a.btn:has(> .tavern-icon) {
+    flex-direction:row; gap:4px; min-height:44px; padding:0 3px;
+  }
+  .player-view .player-shell .mobile-event-links .tavern-icon { width:16px; height:16px; }
+  .player-view .player-shell .profile-shortcuts a.btn:has(> .tavern-icon) {
+    flex-direction:column; gap:5px; padding-block:8px;
+  }
+  .player-view .player-shell .profile-shortcuts .tavern-icon { width:22px; height:22px; }
+  .player-view .player-shell .pass-top .btn:has(.tavern-icon) { gap:4px; }
+}
+@media(min-width:761px) {
+  .player-view .player-shell .pass-top .btn:has(.tavern-icon) { display:none; }
+}
+@media(max-width:359px) {
+  .player-view .player-shell .mobile-hall-action a.btn:has(.tavern-icon) { gap:3px; padding-inline:5px; font-size:13px; }
+  .player-view .mobile-hall-action .tavern-icon { width:16px; height:16px; }
+}

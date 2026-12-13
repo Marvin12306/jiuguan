@@ -19,6 +19,11 @@ def sql(statement):
                "-N", schema, "-e", statement]
     return subprocess.check_output(command, text=True).strip()
 
+def run_sql_file(path):
+    command = ["mysql", "--no-defaults", "-uroot", "--socket="+os.environ["JIUGUAN_TEST_SOCKET"], schema]
+    with open(path, encoding="utf-8") as source:
+        subprocess.run(command, stdin=source, check=True, text=True)
+
 def request(path, method="GET", token=None, body=None, expected=200, *, admin=False):
     headers = {"Content-Type":"application/json"}
     if token:
@@ -46,6 +51,7 @@ captain, token = users[0]
 sql(f"UPDATE app_users SET is_platform_admin=1 WHERE id={int(captain)}")
 admin_token = request("/auth/login","POST",body={"username":"season_player_0","password":password},admin=True)["token"]
 assert request("/seasons") == []
+assert request("/me/stats/seasons",token=token)==[]
 request("/admin/seasons","GET",token,expected=(401,403),admin=True)
 
 car = request("/cars","POST",token,{"title":"赛季验收","capacity":8},201)
@@ -66,20 +72,33 @@ def report_round(order=users):
 def advance(round_path):
     request(round_path+"/next","POST",token)
 
-def count(season="current"):
-    rows = request("/leaderboards?mode=hosting&season="+season)
+def count(season=None):
+    rows = request("/leaderboards?mode=hosting"+("&season="+season if season else ""))
     return rows[0]["games"] if rows else 0
 
 history,_ = report_round()
 request(history+"/confirm","POST",token)
 assert count("all")==1 and count()==1
 
+# 首次部署时由初始化脚本建立真实 S1，并回填此前已经确认的对局。
+initializer = os.path.join(os.path.dirname(__file__), "initial_season_s1.sql")
+run_sql_file(initializer)
+run_sql_file(initializer)
+s1 = request("/seasons")[0]
+assert s1["name"]=="S1" and s1["endsAt"] is None
+assert request("/me/stats/seasons",token=token)==[{"id":s1["id"],"name":"S1","current":True}]
+assert sql("SELECT COUNT(*) FROM community_seasons")=="1"
+assert sql("SELECT COUNT(*) FROM season_hosted_rounds")=="1"
+assert count()==count(s1["id"])==count("all")==1
+assert request("/me/stats?season="+s1["id"],token=token)["casual"]["games"]==1
+assert sql("SELECT wins_current FROM season_achievement_progress WHERE user_id="+str(int(captain)))=="1"
+
 def switch(name, current, expected=204):
     return request("/admin/seasons","POST",admin_token,{"name":name,"expectedSeasonId":current},expected,admin=True)
 
-switch("第一赛季","0")
+switch("第二赛季",s1["id"])
 a = request("/seasons")[0]["id"]
-assert count(a)==0 and count("all")==1
+assert count()==count(a)==count("all")==0
 assert request("/me/stats?season=current",token=token)["casual"]["games"]==0
 request("/me/stats?season=invalid",token=token,expected=400)
 request("/me/stats?season=9999999",token=token,expected=404)
@@ -91,7 +110,7 @@ assert 200 in outcomes and count(a)==1
 advance(first)
 second,_ = report_round()
 request(second+"/confirm","POST",token)
-assert count(a)==2 and count("all")==3
+assert count()==count("all")==2
 
 def achievements(token):
     return request("/me/achievements", token=token)
@@ -127,13 +146,13 @@ assert achievements(eighth_token)["streaks"]["eighths"]["unlockedAt"]==2
 advance(interrupt)
 third,round_id = report_round()
 with ThreadPoolExecutor(max_workers=2) as executor:
-    outcomes = list(executor.map(lambda _:switch("第二赛季",a,(204,409)),range(2)))
+    outcomes = list(executor.map(lambda _:switch("第三赛季",a,(204,409)),range(2)))
 assert sorted(outcomes)==[204,409]
-active,previous = request("/seasons")
+active,previous = request("/seasons")[:2]
 b = active["id"]
 assert previous["id"]==a and previous["endsAt"]==active["startsAt"]
-assert count(b)==0 and count(a)==3
-assert achievements(token)["history"]==[{"id":a,"name":"第一赛季","wins":2,"eighths":0}]
+assert count()==count(b)==count(a)==count("all")==0
+assert achievements(token)["history"]==[{"id":a,"name":"第二赛季","wins":2,"eighths":0}]
 assert request("/me/stats",token=token)["achievements"]["history"]==[]
 assert request(car_path).get("achievementBadges",{}).get(captain,{}).get("wins",0)==0
 
@@ -143,21 +162,25 @@ for _ in range(100):
     if count(b)==1:
         break
     time.sleep(.15)
-assert count(b)==1 and count(a)==3 and count("all")==5
+assert count()==count(b)==count(a)==count("all")==1
 request(third+"/confirm","POST",token,expected=(200,409))
 assert count(b)==1
-assert sql("SELECT COUNT(*) FROM season_hosted_rounds")=="4"
+assert sql("SELECT COUNT(*) FROM season_hosted_rounds")=="5"
 request("/me/leaderboard-privacy","PUT",token,{"anonymous":True})
 row = request("/leaderboards?mode=hosting&season="+a)[0]
 assert row["anonymous"] and row["name"]=="匿名玩家"
-print("PASS: old rounds stay all-time only, same car counts each confirmed round, manual/automatic confirmation and season cutover retain counts",flush=True)
+print("PASS: hosting leaderboard always uses current season, same car counts each confirmed round, manual/automatic confirmation and season cutover retain counts",flush=True)
 
 deadline = datetime.now(timezone.utc) + timedelta(minutes=5)
 event = request("/events","POST",token,{"title":"赛季跨玩法验收","capacity":8,"templateId":1,
     "instructions":"验证赛事和日常共同累积进度","signupClosesAt":deadline.isoformat()},201)["event"]
 event_path = "/events/"+event["id"]
-for _, participant in users:
+request("/events/mine/registrations",expected=401)
+for index, (_, participant) in enumerate(users):
+    if index==1:
+        assert request("/events/mine/registrations",token=participant)=={}
     request(event_path+"/registration","POST",participant)
+assert request("/events/mine/registrations",token=token)=={event["id"]:"confirmed"}
 for _ in range(40):
     desks = request(event_path+"/scores",token=token)["desks"]
     if desks and desks[0]["open"]:
@@ -172,14 +195,18 @@ for rank,seat in enumerate(seats,1):
 with ThreadPoolExecutor(max_workers=2) as executor:
     confirms = list(executor.map(lambda _:request(game+"/confirm","POST",token,expected=(204,409)), range(2)))
 assert 204 in confirms
-for season, rounds, events in [("all",5,1),(a,3,0),(b,1,1),("current",1,1)]:
+options=request("/me/stats/seasons",token=token)
+assert [item["id"] for item in options]==[b,a,s1["id"]]
+assert [item["current"] for item in options]==[True,False,False]
+for season, rounds, events in [(s1["id"],1,0),("all",5,1),(a,3,0),(b,1,1),("current",1,1)]:
     view = request("/me/stats?season="+season,token=token)
     assert view["carsHosted"]==view["casual"]["games"]==rounds
     assert view["eventsPlayed"]==view["competition"]["games"]==events
     assert view["competition"]["wins"]==events
     assert request("/me/stats?season="+season,token=eighth_token)["carsHosted"]==0
-assert request("/me/stats",token=token)["carsHosted"]==5
+assert request("/me/stats?season=all",token=token)["carsHosted"]==5
+assert request("/me/stats",token=token)["carsHosted"]==1
 assert achievements(token)["streaks"]["wins"]["current"]==2
 assert achievements(eighth_token)["streaks"]["eighths"]["current"]==2
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
-print("PASS: both modes share progress; duplicate confirms, hidden preferences, sponsor places and private archives verified",flush=True)
+print("PASS: real S1 initialization is idempotent; both modes share progress and seasonal archives remain correct",flush=True)

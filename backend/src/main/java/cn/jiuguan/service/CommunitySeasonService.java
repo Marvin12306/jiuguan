@@ -43,12 +43,14 @@ public class CommunitySeasonService {
     }
 
     @Transactional(readOnly = true)
-    public List<LeaderboardRow> hostedRankings(String season) {
-        var selected = resolve(season);
-        return selected == null ? seasons.hostedAllTime() : seasons.hostedBySeason(selected.id());
+    public List<LeaderboardRow> hostedRankings() {
+        // 首次手动切季前的对局属于初始赛季 S1。
+        var history = seasons.seasons();
+        if (history.isEmpty()) return seasons.hostedAllTime();
+        return history.stream().filter(row -> row.endsAt() == null).findFirst()
+            .map(row -> seasons.hostedBySeason(row.id())).orElseGet(List::of);
     }
 
-    // 未开启赛季时，current 与排行榜一样回退到全部累计。
     CommunitySeasonMapper.Season resolve(String season) {
         if ("all".equals(season)) return null;
         if (season == null || season.equals("current")) {

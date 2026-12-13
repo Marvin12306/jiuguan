@@ -5,6 +5,7 @@ import cn.jiuguan.dto.AchievementDisplaySettings;
 import cn.jiuguan.dto.PlayerPerformance;
 import cn.jiuguan.dto.PlayerStatisticsView;
 import cn.jiuguan.mapper.PlayerStatisticsMapper;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -23,6 +24,15 @@ public class PlayerStatisticsService {
         this.statistics = statistics;
         this.accounts = accounts;
         this.achievements = achievements;
+    }
+
+    public record StatSeason(String id, String name, boolean current) {}
+
+    public List<StatSeason> statSeasons(String authorization) {
+        accounts.requirePlayer(authorization);
+        return seasons.list().stream()
+            .map(row -> new StatSeason(row.id(), row.name(), row.endsAt() == null))
+            .toList();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

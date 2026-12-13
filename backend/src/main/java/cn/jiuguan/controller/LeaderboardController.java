@@ -21,9 +21,8 @@ public class LeaderboardController {
     }
 
     @GetMapping("/leaderboards")
-    public List<LeaderboardRow> rankings(@RequestParam(defaultValue = "casual") String mode,
-                                         @RequestParam(required = false) String season) {
-        return mode.equals("hosting") ? seasons.hostedRankings(season) : boards.rankings(mode);
+    public List<LeaderboardRow> rankings(@RequestParam(defaultValue = "casual") String mode) {
+        return mode.equals("hosting") ? seasons.hostedRankings() : boards.rankings(mode);
     }
 
     @GetMapping("/me/leaderboard-privacy")

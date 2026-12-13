@@ -132,6 +132,15 @@ public class EventService {
         return events.selectSummaries().stream().map(EventService::toView).toList();
     }
 
+    public Map<String,String> myRegistrations(String authorization) {
+        long userId = accounts.requirePlayer(authorization).id();
+        Map<String,String> statuses = new HashMap<>();
+        for (var row : registrations.selectForLobby(userId)) {
+            statuses.put(row.getEventId().toString(), row.getStatus());
+        }
+        return statuses;
+    }
+
     public EventRefreshVersion refreshVersion(long id) {
         var row = events.selectRefreshVersion(id);
         if (row == null) throw notFound("赛事不存在");

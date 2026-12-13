@@ -1,28 +1,34 @@
 import { escape } from "./player-ui.js";
 
-const sponsorThemes = {1:["金元宝","🥇"],2:["银锭","🥈"],3:["铜板","🪙"]};
-const sponsorBadge = place => sponsorThemes[place]
-  ? `<span class="achievement-badge sponsor" data-place="${place}"><span aria-hidden="true">${sponsorThemes[place][1]}</span>赞助商 · ${sponsorThemes[place][0]}</span>`
-  : "";
-const sponsorArt = place => sponsorThemes[place]
-  ? `<span class="achievement-sponsor-art" data-place="${place}" aria-hidden="true">${sponsorThemes[place][1]}</span>`
-  : '<span class="achievement-locked-mark" aria-hidden="true">?</span>';
+const sponsorThemes = {1:["金元宝","sycee"],2:["银锭","silver"],3:["铜板","copper"]};
+const treasure = id => `<span class="tavern-treasure" data-art="${id}" aria-hidden="true"></span>`;
+const driverEmblem = treasure("driver");
+const sponsorArt = place => treasure(sponsorThemes[place][1]);
+const sponsorTiers = place => `<ol class="sponsor-tiers" aria-label="赞助商名次对应外观">${[1,2,3].map(rank=>
+  `<li ${Number(place)===rank?'aria-current="true"':""}>${sponsorArt(rank)}<span>第 ${rank} 名</span><strong>${sponsorThemes[rank][0]}</strong></li>`
+).join("")}</ol>`;
 const achievementLevels = [2,3,5];
 const primaryAchievements = [
   {key:"wins",name:"连冠",description:"连续第 1 名",streak:"wins",type:"wins"},
   {key:"eighths",name:"连八",description:"连续第 8 名",streak:"eighths",type:"eighths"},
 ];
 const displayAchievements = [
-  {key:"goldenDriver",name:"黄金车夫",description:"累计带队完成 10 次有效发车"},
-  {key:"sponsor",name:"赞助商",description:"公共奖金池公开赞助累计排名前三"},
-  {key:"belowMao",name:"毛之下",description:"同局名次低于小毛大王"},
+  {key:"goldenDriver",name:"黄金车夫",description:"累计有效发车 10 次"},
+  {key:"sponsor",name:"赞助商",description:"公共池公开赞助总额前三"},
+  {key:"belowMao",name:"毛之下",description:"同局排名低于小毛大王"},
 ];
-export const belowMaoFeather = achievement => achievement?.belowMao
+const belowMaoFeather = achievement => achievement?.belowMao
   ? '<span class="below-mao-feather" role="img" aria-label="毛之下成就" title="毛之下成就"></span>'
   : "";
-const solarRays = '<span class="solar-rays"></span>';
-const driverEmblem = '<span class="achievement-emblem" aria-hidden="true"><span class="driver-wheel"></span></span>';
-
+export function nameOrnaments(badges) {
+  const hidden = badges?.hidden || [];
+  const feather = hidden.includes("belowMao") ? "" : belowMaoFeather(badges);
+  const place = badges?.sponsorPlace;
+  if (hidden.includes("sponsor") || !sponsorThemes[place]) return feather;
+  const label = "赞助商 · " + sponsorThemes[place][0];
+  return feather + `<span class="name-sponsor" role="img" aria-label="${label}" title="${label}">${sponsorArt(place)}</span>`;
+}
+const solarRays = '<span class="solar-rays"></span><span class="solar-star"></span>';
 function achievementEmblem(type) {
   return `<span class="achievement-emblem" aria-hidden="true">${type==="wins"?solarRays:""}</span>`;
 }
@@ -31,7 +37,7 @@ export function achievementTags(badges) {
   return [[badges?.wins,"连冠","wins"],[badges?.eighths,"连八","eighths"]]
     .filter(([level])=>achievementLevels.includes(level))
     .map(([level,label,type])=>`<span class="achievement-badge ${type}" data-level="${level}">${achievementEmblem(type)}${level}${label}</span>`).join("")
-    +sponsorBadge(badges?.sponsorPlace)+(badges?.goldenDriver?`<span class="achievement-badge driver">${driverEmblem}黄金车夫</span>`:"");
+    +(badges?.goldenDriver?`<span class="achievement-badge driver">${driverEmblem}黄金车夫</span>`:"");
 }
 
 export function achievementCenter(achievements, playerName) {
@@ -39,13 +45,20 @@ export function achievementCenter(achievements, playerName) {
   const primary = primaryAchievements.some(item => item.key === achievements.primary) ? achievements.primary : "wins";
   const unlocked = key => ({
     goldenDriver: Boolean(achievements.goldenDriver),
-    sponsor: achievements.sponsorPlace != null,
+    sponsor: Boolean(sponsorThemes[achievements.sponsorPlace]),
     belowMao: Boolean(achievements.belowMao),
   })[key];
+  const earnedCount = displayAchievements.filter(item=>unlocked(item.key)).length;
+  const sponsorPlace = unlocked("sponsor") ? achievements.sponsorPlace : null;
+  const artwork = {
+    goldenDriver:driverEmblem,
+    sponsor:sponsorArt(sponsorPlace || 1),
+    belowMao:belowMaoFeather({belowMao:true})
+  };
   const displaySwitch = ({key,name}) => `<label class="achievement-switch">
-      <input type="checkbox" role="switch" data-achievement-display="${key}" aria-label="展示${name}" ${hidden.has(key)?"":"checked"}>
+      <input type="checkbox" role="switch" data-achievement-display="${key}" aria-label="${unlocked(key)?"展示":"解锁后展示"}${name}" ${hidden.has(key)?"":"checked"}>
       <span class="achievement-switch-track" aria-hidden="true"><span></span></span>
-      <span class="achievement-switch-state" aria-hidden="true"><span>展示</span><span>隐藏</span></span>
+      <span class="achievement-switch-state" aria-hidden="true"><span>${unlocked(key)?"已展示":"解锁后展示"}</span><span>${unlocked(key)?"已隐藏":"解锁后隐藏"}</span></span>
     </label>`;
   return `<div class="achievement-center">
     <section class="panel achievement-center-header" aria-labelledby="achievement-title">
@@ -53,7 +66,7 @@ export function achievementCenter(achievements, playerName) {
       <h1 id="achievement-title">成就中心</h1>
       <p><strong>${escape(playerName)}</strong> · ${escape(achievements.activeSeason || "赛季前累计")}</p>
     </section>
-    <p class="achievement-center-rule">日常与赛事对局按成绩确认时间合并统计。连续第 1 名或第 8 名达到 2、3、5 局可解锁对应档位，连续纪录中断时，已解锁的档位继续保留。</p>
+    <details class="achievement-guide"><summary>如何解锁连冠和连八？</summary><p class="achievement-center-rule">日常与赛事对局按成绩确认时间合并统计。连续第 1 名或第 8 名达到 2、3、5 局可解锁对应档位，连续纪录中断时，已解锁的档位继续保留。</p></details>
     <section class="panel achievement-mode-panel achievement-modes achievement-combined">
       <div class="achievement-section-head"><div><h2>主成就</h2><p>任选一个展示在名字后，切换后立即生效。</p></div><span class="achievement-choice-state" data-achievement-state>已展示 ${primaryAchievements.find(item=>item.key===primary).name}</span></div>
       <div class="achievement-primary-picker" role="radiogroup" aria-label="选择公开展示的主成就">
@@ -75,22 +88,28 @@ export function achievementCenter(achievements, playerName) {
         }).join("")}
       </div>
     </section>
-    <section class="panel achievement-display-panel">
-      <div class="achievement-section-head"><div><h2>其他成就展示</h2><p>关闭后其他玩家不再看到该成就，你仍可在这里查看解锁状态。</p></div></div>
+    <section class="panel achievement-display-panel" aria-labelledby="other-awards">
+      <div class="award-heading"><h2 id="other-awards">其他成就展示</h2><span>已解锁 <b>${earnedCount}</b> / ${displayAchievements.length}</span></div>
+      <p>可同时展示多个成就，隐藏后仅自己可见。</p>
       <div class="achievement-display-list">
-        ${displayAchievements.map(item=>`<div class="achievement-display-item ${unlocked(item.key)?"is-unlocked":""}">
-          <div class="achievement-display-art">${item.key==="goldenDriver"?(unlocked(item.key)?driverEmblem:'<span class="achievement-locked-mark" aria-hidden="true">?</span>'):item.key==="sponsor"?sponsorArt(achievements.sponsorPlace):belowMaoFeather(achievements)||'<span class="achievement-locked-mark" aria-hidden="true">?</span>'}</div>
+        ${displayAchievements.map(item=>`<div data-award="${item.key}" class="achievement-display-item ${unlocked(item.key)?"is-unlocked":""}">
+          <div class="achievement-display-art" aria-hidden="true">${artwork[item.key]}</div>
           <div class="achievement-display-copy">
-            <strong>${item.name}</strong>
+            <div class="award-name"><strong>${item.name}</strong>
+              <span class="achievement-display-status">${item.key==="sponsor" && sponsorPlace?`第 ${sponsorPlace} 名 · ${sponsorThemes[sponsorPlace][0]}`:unlocked(item.key)?"已解锁":"未解锁"}</span>
+            </div>
             <small>${item.description}</small>
-            <span class="achievement-display-status">${unlocked(item.key)?"已解锁":"未解锁"}</span>
           </div>
           ${displaySwitch(item)}
         </div>`).join("")}
       </div>
+      <details class="sponsor-guide">
+        <summary>赞助商名次与外观</summary>
+        ${sponsorTiers(sponsorPlace)}
+      </details>
     </section>
     <section class="panel"><h2>历史赛季成就</h2>
-      ${achievements.history?.length ? `<ul class="achievement-archive">${achievements.history.map(season=>`<li><strong>${escape(season.name)}</strong>${achievementTags(season)}</li>`).join("")}</ul>` : "<p>暂无已解锁成就的历史赛季。</p>"}
+      ${achievements.history?.length ? `<ul class="achievement-archive">${achievements.history.map(season=>`<li><strong>${escape(season.name)}</strong>${nameOrnaments(season)}${achievementTags(season)}</li>`).join("")}</ul>` : "<p>暂无已解锁成就的历史赛季。</p>"}
     </section>
   </div>`;
 }

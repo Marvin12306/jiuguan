@@ -44,6 +44,12 @@ public class EventController {
         return events.list();
     }
 
+    @GetMapping("/mine/registrations")
+    public java.util.Map<String,String> myRegistrations(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return events.myRegistrations(authorization);
+    }
+
     @GetMapping("/{id}/refresh-version")
     public EventRefreshVersion refreshVersion(@PathVariable long id) {
         return events.refreshVersion(id);

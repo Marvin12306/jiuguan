@@ -25,6 +25,18 @@ export function renderRankPicker({key, group, displayName, rank: selectedRank, o
 
 export function bindRankPicker(root, { canPick, onPick }) {
   root.addEventListener("click", event => {
+    const trigger = event.target.closest(".rank-picker > summary");
+    if (trigger) {
+      const picker = trigger.parentElement;
+      requestAnimationFrame(() => {
+        if (!picker.isConnected || !picker.open) return;
+        const nav = document.querySelector(".mobile-nav")?.getBoundingClientRect();
+        const boundary = nav?.height ? nav.top : window.innerHeight;
+        const box = picker.getBoundingClientRect();
+        if (box.bottom > boundary - 10 || box.top < 0) picker.scrollIntoView({block:"nearest"});
+      });
+      return;
+    }
     const choice = event.target.closest(".rank-choice");
     const picker = choice?.closest(".rank-picker");
     if (!picker || choice.disabled || picker.dataset.saving || !canPick()) return;

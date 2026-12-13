@@ -9,6 +9,14 @@ import org.apache.ibatis.annotations.Param;
 /** 赛事报名。同一赛事同一玩家只有一行，弃权后重新报名走 UPSERT。 */
 public interface EventRegistrationMapper extends BaseMapper<EventRegistration> {
 
+    @org.apache.ibatis.annotations.Select("""
+        SELECT r.event_id AS eventId, r.status
+        FROM event_registrations r JOIN events e ON e.id = r.event_id
+        WHERE r.user_id = #{userId} AND r.status IN ('confirmed','waitlisted')
+          AND e.status NOT IN ('cancelled','results_public','completed')
+        """)
+    List<EventRegistration> selectForLobby(@Param("userId") long userId);
+
     String selectStatus(@Param("eventId") long eventId, @Param("userId") long userId);
 
     /** 随机分队时把报名挂到新建的战队上。 */

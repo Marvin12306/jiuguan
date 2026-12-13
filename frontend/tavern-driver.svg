@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="mane" x1=".25" y1="0" x2=".65" y2="1">
+      <stop stop-color="#fff6bb"/><stop offset=".35" stop-color="#ffc550"/>
+      <stop offset=".68" stop-color="#b05919"/><stop offset="1" stop-color="#ffdc6d"/>
+    </linearGradient>
+    <linearGradient id="face" x1=".95" y1=".2" x2=".16" y2=".8">
+      <stop stop-color="#fffbd3"/><stop offset=".35" stop-color="#ffdc77"/>
+      <stop offset=".7" stop-color="#dc751c"/><stop offset="1" stop-color="#813119"/>
+    </linearGradient>
+    <linearGradient id="neck" x1="0" y1=".2" x2="1" y2=".65">
+      <stop stop-color="#a54316"/><stop offset=".42" stop-color="#ffbe35"/>
+      <stop offset=".62" stop-color="#fff4b5"/><stop offset="1" stop-color="#d46717"/>
+    </linearGradient>
+    <linearGradient id="jade" x2=".4" y2="1">
+      <stop stop-color="#baffff"/><stop offset=".45" stop-color="#39ecd1"/><stop offset="1" stop-color="#006a83"/>
+    </linearGradient>
+  </defs>
+  <!-- The swept mane echoes the feathers on a stagecoach crest. -->
+  <g stroke="#411e19" stroke-width="2.4" stroke-linejoin="round">
+    <path fill="url(#mane)" d="M81 25C46 7 34 32 6 25Q18 39 38 35C22 40 20 49 2 49Q17 60 33 54Q22 68 5 70Q16 78 27 74L13 91Q50 91 73 57Z"/>
+    <path fill="url(#neck)" d="M78 30C41 38 48 74 12 94Q40 100 54 87L42 107L72 121L89 100Q68 93 78 62Z"/>
+    <path fill="url(#mane)" d="M77 29L96 9Q98 26 87 36Z"/>
+    <path fill="url(#face)" d="M63 29L60 5Q74 11 79 27L91 32L99 49L119 69Q125 76 116 85L107 89L98 85L96 78L80 71Q62 75 56 59Q51 45 63 29Z"/>
+  </g>
+  <path fill="#fff5b8" d="M11 28C37 38 41 15 62 25C43 25 29 45 11 28M10 50Q28 51 47 35Q31 55 10 50M17 94C47 77 43 53 57 44Q49 76 17 94"/>
+  <path fill="#7e351a" d="M64 12Q73 18 74 30L67 27ZM64 73L76 73Q67 92 85 100L72 111Q58 98 64 73"/>
+  <path fill="#fff0a5" d="M78 28L90 35L98 51L118 71L89 49L84 36Z"/>
+  <path fill="#301a1a" d="M78 41L93 44Q88 55 78 41M109 73Q106 67 115 73L114 77Z"/>
+  <path fill="#143942" stroke="#ffda6b" stroke-width="1.5" d="M60 31L67 27L77 54L100 67L106 60L111 65L97 81L92 77L95 73L73 61L46 82L30 84L67 55Z"/>
+  <path fill="#613117" stroke="#fff1a6" stroke-width="2.2" d="M72 42L85 56L72 72L58 56Z"/>
+  <path fill="url(#jade)" d="M72 46L81 56L72 67L63 56Z"/>
+  <path fill="#edffff" d="M72 47V56H63Z"/>
+  <path fill="#103d44" stroke="#ffe48b" stroke-width="2" d="M41 94L70 110L87 98L90 104L71 124L34 106Z"/>
+  <path fill="url(#jade)" d="M46 102L70 115L82 107L71 120Z"/>
+</svg>

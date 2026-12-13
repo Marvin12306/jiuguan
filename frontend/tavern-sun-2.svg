@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#fff4b7"/><stop offset=".42" stop-color="#ffb057"/><stop offset="1" stop-color="#d64b28"/>
+    </linearGradient>
+    <g id="beam">
+      <path d="M60 8L67 32L60 39L53 32Z" fill="url(#dawn)"/>
+      <path d="M60 8V39L53 32Z" fill="#ffe8a9"/>
+    </g>
+    <radialGradient id="sun" cy=".7" r=".72">
+      <stop stop-color="#fffde1"/><stop offset=".52" stop-color="#ffda75"/><stop offset="1" stop-color="#ff6731"/>
+    </radialGradient>
+  </defs>
+  <path d="M10 64a50 50 0 0 1 100 0" fill="none" stroke="#fbc279" stroke-width="1.5" opacity=".7"/>
+  <use href="#beam"/>
+  <use href="#beam" transform="rotate(30 60 66)"/><use href="#beam" transform="rotate(-30 60 66)"/>
+  <use href="#beam" transform="rotate(60 60 66)"/><use href="#beam" transform="rotate(-60 60 66)"/>
+  <path d="M33 67a27 27 0 0 1 54 0Z" fill="url(#sun)" stroke="#fff4b3" stroke-width="3"/>
+  <path fill="#fff4ca" d="M4 65Q60 61 116 65Q60 74 4 65"/>
+  <path fill="url(#dawn)" d="M9 74Q38 83 61 75T111 74Q86 76 65 84T9 74M23 88Q46 95 63 89T97 86Q72 98 57 99T23 88M44 103L76 101L60 111Z"/>
+</svg>

@@ -25,9 +25,15 @@ public class PlayerStatisticsController {
         this.statistics = statistics;
     }
 
+    @GetMapping("/stats/seasons")
+    public List<PlayerStatisticsService.StatSeason> seasons(
+            @RequestHeader(value = "Authorization", required = false) String auth) {
+        return statistics.statSeasons(auth);
+    }
+
     @GetMapping("/stats")
     public PlayerStatisticsView view(@RequestHeader(value = "Authorization", required = false) String auth,
-                                     @RequestParam(defaultValue = "all") String season) {
+                                     @RequestParam(defaultValue = "current") String season) {
         return statistics.view(auth, season);
     }
 

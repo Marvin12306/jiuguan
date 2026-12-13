@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="gold" x2=".22" y2="1">
+      <stop stop-color="#fffdeb"/><stop offset=".38" stop-color="#ffe99c"/>
+      <stop offset=".7" stop-color="#ffae33"/><stop offset="1" stop-color="#cc511a"/>
+    </linearGradient>
+    <g id="spire">
+      <path d="M60 1Q65 22 76 34L60 42L44 34Q55 22 60 1Z" fill="url(#gold)" stroke="#8e2e1f" stroke-width="1"/>
+      <path d="M60 1V25L44 34Q55 22 60 1" fill="#fffadc"/>
+      <path d="M60 25L76 34L60 42Z" fill="#ce5516"/>
+      <path d="M60 10L64 25L60 30L56 25Z" fill="#fff3a3"/>
+      <path d="M60 10V30L56 25Z" fill="#ef8025"/>
+      <path transform="rotate(36 60 60)" d="M60 20L65 31L60 35L55 31Z" fill="#fff2ab" stroke="#bf441f"/>
+    </g>
+  </defs>
+  <use href="#spire"/><use href="#spire" transform="rotate(72 60 60)"/>
+  <use href="#spire" transform="rotate(144 60 60)"/><use href="#spire" transform="rotate(216 60 60)"/>
+  <use href="#spire" transform="rotate(288 60 60)"/>
+  <circle cx="60" cy="60" r="29" fill="#75142c" stroke="url(#gold)" stroke-width="4"/>
+  <circle cx="60" cy="60" r="25" fill="#bc3022" stroke="#fff3bc" stroke-width="1.8"/>
+</svg>
