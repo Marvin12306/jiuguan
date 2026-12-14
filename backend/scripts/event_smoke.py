@@ -169,6 +169,7 @@ for token in players[3:10]:
 call(car_path+"/recruitment","PUT",{"locked":True},captain_token,204)
 round_view = car["currentRound"]
 last_token = next(token for token in players[2:10] if call("/me",token=token)["id"]==last_id)
+call("/me/achievements/display","PUT",{"primary":"eighths","hidden":[]},last_token,204)
 for number in range(1,4):
     round_path = car_path+"/rounds/"+round_view["id"]
     seats = call(car_path,token=captain_token)["scores"]

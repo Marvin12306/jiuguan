@@ -14,4 +14,9 @@ public record EventScoreboard(
     boolean waitingForRound,
     List<EventScoreDesk> desks,
     List<EventScoreResult> results,
-    List<EventScoreTableHistory> history) {}
+    List<EventScoreTableHistory> history,
+    Integer rotationEvery,
+    Integer qualifyingPlaces,
+    List<Ranking> leaderboard) {
+    public record Ranking(String name, int points, int games, boolean mine) {}
+}

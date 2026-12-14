@@ -8,6 +8,7 @@
             <idArg column="version" javaType="java.lang.Long"/>
             <arg column="regular" javaType="java.lang.Integer"/>
             <arg column="advance" javaType="java.lang.Integer"/>
+            <arg column="advance_totals" javaType="java.lang.String"/>
             <arg column="single" javaType="java.lang.Boolean"/>
             <arg column="final_games" javaType="java.lang.Integer"/>
             <arg column="final_threshold" javaType="java.lang.Integer"/>
@@ -66,6 +67,7 @@
       模板允许在不换规则版本的情况下改晋级人数，所以规则 JSON 才是晋级那一刻的权威值。
     -->
     <sql id="RuleTail">
+        JSON_VALUE(v.rules, '$.advanceTotals' RETURNING CHAR(128)) AS advance_totals,
         t.single_table AS `single`, t.final_games, t.final_threshold,
         (t.owner_id IS NOT NULL OR t.check_threshold IS NOT NULL) AS `custom`
         FROM event_rule_versions v JOIN event_rule_templates t ON t.id = v.template_id

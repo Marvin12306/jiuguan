@@ -6,6 +6,7 @@ public record EventHistoryTableRow(
     Integer stage,
     Integer number,
     Integer advanceCount,
+    Integer advanceTotal,
     Boolean settled,
     Integer checkThreshold,
     Long stageId,

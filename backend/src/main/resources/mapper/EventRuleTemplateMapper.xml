@@ -11,6 +11,9 @@
             <arg column="title" javaType="java.lang.String"/>
             <arg column="regular_games" javaType="_int"/>
             <arg column="advance_per_table" javaType="java.lang.Integer"/>
+            <arg column="advance_totals" javaType="java.lang.String"/>
+            <arg column="suggested_capacity" javaType="java.lang.Integer"/>
+            <arg column="rotation_every" javaType="java.lang.Integer"/>
             <!-- 库里 check 赛制存成 fixed_games + final_games=5，check_threshold 有值才归一成 check_bo5。 -->
             <arg column="final_kind" javaType="java.lang.String"/>
             <arg column="final_games" javaType="java.lang.Integer"/>
@@ -27,7 +30,7 @@
     </resultMap>
 
     <sql id="TemplateColumns">
-        SELECT id, code, version, title, regular_games, advance_per_table,
+        SELECT id, code, version, title, regular_games, advance_per_table, advance_totals, suggested_capacity, rotation_every,
                IF(check_threshold IS NULL, final_kind, 'check_bo5') AS final_kind,
                final_games, final_threshold, single_table, source_url,
                (owner_id IS NOT NULL) AS custom, check_threshold,
@@ -53,6 +56,8 @@
     <select id="selectDuplicateTitle" resultType="java.lang.String">
         SELECT title FROM event_rule_templates
         WHERE (owner_id IS NULL OR owner_id = #{owner}) AND single_table = #{singleTable}
+          AND rotation_every &lt;=&gt; #{rotationEvery,jdbcType=SMALLINT}
+          AND advance_totals &lt;=&gt; #{advanceTotals,jdbcType=VARCHAR}
           AND (#{singleTable} OR (regular_games = #{regularGames} AND advance_per_table &lt;=&gt; #{advancePerTable,jdbcType=SMALLINT}))
           AND final_kind = #{finalKind} AND final_games &lt;=&gt; #{finalGames,jdbcType=SMALLINT}
           AND final_threshold &lt;=&gt; #{finalThreshold,jdbcType=SMALLINT} AND check_threshold &lt;=&gt; #{checkThreshold,jdbcType=SMALLINT}

@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
-/** 一张桌。advanceCount 为 0 表示决赛桌，不打晋级。 */
+/** 一张桌。advanceCount 为 0 表示无单桌配额，不打晋级。 */
 @TableName("event_tables")
 public class EventTableEntity {
     @TableId(type = IdType.AUTO)

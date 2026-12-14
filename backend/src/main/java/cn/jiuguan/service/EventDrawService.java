@@ -83,6 +83,27 @@ public class EventDrawService {
         publish(event, 1, rule, entries, "cutoff", settings, issue);
     }
 
+    /** 持有赛事行锁，和最后一桌的成绩确认同事务提交，历史成绩保留原座位。 */
+    void rotate(long event, long stage, int round, int game, long actor) {
+        long draw = seating.publishedDraw(stage);
+        var settings = seating.settings(event);
+        int limit = round == 1 && settings != null && settings.firstRoundTeamLimit() != null
+            ? settings.firstRoundTeamLimit() : TABLE_SIZE;
+        var slots = seating.seats(draw);
+        long seed = random.nextLong();
+        var order = SmartRotation.arrange(slots, seating.meetings(draw), limit, seed);
+        var placements = new ArrayList<EventSeatingMapper.Seat>();
+        for (int i = 0; i < slots.size(); i++) {
+            var slot = slots.get(i);
+            var player = order.get(i);
+            placements.add(new EventSeatingMapper.Seat(0, slot.tableId(), slot.number(),
+                player.registration(), player.userId(), player.teamId()));
+        }
+        if (seating.retireSeats(draw) != slots.size() || seating.placeSeats(draw, placements) != slots.size())
+            throw new IllegalStateException("轮换座位人数不一致");
+        audits.insertEventAction(actor, event, "event.rotated", draw + ":" + game + ":" + seed);
+    }
+
     /** 晋级后的下一轮抽签。 */
     @Transactional
     public void drawNext(long event, long version, int stageNo, List<DrawEntry> entries) {
@@ -100,19 +121,23 @@ public class EventDrawService {
         int count = entries.size();
         int tableCount = Math.max(1, (count + TABLE_SIZE - 1) / TABLE_SIZE);
         boolean finalStage = rule.single() || tableCount == 1;
+        Integer total = rule.advanceTotals() == null || finalStage ? null
+            : Integer.valueOf(rule.advanceTotals().split(",")[stageNo - 1]);
+        if (total != null && (count % TABLE_SIZE != 0 || count <= total))
+            teamIssue = "全场总积分晋级须满 8 人桌，且人数须多于本轮晋级名额";
         int teamLimit = seatSettings != null && stageNo == 1 && seatSettings.firstRoundTeamLimit() != null
             ? seatSettings.firstRoundTeamLimit() : TABLE_SIZE;
         if (seatSettings != null && count > 0 && teamLimit * tableCount < team.size())
             teamIssue = "首轮桌数不足，无法满足每桌同队人数上限";
-        if (Boolean.TRUE.equals(team.advanceByTeamScore()) && !finalStage && count > 0
+        if (total == null && Boolean.TRUE.equals(team.advanceByTeamScore()) && !finalStage && count > 0
                 && !EventTemplateService.canReachTeamFinal(count, rule.advance(), team.size()))
             teamIssue = "有效选手人数无法按团队配额分桌并晋级至八人决赛";
         if (together && count % TABLE_SIZE != 0)
             teamIssue = "有效选手人数不是 8 的倍数，无法安排同队选手同桌";
         boolean blocked = teamIssue != null
-            || (finalStage ? count != TABLE_SIZE || (rule.custom() && !rule.single() && stageNo == 1)
-                : count / tableCount <= rule.advance()
-                    || rule.custom() && !EventTemplateService.canReachFinal(count, rule.advance()));
+            || (finalStage ? count != TABLE_SIZE || ((rule.custom() || rule.advanceTotals() != null) && !rule.single() && stageNo == 1)
+                : total == null && (count / tableCount <= rule.advance()
+                    || rule.custom() && !EventTemplateService.canReachFinal(count, rule.advance())));
         Integer gameLimit = finalStage ? rule.finalGames() : rule.regular();
         Integer threshold = finalStage ? rule.threshold() : null;
         String kind = finalStage ? "final" : "qualifier";
@@ -125,7 +150,7 @@ public class EventDrawService {
         if (pending != null) {
             stageId = pending;
             revision = draws.nextRevision(stageId);
-            stages.updateForRedraw(stageId, kind, gameLimit, threshold, stageStatus);
+            stages.updateForRedraw(stageId, kind, total, gameLimit, threshold, stageStatus);
         } else {
             revision = 1;
             var stage = new EventStage();
@@ -133,6 +158,7 @@ public class EventDrawService {
             stage.setRuleVersionId(rule.version());
             stage.setStageNo(stageNo);
             stage.setKind(kind);
+            stage.setAdvanceTotal(total);
             stage.setGameLimit(gameLimit);
             stage.setPointsThreshold(threshold);
             stage.setStatus(stageStatus);
@@ -188,7 +214,7 @@ public class EventDrawService {
                 table.setDrawId(draw.getId());
                 table.setTableNo(i + 1);
                 table.setExpectedPlayers(size);
-                table.setAdvanceCount(finalStage ? 0 : rule.advance());
+                table.setAdvanceCount(finalStage || total != null ? 0 : rule.advance());
                 tables.insert(table);
                 if (free) continue;
                 List<DrawEntry> roster = constrained ? allocation.get(i) : entries.subList(offset, offset + size);

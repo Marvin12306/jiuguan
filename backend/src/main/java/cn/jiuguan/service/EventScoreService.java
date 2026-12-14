@@ -96,11 +96,14 @@ public class EventScoreService {
         .thenComparing(Standing::ranks, EventScoreService::compareRanks)
         .thenComparingInt(Standing::last);
 
+    private static final Comparator<Standing> OVERALL_ORDER =
+        STANDING_ORDER.thenComparingLong(Standing::registration);
+
     private record RankClaim(String seatId, int rank) {}
 
     // ---------- 成绩页 ----------
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public EventScoreboard view(long id, String authorization) {
         EventStateRow event = event(id, false);
         long actor = authorization == null ? 0 : accounts.requirePlayer(authorization).id();
@@ -111,6 +114,8 @@ public class EventScoreService {
         Instant roundStartsAt = stage.map(EventStageRow::scheduledStart).map(start -> start.toInstant(ZoneOffset.UTC)).orElse(null);
         boolean waitingForRound = roundStartsAt != null && roundStartsAt.isAfter(Instant.now());
         List<EventScoreDesk> desks = List.of();
+        List<EventScoreboard.Ranking> leaderboard = List.of();
+        Integer places = stage.map(EventStageRow::advanceTotal).orElse(null);
         if (stage.isPresent()) {
             EventStageRow current = stage.get();
             boolean awaitingSeats = seating.awaitingSeats(current.id());
@@ -121,12 +126,30 @@ public class EventScoreService {
             Set<Long> myDesks = actor == 0 ? Set.of() : desksWithPlayer(deskIds, actor);
             Map<Long, List<RankClaim>> claimsByDesk = rankClaims(deskIds);
             Map<Long, List<EventRawSeatRow>> seatsByDesk = seatRows(deskIds);
+            if (places != null && !tableRows.isEmpty()) {
+                if (events.isTeamAdvancement(id)) {
+                    places /= events.selectTeamSize(id);
+                    String myTeam = seatsByDesk.values().stream().flatMap(List::stream)
+                        .filter(s -> s.userId() == actor).map(EventRawSeatRow::teamName)
+                        .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                    leaderboard = stages.liveTeamPoints(current.id()).stream().map(t ->
+                        new EventScoreboard.Ranking(t.name(), t.points(), t.games(), t.name().equals(myTeam))).toList();
+                } else {
+                    var mine = seatsByDesk.values().stream().flatMap(List::stream)
+                        .filter(s -> s.userId() == actor).map(EventRawSeatRow::registration).collect(Collectors.toSet());
+                    leaderboard = standingsByDesk.values().stream().flatMap(List::stream).sorted(OVERALL_ORDER)
+                        .map(s -> new EventScoreboard.Ranking(s.snapshot(), s.points(), s.games().size(),
+                            mine.contains(s.registration()))).toList();
+                }
+            }
+            int firstPending = firstPending(deskIds, nextGames);
             desks = tableRows.stream().map(table -> {
                 long desk = table.id();
                 int next = nextGames.getOrDefault(desk, 1);
                 List<Standing> scores = standingsByDesk.getOrDefault(desk, List.of());
                 boolean complete = !readyForGame(current, next, scores);
-                boolean editing = event.started() && !waitingForRound && !awaitingSeats && REPORTABLE_STATE.contains(event.state()) && !complete;
+                boolean waiting = !complete && waitingForTables(current, next, firstPending);
+                boolean editing = !waiting && event.started() && !waitingForRound && !awaitingSeats && REPORTABLE_STATE.contains(event.state()) && !complete;
                 List<RankClaim> claims = claimsByDesk.getOrDefault(desk, List.of());
                 boolean atTable = myDesks.contains(desk);
                 Integer threshold = current.checkThreshold();
@@ -151,7 +174,7 @@ public class EventScoreService {
                 boolean canReplace = organizer && !awaitingSeats && REPORTABLE_STATE.contains(event.state()) && !complete
                     && roundReplacement && !games.hasStartedReporting(desk);
                 boolean canConfirm = editing && managesTable;
-                return new EventScoreDesk(Long.toString(desk), table.number(), next, complete, editing,
+                return new EventScoreDesk(Long.toString(desk), table.number(), next, complete, waiting, editing,
                     atTable, canReplace, canConfirm, seatViews);
             }).toList();
         }
@@ -163,7 +186,8 @@ public class EventScoreService {
             stage.map(EventStageRow::limit).orElse(null),
             stage.map(EventStageRow::threshold).orElse(null),
             stage.map(EventStageRow::checkThreshold).orElse(null),
-            organizer, roundStartsAt, waitingForRound, desks, results, history(id));
+            organizer, roundStartsAt, waitingForRound, desks, results, history(id),
+            stage.map(EventStageRow::rotationEvery).orElse(null), places, leaderboard);
     }
 
     private List<EventScoreTableHistory> history(long eventId) {
@@ -172,11 +196,20 @@ public class EventScoreService {
         List<Long> deskIds = tables.stream().map(EventHistoryTableRow::id).toList();
         Map<Long, List<Standing>> standingsByTable = standingsByTable(deskIds);
         Map<Long, Integer> nextGames = nextGames(deskIds);
+        // 轮换赛的每局桌号可能不同，历史总榜也沿用晋级时的完整排序。
+        var overallPlaces = new HashMap<Long, Map<Long, Integer>>();
+        tables.stream().filter(t -> t.advanceTotal() != null && !t.team())
+            .collect(Collectors.groupingBy(EventHistoryTableRow::stageId)).forEach((stageId, group) -> {
+                var positions = new HashMap<Long, Integer>();
+                group.stream().flatMap(t -> standingsByTable.getOrDefault(t.id(), List.of()).stream())
+                    .sorted(OVERALL_ORDER).forEach(row -> positions.put(row.registration(), positions.size() + 1));
+                overallPlaces.put(stageId, positions);
+            });
         return tables.stream().map(table -> {
             List<EventScoreTableStanding> rows = new ArrayList<>();
             List<Standing> scores = standingsByTable.getOrDefault(table.id(), List.of());
             Optional<Set<Long>> qualified;
-            if (table.settled() && table.advanceCount() > 0) {
+            if (table.settled() && (table.advanceCount() > 0 || table.advanceTotal() != null)) {
                 qualified = Optional.of(Set.copyOf(stages.selectSettledQualifiers(table.stageId())));
             } else if (table.team()) {
                 qualified = Optional.empty();
@@ -186,9 +219,10 @@ public class EventScoreService {
             }
             for (Standing standing : finalOrder(scores, table.settled() ? table.checkThreshold() : null)) {
                 rows.add(new EventScoreTableStanding(rows.size() + 1, standing.snapshot(), standing.points(),
-                    standing.games(), qualified.map(ids -> ids.contains(standing.registration())).orElse(null)));
+                    standing.games(), qualified.map(ids -> ids.contains(standing.registration())).orElse(null),
+                    overallPlaces.getOrDefault(table.stageId(), Map.of()).get(standing.registration())));
             }
-            return new EventScoreTableHistory(table.stage(), table.number(), table.advanceCount(), rows);
+            return new EventScoreTableHistory(table.stage(), table.number(), table.advanceCount(), table.advanceTotal(), rows);
         }).toList();
     }
 
@@ -261,38 +295,58 @@ public class EventScoreService {
         audits.insertGameConfirmedAudit(id, actor, Long.toString(game));
         socket.changedAfterCommit("events", id);
         List<EventTableRow> tables = stages.selectTables(stage.id());
-        if (tables.stream().anyMatch(table -> readyForGame(stage, table.id(), nextGame(table.id())))) return;
+        if (stage.rotationEvery() != null) {
+            var ids = tables.stream().map(EventTableRow::id).toList();
+            int pending = firstPending(ids, nextGames(ids));
+            if (pending <= stage.limit()) {
+                if (number % stage.rotationEvery() == 0 && pending == number + 1)
+                    draws.rotate(id, stage.id(), stage.number(), number, actor);
+                return;
+            }
+        } else if (tables.stream().anyMatch(table -> readyForGame(stage, table.id(), nextGame(table.id())))) return;
         settle(id, actor, stage, tables);
     }
 
     /** 本阶段所有桌都打完才结算：写阶段排名、决赛名次，然后抽下一轮或公开结果。 */
     private void settle(long event, long actor, EventStageRow stage, List<EventTableRow> tables) {
         var advancing = new ArrayList<DrawEntry>();
-        boolean teamRound = tables.getFirst().advanceCount() > 0 && events.isTeamAdvancement(event);
-        Set<Long> teamQualifiers = teamRound ? teamQualifiers(event, stage, tables) : Set.of();
+        boolean overall = stage.advanceTotal() != null;
+        boolean finalRound = !overall && tables.getFirst().advanceCount() == 0;
+        boolean teamRound = !finalRound && events.isTeamAdvancement(event);
+        var scoresByDesk = standingsByTable(tables.stream().map(EventTableRow::id).toList());
+        Set<Long> qualified = Set.of();
+        if (teamRound) {
+            qualified = teamQualifiers(event, stage, tables);
+        } else if (overall) {
+            qualified = Set.copyOf(scoresByDesk.values().stream().flatMap(List::stream)
+                .sorted(OVERALL_ORDER)
+                .limit(stage.advanceTotal()).map(Standing::registration).toList());
+        }
+        if (overall && qualified.size() != stage.advanceTotal())
+            throw conflict("晋级名单人数与本轮全场名额不符");
         Map<Long, Integer> finalTeamOrder = new HashMap<>();
-        if (tables.getFirst().advanceCount() == 0 && seating.settings(event) != null) {
+        if (finalRound && seating.settings(event) != null) {
             var order = stages.selectFinalTeamOrder(stage.id());
             for (int i = 0; i < order.size(); i++) finalTeamOrder.put(order.get(i), i);
         }
         for (EventTableRow table : tables) {
-            List<Standing> scores = finalOrder(standings(table.id()), stage.checkThreshold());
+            List<Standing> scores = finalOrder(scoresByDesk.get(table.id()), stage.checkThreshold());
             if (!finalTeamOrder.isEmpty()) scores = scores.stream()
                 .sorted(Comparator.comparingInt(score -> finalTeamOrder.getOrDefault(score.registration(), Integer.MAX_VALUE)))
                 .toList();
             for (int index = 0; index < scores.size(); index++) {
                 Standing standing = scores.get(index);
-                boolean advanced = teamRound
-                    ? teamQualifiers.contains(standing.registration())
+                boolean advanced = teamRound || overall
+                    ? qualified.contains(standing.registration())
                     : index < table.advanceCount();
                 if (advanced) advancing.add(new DrawEntry(standing.registration(), standing.snapshot()));
                 stages.insertStanding(new EventStageStandingRow(event, stage.id(), standing.registration(),
                     index + 1, standing.points(), standing.ranks().toString(), standing.last(),
                     teamRound ? TEAM_TIE_BREAK
+                        : overall ? POINTS_TIE_BREAK + " → 报名编号"
                         : stage.checkThreshold() == null ? POINTS_TIE_BREAK : CHECK_TIE_BREAK,
                     advanced));
-                // 晋级名额为 0 的桌就是决赛桌，直接落最终名次。
-                if (table.advanceCount() == 0) {
+                if (finalRound) {
                     stages.insertFinalResult(event, standing.registration(), index + 1, standing.points(), actor);
                 }
             }
@@ -310,7 +364,8 @@ public class EventScoreService {
     /** 团队赛取整队总分前 quota 的队，再展开成选手。 */
     private Set<Long> teamQualifiers(long event, EventStageRow stage, List<EventTableRow> tables) {
         int members = events.selectTeamSize(event);
-        long quota = tables.stream().mapToLong(EventTableRow::advanceCount).sum() / members;
+        long quota = (stage.advanceTotal() != null ? stage.advanceTotal()
+            : tables.stream().mapToLong(EventTableRow::advanceCount).sum()) / members;
         return Set.copyOf(stages.selectTeamQualifiers(stage.id(), quota, event));
     }
 
@@ -351,7 +406,7 @@ public class EventScoreService {
         if (candidate == null) {
             if (afterAdvancement) throw conflict("暂无符合条件的淘汰选手或已接受邀请的候补，桌位未变更");
             if (event.started()) throw conflict("暂无有效候补，未执行弃权补位");
-            if (!seats.canVacateWithoutCandidate(desk, id))
+            if (current.advanceTotal() != null || !seats.canVacateWithoutCandidate(desk, id))
                 throw conflict("当前赛制需要候补补位才能移除该选手");
         }
 
@@ -384,7 +439,7 @@ public class EventScoreService {
         var desks = stages.selectTables(priorStage).stream().map(EventTableRow::id).toList();
         return standingsByTable(desks).values().stream().flatMap(List::stream)
             .filter(standing -> candidates.containsKey(standing.registration()))
-            .min(STANDING_ORDER.thenComparingLong(Standing::registration))
+            .min(OVERALL_ORDER)
             .map(standing -> candidates.get(standing.registration())).orElse(null);
     }
 
@@ -409,13 +464,28 @@ public class EventScoreService {
         if (requireStarted && current.scheduledStart() != null
             && current.scheduledStart().toInstant(ZoneOffset.UTC).isAfter(Instant.now()))
             throw conflict("本轮尚未到开赛时间");
-        if (stages.selectTables(current.id()).stream().noneMatch(table -> table.id() == desk)
+        var tables = stages.selectTables(current.id());
+        if (current.rotationEvery() != null && number > 1) {
+            var ids = tables.stream().map(EventTableRow::id).toList();
+            if (waitingForTables(current, number, firstPending(ids, nextGames(ids))))
+                throw conflict("请等待所有桌确认后再开始下一局");
+        }
+        if (tables.stream().noneMatch(table -> table.id() == desk)
             || nextGame(desk) != number || !readyForGame(current, desk, number))
             throw conflict("该桌局已结束或已推进");
         return current;
     }
 
+    private static int firstPending(List<Long> ids, Map<Long, Integer> next) {
+        return ids.stream().mapToInt(id -> next.getOrDefault(id, 1)).min().orElse(1);
+    }
+
+    private static boolean waitingForTables(EventStageRow stage, int number, int pending) {
+        return stage.rotationEvery() != null && number > pending && (number - 1) % stage.rotationEvery() == 0;
+    }
+
     private boolean readyForGame(EventStageRow stage, long desk, int number) {
+        if (stage.advanceTotal() != null) return !stage.status().equals("completed") && number <= stage.limit();
         return readyForGame(stage, number, standings(desk));
     }
 
@@ -512,7 +582,7 @@ public class EventScoreService {
                 rows.stream().map(EventGameRankRow::rank).sorted().toList(),
                 rows.getLast().rank(),
                 rows.stream()
-                    .map(row -> new EventScoreGameResult(row.game(), row.rank(), row.points()))
+                    .map(row -> new EventScoreGameResult(row.game(), row.rank(), row.points(), row.originalTable()))
                     .toList()))
             .sorted(STANDING_ORDER)
             .toList()));

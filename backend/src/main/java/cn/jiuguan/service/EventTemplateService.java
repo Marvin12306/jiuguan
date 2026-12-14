@@ -56,13 +56,40 @@ public class EventTemplateService {
         Integer checkThreshold = check
             ? (input.checkThreshold() == null ? Integer.valueOf(16) : input.checkThreshold())
             : null;
+        String totals = input.advanceTotals();
+        if (input.singleTable() && (totals != null || input.advancePerTable() != null))
+            throw invalid("单桌赛无需设置晋级名额");
+        Integer capacity = input.suggestedCapacity();
+        if (capacity != null && (totals == null || capacity < 16 || capacity > 256 || capacity % 8 != 0))
+            throw invalid("全场积分赛的建议人数须为 16 到 256 之间的 8 的倍数");
+        if (totals != null) {
+            if (input.advancePerTable() != null) throw invalid("每桌晋级与全场总积分晋级只能选择一种");
+            totals = totals.replace('，', ',').replaceAll("\\s*,\\s*", ",").strip();
+            if (totals.length() > 128 || !totals.matches("[1-9][0-9]{0,2}(,[1-9][0-9]{0,2})*"))
+                throw invalid("请用逗号分隔各轮晋级人数，例如 16,8");
+            int previous = capacity == null ? 256 : capacity;
+            for (String part : totals.split(",")) {
+                int quota = Integer.parseInt(part);
+                if (quota >= previous || quota % 8 != 0)
+                    throw invalid("各轮晋级人数须逐轮递减且为 8 的倍数");
+                previous = quota;
+            }
+            if (previous != 8) throw invalid("最后一轮须晋级 8 人进入决赛");
+        }
         if ((fixed ? finalGames == null : input.finalThreshold() == null)
-                || !input.singleTable() && (input.regularGames() == null || input.advancePerTable() == null))
+                || !input.singleTable() && (input.regularGames() == null || (totals == null && input.advancePerTable() == null)))
             throw invalid("请填写所选赛制需要的局数、晋级人数或决赛积分");
-        if (!input.singleTable() && !List.of(1, 2, 4).contains(input.advancePerTable()))
+        if (!input.singleTable() && totals == null && !List.of(1, 2, 4).contains(input.advancePerTable()))
             throw invalid("当前八人决赛支持每桌前 1、2 或 4 名晋级");
 
         int regular = input.singleTable() ? (fixed ? finalGames : 1) : input.regularGames();
+        Integer frequency = input.rotationEvery();
+        if (frequency != null) {
+            if (totals == null || frequency < 1 || frequency >= regular)
+                throw invalid("智能轮换仅适用于全场总积分赛，换桌间隔须大于零且小于常规轮局数");
+            if (Boolean.TRUE.equals(together) || teamSize != null && !teamAdvancement)
+                throw invalid("团队轮换须允许队友分桌并按团队总分晋级");
+        }
         Integer advance = input.singleTable() ? null : input.advancePerTable();
         // check 赛制在库里存成 fixed_games + 5 局，靠 check_threshold 区分。
         String storedKind = check ? "fixed_games" : input.finalKind();
@@ -71,7 +98,7 @@ public class EventTemplateService {
 
         // 锁住创建者，让同一个人并发建模板时判重串行化。
         users.selectIdForUpdate(owner);
-        String duplicate = templates.selectDuplicateTitle(owner, input.singleTable(), regular, advance,
+        String duplicate = templates.selectDuplicateTitle(owner, input.singleTable(), regular, advance, totals, frequency,
             storedKind, storedGames, storedThreshold, checkThreshold, teamMode, teamSize, together, teamAdvancement);
         if (duplicate != null)
             throw Problems.of(HttpStatus.CONFLICT, "已存在该赛制 - " + duplicate);
@@ -82,6 +109,9 @@ public class EventTemplateService {
         template.setTitle(input.title().strip());
         template.setRegularGames(regular);
         template.setAdvancePerTable(advance);
+        template.setAdvanceTotals(totals);
+        template.setSuggestedCapacity(capacity);
+        template.setRotationEvery(frequency);
         template.setFinalKind(storedKind);
         template.setFinalGames(storedGames);
         template.setFinalThreshold(storedThreshold);

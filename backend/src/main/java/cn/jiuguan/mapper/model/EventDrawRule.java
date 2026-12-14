@@ -8,6 +8,7 @@ public record EventDrawRule(
     Long version,
     Integer regular,
     Integer advance,
+    String advanceTotals,
     Boolean single,
     Integer finalGames,
     Integer threshold,

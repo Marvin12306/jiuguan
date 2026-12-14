@@ -8,6 +8,7 @@ public record EventScoreDesk(
     int number,
     int nextGame,
     boolean complete,
+    boolean waitingForTables,
     boolean open,
     boolean myTable,
     boolean canReplace,

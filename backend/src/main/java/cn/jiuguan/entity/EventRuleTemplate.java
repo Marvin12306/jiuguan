@@ -26,6 +26,16 @@ public class EventRuleTemplate {
     private Boolean teammatesTogether;
     private Boolean advanceByTeamScore;
 
+    private Integer rotationEvery;
+    public Integer getRotationEvery() { return rotationEvery; }
+    public void setRotationEvery(Integer value) { this.rotationEvery = value; }
+    private Integer suggestedCapacity;
+    public Integer getSuggestedCapacity() { return suggestedCapacity; }
+    public void setSuggestedCapacity(Integer value) { this.suggestedCapacity = value; }
+    private String advanceTotals;
+    public String getAdvanceTotals() { return advanceTotals; }
+    public void setAdvanceTotals(String value) { this.advanceTotals = value; }
+
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
     public String getCode() { return code; }

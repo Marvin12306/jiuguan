@@ -9,6 +9,7 @@
             <arg column="stage_status" javaType="java.lang.String"/>
             <arg column="table_no" javaType="java.lang.Integer"/>
             <arg column="advance_count" javaType="java.lang.Integer"/>
+            <arg column="advance_total" javaType="java.lang.Integer"/>
             <arg column="seat_no" javaType="java.lang.Integer"/>
             <arg column="display_name" javaType="java.lang.String"/>
             <arg column="advanced" javaType="java.lang.Boolean"/>
@@ -37,7 +38,7 @@
       advanced 可能为空（该桌还没结算），Service 靠它区分「未晋级」和「未定」。
     -->
     <select id="selectDrawSeats" resultMap="EventDrawSeatRow">
-        SELECT st.stage_no, st.status AS stage_status, t.table_no, t.advance_count, s.seat_no, u.display_name,
+        SELECT st.stage_no, st.status AS stage_status, t.table_no, t.advance_count, st.advance_total, s.seat_no, u.display_name,
                q.advanced, r.user_id AS player_id, t.id AS table_id, r.id AS registration_id, st.game_limit,
                e.advance_by_team_score AS team, de.source = 'replacement' AS replacement,
                team.name AS team_name, (<include refid="cn.jiuguan.mapper.EventStageMapper.CaptainSeat"/>) AS captain

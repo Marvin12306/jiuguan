@@ -190,10 +190,10 @@ public class EventService {
                 key -> new EventDrawRound(key, complete, new ArrayList<>()));
             List<EventTable> tables = round.tables();
             if (tables.isEmpty() || tables.getLast().number() != row.table()) {
-                tables.add(new EventTable(row.table(), row.advanceCount(), new ArrayList<>()));
+                tables.add(new EventTable(row.table(), row.advanceCount(), row.advanceTotal(), new ArrayList<>()));
             }
             // 结算过的桌直接用落库的晋级标记；没结算的返回 null，前端显示「待定」。
-            Boolean advanced = complete && row.advanceCount() > 0 && row.advanced() != null ? row.advanced() : null;
+            Boolean advanced = complete && (row.advanceCount() > 0 || row.advanceTotal() != null) && row.advanced() != null ? row.advanced() : null;
             EventSeat seat = new EventSeat(row.seatNo(), row.displayName(), advanced, row.playerId(),
                 row.replacement(), row.teamName(), row.captain());
             if (!complete && !row.team() && row.advanceCount() > 0) {
@@ -230,7 +230,10 @@ public class EventService {
             throw badRequest("按模板配置，参赛人数须能整分且至少有两队");
         if (template.singleTable() && input.capacity() != 8)
             throw badRequest("单桌赛须设置 8 个参赛名额");
-        if ((template.custom() || template.checkThreshold() != null) && !template.singleTable()
+        boolean overall = template.advanceTotals() != null;
+        if (overall && (input.capacity() % 8 != 0 || input.capacity() <= Integer.parseInt(template.advanceTotals().split(",")[0])))
+            throw badRequest("全场总积分赛须满 8 人桌，参赛人数须大于首轮晋级人数");
+        if (!overall && (template.custom() || template.checkThreshold() != null) && !template.singleTable()
             && (input.capacity() == 8 || !EventTemplateService.canReachFinal(input.capacity(), template.advancePerTable())))
             throw badRequest("该人数和晋级规则无法产生 8 人决赛");
         boolean seatingConfigured = input.seatingMode() != null || input.firstRoundTeamLimit() != null;
@@ -241,7 +244,7 @@ public class EventService {
                 || input.firstRoundTeamLimit() * ((input.capacity() + 7) / 8) < size))
             throw badRequest("首轮每桌同队人数上限无法容纳完整战队");
         boolean teamScoring = seatingConfigured || template.advanceByTeamScore();
-        if (teamScoring && input.capacity() > 8
+        if (!overall && teamScoring && input.capacity() > 8
             && !EventTemplateService.canReachTeamFinal(input.capacity(), template.advancePerTable(), size))
             throw badRequest("该人数与晋级配额无法让整队晋级至八人决赛");
         if (!seatingConfigured && Boolean.TRUE.equals(template.teammatesTogether()) && input.capacity() % 8 != 0)

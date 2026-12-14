@@ -25,6 +25,8 @@ public interface EventRuleTemplateMapper extends BaseMapper<EventRuleTemplate> {
                                 @Param("singleTable") boolean singleTable,
                                 @Param("regularGames") int regularGames,
                                 @Param("advancePerTable") Integer advancePerTable,
+                                @Param("advanceTotals") String advanceTotals,
+                                @Param("rotationEvery") Integer rotationEvery,
                                 @Param("finalKind") String finalKind,
                                 @Param("finalGames") Integer finalGames,
                                 @Param("finalThreshold") Integer finalThreshold,

@@ -8,4 +8,6 @@ public record EventScoreTableStanding(
     String name,
     int points,
     List<EventScoreGameResult> games,
-    Boolean advanced) {}
+    Boolean advanced,
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    Integer overallPlace) {}

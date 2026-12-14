@@ -10,7 +10,8 @@
     <insert id="insertFromTemplate" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO event_rule_versions(event_id, template_id, version, published_by, instructions, rules)
         SELECT #{eventId}, id, 1, #{publishedBy}, #{instructions},
-               JSON_OBJECT('regularGames', regular_games, 'advancePerTable', advance_per_table,
+               JSON_OBJECT('regularGames', regular_games, 'advancePerTable', advance_per_table, 'advanceTotals', advance_totals,
+                   'rotationEvery', rotation_every,
                    'finalKind', IF(check_threshold IS NULL, final_kind, 'check_bo5'), 'finalGames', final_games,
                    'finalThreshold', final_threshold, 'checkThreshold', check_threshold, 'singleTable', single_table,
                    'teamMode', team_mode, 'teamSize', team_size, 'teammatesTogether', teammates_together,

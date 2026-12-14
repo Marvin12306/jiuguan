@@ -21,6 +21,9 @@ public interface EventStageMapper extends BaseMapper<EventStage> {
 
     /** 局号最大的阶段。赛事还没分桌时返回 null。 */
     EventStageRow selectCurrent(@Param("eventId") long eventId);
+    record TeamPoints(String name, int points, int games) {}
+    List<TeamPoints> liveTeamPoints(long stage);
+
     List<Long> selectFinalTeamOrder(@Param("stage") long stage);
 
     Long selectCompletedId(@Param("event") long event, @Param("number") int number);
@@ -55,6 +58,7 @@ public interface EventStageMapper extends BaseMapper<EventStage> {
     /** 报名延期后复用待定阶段：改赛制参数和状态，阶段 ID 不变。 */
     int updateForRedraw(@Param("stageId") long stageId,
                         @Param("kind") String kind,
+                        @Param("advanceTotal") Integer advanceTotal,
                         @Param("gameLimit") Integer gameLimit,
                         @Param("pointsThreshold") Integer pointsThreshold,
                         @Param("status") String status);

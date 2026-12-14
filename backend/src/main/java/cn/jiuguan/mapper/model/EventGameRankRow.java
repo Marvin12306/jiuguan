@@ -10,4 +10,4 @@ public record EventGameRankRow(
     String snapshot,
     Integer game,
     Integer rank,
-    Integer points) {}
+    Integer points, Integer originalTable) {}

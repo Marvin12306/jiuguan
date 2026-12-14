@@ -5,6 +5,33 @@ import java.util.List;
 import org.apache.ibatis.annotations.*;
 
 public interface EventSeatingMapper {
+    record Meeting(long firstPlayer, long secondPlayer, int times) {}
+
+    @Select("""
+        SELECT a.registration_id AS first_player, b.registration_id AS second_player, COUNT(*) AS times
+        FROM event_tables t JOIN event_games g ON g.table_id = t.id AND g.status = 'confirmed'
+        JOIN event_game_results x ON x.game_id = g.id AND x.state = 'confirmed'
+        JOIN event_game_results y ON y.game_id = g.id AND y.state = 'confirmed'
+        JOIN event_table_seats a ON a.id = x.seat_id
+        JOIN event_table_seats b ON b.id = y.seat_id AND b.registration_id > a.registration_id
+        WHERE t.draw_id = #{draw}
+        GROUP BY a.registration_id, b.registration_id
+        """)
+    List<Meeting> meetings(long draw);
+
+    @Update("UPDATE event_table_seats SET vacated_at=UTC_TIMESTAMP(6) WHERE draw_id=#{draw} AND vacated_at IS NULL")
+    int retireSeats(long draw);
+
+    @Insert("""
+        <script>
+        INSERT INTO event_table_seats(draw_id, table_id, seat_no, registration_id) VALUES
+        <foreach collection="slots" item="slot" separator=",">
+            (#{draw}, #{slot.tableId}, #{slot.number}, #{slot.registration})
+        </foreach>
+        </script>
+        """)
+    int placeSeats(@Param("draw") long draw, @Param("slots") List<Seat> slots);
+
     record Settings(String mode, Integer firstRoundTeamLimit) {}
     record Table(long id, int number, int capacity) {}
     record Seat(long id, long tableId, int number, long registration, long userId, Long teamId) {}

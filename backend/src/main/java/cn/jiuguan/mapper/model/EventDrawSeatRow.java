@@ -11,6 +11,7 @@ public record EventDrawSeatRow(
     String stageStatus,
     Integer table,
     Integer advanceCount,
+    Integer advanceTotal,
     Integer seatNo,
     String displayName,
     Boolean advanced,

@@ -18,6 +18,7 @@
             <arg column="game_no" javaType="java.lang.Integer"/>
             <arg column="rank" javaType="java.lang.Integer"/>
             <arg column="points" javaType="java.lang.Integer"/>
+            <arg column="original_table" javaType="java.lang.Integer"/>
         </constructor>
     </resultMap>
 
@@ -43,14 +44,22 @@
     </select>
 
     <select id="selectConfirmedRanks" resultMap="EventGameRankRow">
-        SELECT g.table_id AS desk, s.registration_id, e.game_id_snapshot, g.game_no, r.`rank`, r.points
+        SELECT current_seat.table_id AS desk, s.registration_id, e.game_id_snapshot, g.game_no, r.`rank`, r.points,
+               CASE WHEN st.advance_total IS NOT NULL AND JSON_VALUE(v.rules, '$.rotationEvery') IS NOT NULL
+                    THEN t.table_no END AS original_table
         FROM event_game_results r
         JOIN event_games g ON g.id = r.game_id
         JOIN event_table_seats s ON s.id = r.seat_id
+        JOIN event_tables t ON t.id = g.table_id
+        JOIN event_draws d ON d.id = s.draw_id
+        JOIN event_stages st ON st.id = d.stage_id
+        JOIN event_rule_versions v ON v.id = st.rule_version_id
+        JOIN event_table_seats current_seat ON current_seat.draw_id = s.draw_id
+          AND current_seat.active_registration_id = s.registration_id
         JOIN event_draw_entries e ON e.draw_id = s.draw_id AND e.registration_id = s.registration_id
         WHERE g.status = 'confirmed' AND r.state = 'confirmed'
-          AND g.table_id IN <foreach collection="desks" item="desk" open="(" separator="," close=")">#{desk}</foreach>
-        ORDER BY g.table_id, g.game_no
+          AND current_seat.table_id IN <foreach collection="desks" item="desk" open="(" separator="," close=")">#{desk}</foreach>
+        ORDER BY current_seat.table_id, g.game_no
     </select>
 
     <select id="selectOpenRankClaims" resultMap="EventRankClaimRow">

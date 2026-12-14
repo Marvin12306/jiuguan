@@ -8,6 +8,8 @@
             <idArg column="id" javaType="java.lang.Long"/>
             <arg column="rule_version_id" javaType="java.lang.Long"/>
             <arg column="stage_no" javaType="java.lang.Integer"/>
+            <arg column="advance_total" javaType="java.lang.Integer"/>
+            <arg column="rotation_every" javaType="java.lang.Integer"/>
             <arg column="game_limit" javaType="java.lang.Integer"/>
             <arg column="points_threshold" javaType="java.lang.Integer"/>
             <arg column="check_threshold" javaType="java.lang.Integer"/>
@@ -30,6 +32,7 @@
             <arg column="stage_no" javaType="java.lang.Integer"/>
             <arg column="table_no" javaType="java.lang.Integer"/>
             <arg column="advance_count" javaType="java.lang.Integer"/>
+            <arg column="advance_total" javaType="java.lang.Integer"/>
             <arg column="settled" javaType="java.lang.Boolean"/>
             <arg column="check_threshold" javaType="java.lang.Integer"/>
             <arg column="stage_id" javaType="java.lang.Long"/>
@@ -63,7 +66,8 @@
     </sql>
 
     <select id="selectCurrent" resultMap="EventStageRow">
-        SELECT s.id, s.rule_version_id, s.stage_no, s.game_limit, s.points_threshold,
+        SELECT s.id, s.rule_version_id, s.stage_no, s.advance_total, s.game_limit,
+               CASE WHEN s.advance_total IS NOT NULL THEN JSON_VALUE(v.rules, '$.rotationEvery' RETURNING UNSIGNED) END AS rotation_every, s.points_threshold,
                CASE WHEN s.kind = 'final' THEN JSON_VALUE(v.rules, '$.checkThreshold' RETURNING UNSIGNED) END AS check_threshold,
                s.status, schedule.starts_at
         FROM event_stages s
@@ -114,7 +118,7 @@
     </select>
 
     <select id="selectHistoryTables" resultMap="EventHistoryTableRow">
-        SELECT t.id, s.stage_no, t.table_no, t.advance_count, (s.status = 'completed') AS settled,
+        SELECT t.id, s.stage_no, t.table_no, t.advance_count, s.advance_total, (s.status = 'completed') AS settled,
                CASE WHEN s.kind = 'final' THEN JSON_VALUE(v.rules, '$.checkThreshold' RETURNING UNSIGNED) END AS check_threshold,
                s.id AS stage_id, s.game_limit, e.advance_by_team_score AS team
         FROM event_tables t
@@ -125,6 +129,19 @@
         WHERE s.event_id = #{eventId} AND d.status = 'published' AND EXISTS (
             SELECT 1 FROM event_games g WHERE g.table_id = t.id AND g.status = 'confirmed')
         ORDER BY s.stage_no DESC, t.table_no
+    </select>
+
+    <select id="liveTeamPoints" resultType="cn.jiuguan.mapper.EventStageMapper$TeamPoints">
+        SELECT team.name, CAST(SUM(gr.points) AS SIGNED) AS points, COUNT(*) AS games
+        FROM event_draws d JOIN event_tables t ON t.draw_id = d.id
+        JOIN event_games g ON g.table_id = t.id AND g.status = 'confirmed'
+        JOIN event_game_results gr ON gr.game_id = g.id AND gr.state = 'confirmed'
+        JOIN event_table_seats seat ON seat.id = gr.seat_id
+        JOIN event_registrations r ON r.id = seat.registration_id
+        JOIN event_teams team ON team.id = r.team_id
+        WHERE d.stage_id = #{stage} AND d.status = 'published'
+        GROUP BY team.id, team.name
+        ORDER BY points DESC, <include refid="TeamRankOrder"/>, team.id
     </select>
 
     <select id="selectTeamQualifiers" resultType="java.lang.Long">
@@ -186,7 +203,7 @@
     <!-- game_limit 与 points_threshold 二选一，另一个传 null。 -->
     <update id="updateForRedraw">
         UPDATE event_stages
-        SET kind = #{kind}, game_limit = #{gameLimit,jdbcType=SMALLINT},
+        SET kind = #{kind}, advance_total = #{advanceTotal,jdbcType=SMALLINT}, game_limit = #{gameLimit,jdbcType=SMALLINT},
             points_threshold = #{pointsThreshold,jdbcType=SMALLINT}, status = #{status}
         WHERE id = #{stageId}
     </update>

@@ -17,6 +17,10 @@ public class EventStage {
     private Integer gameLimit;
     private Integer pointsThreshold;
 
+    private Integer advanceTotal;
+    public Integer getAdvanceTotal() { return advanceTotal; }
+    public void setAdvanceTotal(Integer value) { this.advanceTotal = value; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getEventId() { return eventId; }

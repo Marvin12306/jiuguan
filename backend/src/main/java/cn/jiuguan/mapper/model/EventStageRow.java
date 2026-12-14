@@ -10,6 +10,8 @@ public record EventStageRow(
     Long id,
     Long version,
     Integer number,
+    Integer advanceTotal,
+    Integer rotationEvery,
     Integer limit,
     Integer threshold,
     Integer checkThreshold,
