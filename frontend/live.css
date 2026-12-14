@@ -218,7 +218,10 @@ body:not(.admin-view) .live-shell .hall-hero {
 .tavern-progress::-moz-progress-bar { background: #e9ad69; border-radius: 9px; }
 .score-progress { margin-block: 16px; }
 .score-entries {
-  padding-inline: clamp(8px, 2vw, 16px);
+  padding: clamp(10px, 1.5vw, 16px) clamp(8px, 2vw, 16px);
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
   border: 1px solid #695465;
   border-radius: 12px;
   background: #18131f85;
@@ -637,7 +640,7 @@ body:not(.admin-view) .live-shell .hall-hero {
 .achievement-head > span { min-width:0; }
 
 /* The whole player row carries the achievement theme, with text badges for identification. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge) {
   --achievement-accent:#c79751;
   --achievement-ink:#493523;
   --achievement-highlight:#ac762033;
@@ -648,7 +651,7 @@ body:not(.admin-view) .live-shell .hall-hero {
   box-shadow:inset 3px 0 var(--achievement-accent),inset 0 0 0 1px var(--achievement-highlight);
   border-radius:9px;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths) {
   --achievement-accent:#a789d6;
   --achievement-ink:#3c2b52;
   --achievement-highlight:#9d7be041;
@@ -656,7 +659,7 @@ body:not(.admin-view) .live-shell .hall-hero {
     radial-gradient(ellipse at right top,var(--achievement-highlight),transparent 62%),
     linear-gradient(95deg,var(--achievement-ink),#282130 86%);
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
   --achievement-accent:#c79751;
   background:
     repeating-linear-gradient(135deg,transparent 0 9px,#f9d5a40a 9px 10px),
@@ -791,18 +794,18 @@ body:not(.admin-view) .live-shell .hall-hero {
 .achievement-track > span[data-unlocked="false"] { --crest:#c4b2c6; --crest-edge:#766378; --crest-bg:#302638; }
 
 /* Animate a translucent layer so the roster text and controls stay still. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge) {
   position:relative;
   isolation:isolate;
   --achievement-light:#ffcc6f25;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths) {
   --achievement-light:#c794ff38;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths):has(.achievement-badge:is(.wins,.driver)) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths):has(.achievement-badge:is(.wins,.driver)) {
   --achievement-light:#e4adce36;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge)::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge)::before {
   content:"";
   position:absolute; z-index:-1; inset:1px; border-radius:inherit; pointer-events:none;
   background:linear-gradient(110deg,transparent 26%,var(--achievement-light) 50%,transparent 74%) left center / 210% 100% no-repeat;
@@ -832,7 +835,7 @@ body:not(.admin-view) .live-shell .hall-hero {
 @keyframes tavern-art-drift { from { transform:translate(-1%,0) scale(1); } to { transform:translate(2%,-1.5%) scale(1.065); } }
 @keyframes tavern-embers { from { opacity:.22; transform:translateY(4px); } to { opacity:.65; transform:translateY(-5px); } }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge)::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge)::before {
   background-image:linear-gradient(110deg,transparent 26%,var(--achievement-light) 50%,transparent 74%),
     radial-gradient(circle at 81% 38%,var(--achievement-light) 0 2px,transparent 4px),
     radial-gradient(circle at 89% 64%,var(--achievement-light) 0 1px,transparent 3px);
@@ -1185,12 +1188,26 @@ body:not(.admin-view) .live-shell .hall-hero {
     min-height:62px;
     align-content:center;
   }
-  .event-report .score-entry > :is([data-action^="event-replace:"],.rank-picker,.event-score-state) {
+  /* Seat name on its own row, both actions aligned in one row below it. */
+  .event-report .score-entry {
+    grid-template-columns:auto minmax(0,1fr);
+    row-gap:8px;
+    column-gap:8px;
+  }
+  .event-report .score-entry .event-seat-name { grid-column:1/-1; }
+  .event-report .score-entry > [data-action^="event-replace:"] {
+    grid-column:1;
+    grid-row:2;
+    justify-self:start;
+  }
+  .event-report .score-entry > :is(.rank-picker,.event-score-state) {
     grid-column:2;
+    grid-row:2;
     justify-self:end;
   }
   .event-report .score-entry > .rank-picker[open] {
     grid-column:1/-1;
+    grid-row:auto;
     justify-self:stretch;
   }
 }
@@ -1208,8 +1225,8 @@ body:not(.admin-view) .live-shell .hall-hero {
 
 /* Single-table rounds use the full roster width; multi-table rounds retain equal cards. */
 .event-draws .event-draw-grid > .event-draw-table:only-child { grid-column:1/-1; }
-.event-draws .event-draw-table > ol,
-.event-report .score-entries:not(:has(.rank-picker[open])) {
+.event-report .score-entries:not(:has(.rank-picker[open])) { grid-auto-rows:1fr; }
+.event-draws .event-draw-table > ol {
   display:grid;
   grid-auto-rows:1fr;
   gap:4px;
@@ -1264,14 +1281,14 @@ body:not(.admin-view) .live-shell .hall-hero {
   --crest-edge:#c59957;
   --crest-bg:#272128;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver) {
   box-shadow:inset 3px 0 #d4a15f,inset 0 0 0 1px #c592564d;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),
 .profile-driver {
   background:linear-gradient(105deg,#423020,#28202d 55%,#191728);
 }
-:is(.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),.player-shell .profile-driver)::before {
+:is(.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),.player-shell .profile-driver)::before {
   content:"";
   position:absolute;
   z-index:-1;
@@ -1291,52 +1308,52 @@ body:not(.admin-view) .live-shell .hall-hero {
   to { background-position:100% 0; opacity:1; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths)))::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths)))::before,
   .player-shell .profile-driver::before { animation:none; }
 }
 
 /* Both sky layers share a 68% focal point. Fit their height without stretching. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="2"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins[data-level="2"]),
 .wins .achievement-head[data-level="2"] {
   --streak-sky:url("/crown-background-2.png");
   --streak-motion:url("/crown-orbit-2.png");
   --achievement-accent:#e79a65;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="3"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins[data-level="3"]),
 .wins .achievement-head[data-level="3"] {
   --streak-sky:url("/crown-background-3.png");
   --streak-motion:url("/crown-orbit-3.png");
   --achievement-accent:#ffce72;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins[data-level="5"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins[data-level="5"]),
 .wins .achievement-head[data-level="5"] {
   --streak-sky:url("/crown-background-5.png");
   --streak-motion:url("/crown-orbit-5.png");
   --achievement-accent:#ff9978;
 }
 /* When both streaks are earned, the constellation stays behind both badges. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="2"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths[data-level="2"]),
 .eighths .achievement-head[data-level="2"] {
   --streak-sky:url("/eighths-poster-2.png");
   --streak-motion:url("/eighths-background-2.png");
   --achievement-accent:#87b8e4;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="3"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths[data-level="3"]),
 .eighths .achievement-head[data-level="3"] {
   --streak-sky:url("/eighths-poster-3.png");
   --streak-motion:url("/eighths-background-3.png");
   --achievement-accent:#bc9ef7;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths[data-level="5"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths[data-level="5"]),
 .eighths .achievement-head[data-level="5"] {
   --streak-sky:url("/eighths-poster-5.png");
   --streak-motion:url("/eighths-background-5.png");
   --achievement-accent:#efc3b3;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths),
 .achievement-tile.eighths .achievement-head[data-earned] { --sky-base:#110f22; }
 @media (prefers-reduced-motion:no-preference) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.eighths)::after,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths)::after,
   .achievement-tile.eighths .achievement-head[data-earned]::after {
     content:"";
     position:absolute;
@@ -1362,11 +1379,11 @@ body:not(.admin-view) .live-shell .hall-hero {
   padding:10px;
   border-radius:8px;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge:is(.wins,.eighths)),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge:is(.wins,.eighths)),
 .achievement-tile:is(.wins,.eighths) .achievement-head[data-earned] {
   text-shadow:0 1px 3px #100c1c,0 0 5px #100c1c;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge:is(.wins,.eighths))::before,
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge:is(.wins,.eighths))::before,
 .achievement-tile:is(.wins,.eighths) .achievement-head[data-earned]::before {
   content:"";
   position:absolute;
@@ -1381,7 +1398,7 @@ body:not(.admin-view) .live-shell .hall-hero {
   animation:none;
 }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge:is(.wins,.eighths))::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge:is(.wins,.eighths))::before,
   .achievement-tile:is(.wins,.eighths) .achievement-head[data-earned]::before { --streak-motion:none; }
 }
 
@@ -1643,7 +1660,7 @@ body:not(.admin-view) .live-shell .hall-hero {
   .wins .achievement-emblem::before,.wins .achievement-emblem::after { animation:none; }
 }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
   box-shadow:inset 2px 0 #dfad6d,inset -2px 0 #b6a1ef,inset 0 0 0 1px #d8b9df42;
 }
 

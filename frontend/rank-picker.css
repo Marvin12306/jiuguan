@@ -119,3 +119,20 @@
   font-size:.82rem;
   overflow-wrap:anywhere;
 }
+
+.rank-sheet-head { display:none; }
+.rank-picker .rank-choice-state { max-width:100%; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+.rank-picker button.rank-choice { min-width:0; }
+.rank-picker dialog.rank-sheet {
+  position:fixed; inset:auto 0 0; margin:0 auto; border:1px solid #766384;
+  border-radius:22px 22px 0 0; padding:0 0 env(safe-area-inset-bottom);
+  width:min(100%,540px); max-width:100%; max-height:86dvh; box-sizing:border-box;
+  background:#1b1b32; color:#fff2d4; overscroll-behavior:contain;
+}
+.rank-sheet::backdrop { background:#080918a8; }
+body:has(dialog.rank-sheet[open]) { overflow:hidden; }
+.player-shell .rank-picker dialog.rank-sheet .rank-picker-panel { margin:0; padding:16px; background:#1b1b32; border:0; }
+.rank-sheet .rank-sheet-head { display:flex; align-items:center; justify-content:space-between; gap:12px; overflow-wrap:anywhere; }
+.rank-sheet-head button { flex:none; min-height:44px; }
+.rank-sheet .rank-picker-panel .rank-choices { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.rank-picker .rank-sheet button.rank-choice { min-height:62px; padding-inline:3px; }

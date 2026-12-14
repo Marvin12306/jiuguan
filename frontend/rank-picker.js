@@ -1,20 +1,23 @@
 import { escape } from "./player-ui.js";
 
-export function renderRankPicker({key, group, displayName, rank: selectedRank, occupied, version, open = false}) {
+export function renderRankPicker({key, group, displayName, rank: selectedRank, occupied, players = [], version, open = false}) {
   const available = 8 - new Set(occupied.filter(rank => rank !== selectedRank)).size;
-  return `<details class="rank-picker" data-registered="${Boolean(selectedRank)}" name="${escape(group)}" data-rank-key="${escape(key)}"${version == null?"":` data-score-version="${escape(String(version))}"`}${open?" open":""}>
+  return `<details class="rank-picker" data-player-name="${escape(displayName)}" data-current-rank="${selectedRank || ""}" data-registered="${Boolean(selectedRank)}" name="${escape(group)}" data-rank-key="${escape(key)}"${version == null?"":` data-score-version="${escape(String(version))}"`}${open?" open":""}>
     <summary aria-label="${escape(displayName)}的名次，${selectedRank?`当前第 ${selectedRank} 名`:"待登记"}">
       <span>${selectedRank?`第 ${selectedRank} 名`:"选名次"}</span><span class="rank-chevron" aria-hidden="true"></span>
     </summary>
     <div class="rank-picker-panel">
+    <div class="rank-sheet-head"><strong>${escape(displayName)}</strong><button type="button" class="quiet" data-close-picker>关闭</button></div>
     <div class="rank-picker-caption"><strong>选择名次</strong><small role="status" data-rank-feedback>${selectedRank?"再次点击已选名次可取消":`剩余 ${available} 个名次 · 点击即保存`}</small></div>
     <div class="rank-choices" role="group" aria-label="${escape(displayName)}的可选名次">
       ${Array.from({length:8},(_,index)=>{
         const rank=index+1;
         const taken=occupied.includes(rank)&&selectedRank!==rank;
         const selected=selectedRank===rank;
-        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用":selected?"，再次点击取消":""}" aria-pressed="${selected}" ${taken?"disabled":""}>
-          <span class="rank-choice-value">${rank}</span><span class="rank-choice-state" aria-hidden="true">${taken?"已占用":selected?"已选":""}</span>
+        const owner=taken && players.find(player=>player.rank===rank);
+        const label=escape(owner?.name || owner?.displayName || "已占用");
+        return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用 "+label:selected?"，再次点击取消":""}" aria-pressed="${selected}" ${taken?"disabled":""}>
+          <span class="rank-choice-value">${rank}</span><span class="rank-choice-state" aria-hidden="true">${taken?label:selected?"已选":""}</span>
         </button>`;
       }).join("")}
     </div>
@@ -24,12 +27,43 @@ export function renderRankPicker({key, group, displayName, rank: selectedRank, o
 }
 
 export function bindRankPicker(root, { canPick, onPick }) {
+  const compact = matchMedia("(max-width: 680px)");
+  function present(picker) {
+    const sheet=picker.querySelector("dialog.rank-sheet");
+    const focused=document.activeElement;
+    const keepFocus=focused?.matches(".rank-choice") && picker.contains(focused);
+    if (!picker.open || !compact.matches || typeof HTMLDialogElement==="undefined") {
+      if (sheet) {
+        sheet.close();
+        sheet.replaceWith(sheet.firstElementChild);
+        if (picker.open) (keepFocus ? focused : picker.querySelector("summary")).focus({preventScroll:true});
+      }
+      return;
+    }
+    if (sheet || !picker.isConnected) return;
+    const dialog=document.createElement("dialog");
+    dialog.className="rank-sheet";
+    dialog.setAttribute("aria-label",picker.querySelector("summary").getAttribute("aria-label"));
+    dialog.append(picker.querySelector(".rank-picker-panel"));
+    picker.append(dialog);
+    dialog.addEventListener("cancel",e=>{e.preventDefault();closePicker(picker,true);});
+    dialog.showModal();
+    if (keepFocus) focused.focus({preventScroll:true});
+  }
+  compact.addEventListener("change",()=>root.querySelectorAll(".rank-picker[open]").forEach(present));
+  root.addEventListener("toggle", event => {
+    if (event.target.matches(".rank-picker")) present(event.target);
+  },true);
   root.addEventListener("click", event => {
+    if (event.target.closest("[data-close-picker]") || event.target.matches("dialog.rank-sheet")) {
+      closePicker(event.target.closest(".rank-picker"),true);
+      return;
+    }
     const trigger = event.target.closest(".rank-picker > summary");
     if (trigger) {
       const picker = trigger.parentElement;
       requestAnimationFrame(() => {
-        if (!picker.isConnected || !picker.open) return;
+        if (!picker.isConnected || !picker.open || picker.querySelector("dialog")) return;
         const nav = document.querySelector(".mobile-nav")?.getBoundingClientRect();
         const boundary = nav?.height ? nav.top : window.innerHeight;
         const box = picker.getBoundingClientRect();
@@ -76,6 +110,7 @@ export function bindRankPicker(root, { canPick, onPick }) {
 }
 
 function closePicker(picker, focus) {
+  picker.querySelector("dialog")?.close();
   picker.open = false;
   if (focus) picker.querySelector("summary").focus({preventScroll:true});
 }
@@ -90,20 +125,65 @@ export function focusRankPicker(container, key, rank) {
   (choice || picker?.querySelector("summary"))?.focus({preventScroll:true});
 }
 
-export function preserveRankPickerState(current, replacement) {
-  for (const picker of current.querySelectorAll(".rank-picker[open]")) {
-    const next = findPicker(replacement, picker.dataset.rankKey);
-    if (!next) continue;
-    next.open = true;
-    const error = picker.querySelector("[data-rank-error]");
-    if (!error.hidden) {
-      const nextError = next.querySelector("[data-rank-error]");
-      nextError.hidden = false;
-      nextError.textContent = error.textContent;
+// Leave the open picker and each of its ancestors connected. Moving a native
+// modal even briefly removes it from the top layer and resets keyboard focus.
+function patchAroundPicker(current, replacement, picker, next) {
+  if (current === picker) {
+    for (const choice of picker.querySelectorAll("[data-pick-rank]")) {
+      const fresh=next.querySelector(`[data-pick-rank="${choice.dataset.pickRank}"]`);
+      if (choice.isEqualNode(fresh)) continue;
+      const focused=document.activeElement===choice;
+      choice.replaceWith(fresh);
+      if (focused) {
+        const target=picker.querySelector(".rank-choice:enabled, .rank-choice[aria-pressed=true]") ||
+          picker.querySelector("[data-close-picker]") || picker.querySelector("summary");
+        target.focus({preventScroll:true});
+      }
     }
+    picker.querySelector("[data-rank-feedback]").textContent=next.querySelector("[data-rank-feedback]").textContent;
+    return;
   }
-  const focused = document.activeElement;
-  const picker = focused?.closest(".rank-picker");
-  if (!picker || !current.contains(picker)) return;
-  return () => focusRankPicker(current, picker.dataset.rankKey, focused.dataset.pickRank);
+  const branch=[...current.children].find(child=>child.contains(picker));
+  const freshBranch=[...replacement.children].find(child=>child.contains(next));
+  if (!branch || !freshBranch) throw new Error("报分区域结构已改变");
+  // Only replace changed siblings, keeping the active row in place.
+  const left=[], right=[];
+  let after=false;
+  for (const node of [...replacement.childNodes]) {
+    if (node===freshBranch) { after=true; continue; }
+    (after?right:left).push(node);
+  }
+  const children=[...current.childNodes];
+  const index=children.indexOf(branch);
+  function patchGroup(old, fresh, anchor) {
+    old.forEach((node,i)=>{
+      if (!fresh[i]) node.remove();
+      else if (!node.isEqualNode(fresh[i])) node.replaceWith(fresh[i]);
+    });
+    for (const extra of fresh.slice(old.length)) current.insertBefore(extra,anchor);
+  }
+  patchGroup(children.slice(0,index),left,branch);
+  patchGroup(children.slice(index+1),right,null);
+  for (const name of branch.getAttributeNames()) if (!freshBranch.hasAttribute(name)) branch.removeAttribute(name);
+  for (const attr of freshBranch.attributes) if(branch.getAttribute(attr.name)!==attr.value) branch.setAttribute(attr.name,attr.value);
+  patchAroundPicker(branch,freshBranch,picker,next);
+}
+
+export function updateScoreContent(current,replacement,notify) {
+  const picker=current.querySelector(".rank-picker[open]");
+  const next=picker && findPicker(replacement,picker.dataset.rankKey);
+  if (next && picker.dataset.scoreVersion===next.dataset.scoreVersion &&
+      picker.dataset.currentRank===next.dataset.currentRank && picker.dataset.playerName===next.dataset.playerName) {
+    next.open=true;
+    patchAroundPicker(current,replacement,picker,next);
+    return;
+  }
+  const restore=picker?.contains(document.activeElement);
+  picker?.querySelector("dialog")?.close();
+  current.replaceChildren(...replacement.childNodes);
+  if (!picker) return;
+  if (restore) next?.querySelector("summary").focus({preventScroll:true});
+  const rank=next?.dataset.currentRank;
+  notify(!next ? "当前局次或席位已变化，请核对最新成绩。" :
+    `${next.dataset.playerName} 的名次已${rank ? "更新为第 "+rank+" 名" : "取消"}，请核对。`);
 }

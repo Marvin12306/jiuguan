@@ -1,6 +1,6 @@
-import { achievementCenter, achievementTags, nameOrnaments } from "./achievements.js";
+import { previewBadges, achievementCenter, achievementTags, nameOrnaments } from "./achievements.js";
 import { poolAmount, poolDetail, poolDetailLabels, poolLeaderboard, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals } from "./prize-pool-ui.js";
-import { bindRankPicker, focusRankPicker, preserveRankPickerState, renderRankPicker } from "./rank-picker.js";
+import { bindRankPicker, focusRankPicker, updateScoreContent, renderRankPicker } from "./rank-picker.js";
 import { escape, nav, action, copyablePlayerName, badge, pageHead, scoreProgress } from "./player-ui.js";
 
 import { confirmAction } from "./dialog-ui.js";
@@ -85,6 +85,8 @@ async function saveAchievementDisplay(control) {
   try {
     await api("/me/achievements/display", "PUT", {primary, hidden});
     controls.forEach(input => { input.defaultChecked = input.checked; });
+    const preview=center.querySelector("[data-wear]");
+    if(preview) preview.innerHTML=previewBadges(JSON.parse(preview.dataset.wear),primary,hidden);
     const state = center.querySelector("[data-achievement-state]");
     if (state) state.textContent = "已展示 " + achievementNames[primary];
     showNotice(control.hasAttribute("data-achievement-primary")
@@ -286,24 +288,102 @@ function profileStatCard(title,metrics) {
   </section>`;
 }
 
+const recordMonth = new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"long"});
+
+async function personalHistory(route) {
+  const [page, query] = route.split("?");
+  const cars = page === "me/history/cars";
+  const type = cars ? "cars" : "events";
+  const before = new URLSearchParams(query).get("before");
+  const cursor = /^[1-9][0-9]*$/.test(before) ? "?before="+before : "";
+  const rows = await api("/"+type+"/mine/history"+cursor);
+  const title = cars ? "历史车队" : "我的赛事";
+  const months=new Map();
+  const statuses=new Map();
+  for (const row of rows) {
+    const month=row.startsAt ? recordMonth.format(new Date(row.startsAt)) : "未指定开赛时间";
+    const label=(cars?statusLabel:eventStatus)[row.status] || "待分桌";
+    statuses.set(row.status,label);
+    if (!months.has(month)) months.set(month,[]);
+    const canCheck=cars || ["results_public","completed"].includes(row.status);
+    months.get(month).push(`<article data-record-status="${escape(row.status)}">
+      <a href="#${type}/${row.id}"><span><strong>${escape(row.title)}</strong>
+      <small>${cars ? carTime(row.startsAt) : eventStartLabel(row)}</small></span>
+      ${badge(label,"dim")}<span aria-hidden="true">›</span></a>
+      ${canCheck?`<button class="quiet" data-record-score="/${type}/${row.id}/${cars?"history":"scores"}">查看我的成绩</button><div role="status"></div>`:""}
+      </article>`);
+  }
+  return pageHead(title,cars ? "仅展示已有确认成绩的车队。" : "我报名或主办的赛事，含候补和弃权记录。",nav("me","返回我的资料","quiet"))+
+    '<section class="panel record-feed">'+
+    (statuses.size>1?`<label>本页状态<select data-history-filter><option value="">全部状态</option>${[...statuses].map(([key,label])=>`<option value="${escape(key)}">${label}</option>`).join("")}</select></label>`:"")+
+    [...months].map(([month,items])=>`<section><h2>${month}</h2>${items.join("")}</section>`).join("")+
+    (!rows.length?`<p class="valley-empty">${cursor?"已到最后一页":cars?"暂无已结算的车队":"暂无参赛记录"}</p>`:"")+
+    '<div class="actions">'+(cursor?nav(page,"回到最新","quiet"):"")+
+    (rows.length===30?nav(page+"?before="+rows.at(-1).id,"查看更早记录","quiet"):"")+'</div></section>';
+}
+
+root.addEventListener("change",event=>{
+  if(!event.target.matches("[data-history-filter]")) return;
+  const status=event.target.value;
+  for(const row of root.querySelectorAll("[data-record-status]"))
+    row.hidden=!!status && row.dataset.recordStatus!==status;
+});
+
+root.addEventListener("click",async event=>{
+  const button=event.target.closest("[data-record-score]");
+  if (!button || button.disabled) return;
+  const result=button.nextElementSibling;
+  const viewer=me?.id;
+  button.disabled=true;
+  result.textContent="正在读取成绩…";
+  try {
+    const data=await api(button.dataset.recordScore);
+    const scores=(Array.isArray(data)?data:data.results).filter(item=>item.playerId===viewer);
+    result.textContent=scores.map(item=>`${item.roundNo?"第 "+item.roundNo+" 局 · ":""}第 ${item.rank} 名 · ${item.points} 分`).join("　") || "暂无个人成绩";
+    button.hidden=true;
+  } catch(error) {
+    result.textContent=error.message;
+    button.disabled=false;
+  }
+});
+
+function podium(rows,score,unit) {
+  const groups=[1,2,3].map(rank=>rows.filter(row=>row.rank===rank)).filter(group=>group.length);
+  if(!groups.length) return "";
+  return `<section class="web-podium" aria-label="前三名">${groups.map(group=>{
+    const first=group[0];
+    const names=group.map(row=>`<strong title="${escape(row.name)}">${escape(row.name)}${row.mine?" · 我":""}</strong>`);
+    return `<div data-place="${first.rank}"><small>${group.length>1?"并列":""}第 ${first.rank} 名</small>
+      <b>${score(first)} ${unit}</b>${names.slice(0,2).join("")}
+      ${names.length>2?`<details><summary>另 ${names.length-2} 人</summary>${names.slice(2).join("")}</details>`:""}</div>`;
+  }).join("")}</section>`;
+}
+
 async function rankings(mode) {
   const hosting=mode==="hosting";
-  const rows=await api("/leaderboards?"+new URLSearchParams({mode}));
-  const mine = me && rows.find(row=>!row.anonymous && row.name===me.displayName);
+  const [standings,seasons]=await Promise.all([
+    api("/leaderboards/standings?"+new URLSearchParams({mode})),
+    hosting ? api("/seasons") : []
+  ]);
+  const season=seasons.find(item=>item.endsAt==null);
+  const mine=standings.find(row=>row.mine);
+  const rows=standings.slice(0,100);
+
   const tabs = [["casual","leaderboard","日常积分"],["competition","leaderboard/events","赛事积分"],["hosting","leaderboard/hosting","发车排行"]];
   const score = row => hosting ? row.games : row.points;
   const unit = hosting ? "次" : "分";
-  return pageHead(hosting?"发车排行榜":"积分排行榜",hosting?"仅统计当前赛季，队长每结算一局计一次发车。":"仅统计已确认成绩，同分并列，展示前 100 条。",nav("me/privacy","隐私设置","quiet"))+
+  return pageHead(hosting?"发车排行榜":"积分排行榜",hosting?`${season?.name || "当前赛季"} · 队长每结算一局计一次发车。`:"仅统计已确认成绩，同分并列，展示前 100 条。",nav("me/privacy","隐私设置","quiet"))+
     `<nav class="actions ranking-tabs" aria-label="排行榜类别">
       ${tabs.map(([type,path,title])=>`<a href="#${path}" class="btn ${type===mode?"primary":"quiet"}" ${type===mode?'aria-current="page"':""}>${title}</a>`).join("")}
     </nav>
-    ${mine?`<div class="rank-summary"><div class="rank-personal"><span>我的排名</span><strong>第 ${mine.rank} 名</strong><span>${score(mine)} ${unit}</span><button type="button" data-locate-rank class="quiet">定位到我 ↓</button></div>
+    ${mine?`<div class="rank-summary"><div class="rank-personal"><span>我的排名</span><strong>第 ${mine.rank} 名</strong><span>${score(mine)} ${unit}</span><small>${mine.gap ? "距上一名差 "+mine.gap+" "+unit : "当前第一"}${mine.anonymous?" · 已匿名":""}</small>${rows.includes(mine)?'<button type="button" data-locate-rank class="quiet">定位到我 ↓</button>':""}</div>
     </div>`:""}
-    <section class="panel ranking-list ${hosting?"hosting-list":""}">${rows.length?`<div class="rank-columns" aria-hidden="true"><span>名次</span><span>${hosting?"队长":"玩家"}</span>${hosting?"":"<span>局数</span>"}<span>${hosting?"发车次数":"积分"}</span></div><ol>${rows.map(row=>`<li data-place="${row.rank}" ${mine===row?'data-my-rank tabindex="-1"':""}>
+    ${podium(rows,score,unit)}
+    <section class="panel ranking-list ${hosting?"hosting-list":""}">${rows.length?`<label class="show-leaders"><input type="checkbox" data-show-leaders ${rows.every(row=>row.rank<=3)?"checked":""}> 列表包含前三名</label>`:""}${rows.length?`<div class="rank-columns" aria-hidden="true"><span>名次</span><span>${hosting?"队长":"玩家"}</span>${hosting?"":"<span>局数</span>"}<span>${hosting?"发车次数":"积分"}</span></div><ol>${rows.map(row=>`<li data-place="${row.rank}" ${mine===row?'data-my-rank tabindex="-1"':""}>
       <span class="ranking-place" aria-label="第 ${row.rank} 名">${row.rank}</span>
-      <div><strong>${String(row.name).split("#").map(escape).join("<wbr>#")}</strong>${mine===row?badge("我","good"):""}</div>${hosting?"":`<small>${row.games} 局</small>`}
+      <div><strong>${String(row.name).split("#").map(escape).join("<wbr>#")}</strong>${row.anonymous?"":nameOrnaments(row.badges)}${mine===row?badge("我","good"):""}${row.anonymous?"":achievementTags(row.badges)}</div>${hosting?"":`<small>${row.games} 局</small>`}
       <strong class="ranking-points">${score(row)} ${unit}</strong>
-    </li>`).join("")}</ol>`:`<p>暂无已确认的${hosting?"发车":"积分"}记录。</p>`}</section>`;
+    </li>`).join("")}</ol>`:`<p class="valley-empty">暂无已确认的${hosting?"发车":"积分"}记录。</p>`}</section>`;
 }
 
 async function reminderInbox(query) {
@@ -396,10 +476,11 @@ async function profile() {
       </div>
       <p class="profile-stat-status" role="status"></p>
       <p class="muted profile-stat-note">八人车每结算一局计一次发车。同一赛事在本赛季只计一次参赛。</p></section>
-      <a class="panel achievement-center-entry" href="#me/achievements">
-        <span><strong>成就中心</strong><small>查看日常与赛事合并后的连续战绩</small></span>
-        <span aria-hidden="true">›</span>
-      </a>
+      <nav class="profile-history" aria-label="个人记录">
+        ${[["me/events","cup","我的赛事","报名与主办"],["me/history/cars","party","历史车队","已结算对局"],
+          ["me/achievements","scroll","成就中心","佩戴与展示"],["leaderboard","ranks","排行榜","排名与分差"]]
+          .map(([path,icon,label,desc])=>`<a class="panel" href="#${path}"><svg class="tavern-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/tavern-icons.svg#${icon}"/></svg><div><strong>${label}</strong><small>${desc}</small></div><span aria-hidden="true">›</span></a>`).join("")}
+      </nav>
       ${globalThis.Notification && isSecureContext && Notification.permission === "default"
         ? `<section class="panel"><h2>网页提醒</h2><p>网页保持打开时，可接收车队满员和赛事开赛的浏览器通知。</p>
             ${action("enable-web-reminders","开启浏览器通知","quiet")}</section>` : ""}
@@ -900,7 +981,7 @@ function eventScores(board, detail) {
           <div class="score-entries">${seats.map(seat=>`<div class="score-entry ${seat.mine?"event-own-seat":""}">
             <div class="event-seat-name">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${eventSeatName(seat.name,badges?.[seat.playerId])}</strong><span class="seat-roles">${seat.mine?badge("我","seat-marker seat-self"):""}${seat.captain?badge("队长","seat-marker seat-captain"):""}${seat.onCheck?badge("已听牌","good"):""}${achievementTags(badges?.[seat.playerId])}</span></div>
             ${desk.canReplace?action("event-replace:"+desk.id+":"+seat.id,desk.open?"弃权并补位":"移除选手","danger"):""}
-            ${seat.editable?renderRankPicker({ key: `${desk.id}:${current}:${seat.id}`, group: "event-ranks", displayName: seat.name, rank: seat.rank, occupied: seat.occupiedRanks, version: seat.version }):seat.rank?`<small class="event-score-state">第 ${seat.rank} 名</small>`:desk.open&&(desk.myTable||board.organizer)?"<small class=\"event-score-state\">待登记</small>":""}
+            ${seat.editable?renderRankPicker({ key: `${desk.id}:${current}:${seat.id}`, group: "event-ranks", displayName: seat.name, rank: seat.rank, players:seats, occupied: seat.occupiedRanks, version: seat.version }):seat.rank?`<small class="event-score-state">第 ${seat.rank} 名</small>`:desk.open&&(desk.myTable||board.organizer)?"<small class=\"event-score-state\">待登记</small>":""}
           </div>`).join("")}</div>
           ${desk.canConfirm?`<div class="actions score-actions"><button class="primary" data-action="event-confirm:${desk.id}:${current}" ${registered===seats.length?"":"disabled"}>确认第 ${current} 局成绩</button></div>`:""}
         </div>`}
@@ -979,6 +1060,25 @@ function eventDraws(detail) {
   </section>`;
 }
 
+function filterRoster(input) {
+  const roster=input.closest(".event-registration-roster");
+  const query=input.value.trim().toLowerCase();
+  let count=0;
+  for (const group of roster.querySelectorAll(".registration-group")) {
+    let matches=0;
+    for (const row of group.querySelectorAll("[data-registrant]")) {
+      row.hidden=!row.dataset.registrant.toLowerCase().includes(query);
+      if (!row.hidden) matches++;
+    }
+    group.hidden=!!query && !matches;
+    count+=matches;
+  }
+  roster.querySelector("[data-search-count]").textContent=query?(count?"匹配 "+count+" 人":"未找到匹配的选手"):"";
+}
+root.addEventListener("input",event=>{
+  if(event.target.matches("[data-roster-search]")) filterRoster(event.target);
+});
+
 function eventRegistrationRoster(detail) {
   const {event,registrants,achievementBadges}=detail;
   const groups=[["confirmed","正式报名"],["waitlisted","候补顺序"],["removed","弃权"]];
@@ -989,6 +1089,9 @@ function eventRegistrationRoster(detail) {
       <span class="registration-wait">候补 ${event.waiting}</span>
       <span class="registration-chevron" aria-hidden="true"></span>
     </summary>
+    <div class="roster-tools"><input type="search" data-roster-search placeholder="搜索昵称或战网 ID" aria-label="搜索报名名单">
+      ${me&&registrants.some(person=>person.playerId===me.id)?'<button type="button" class="quiet" data-find-seat>定位到我</button>':""}
+    </div><div role="status" class="muted" data-search-count></div>
     <div class="event-registration-groups">${groups.map(([status,label])=>{
       const names=registrants.filter(person=>person.status===status);
       if(status!=="confirmed"&&!names.length) return "";
@@ -996,11 +1099,11 @@ function eventRegistrationRoster(detail) {
         <div class="registration-group-head"><h3>${label}</h3>
           ${status==="confirmed"?`<progress class="tavern-progress" value="${event.confirmed}" max="${event.capacity}" aria-label="正式报名进度"></progress>`:""}
         </div>
-        ${names.length?`<ol class="registration-grid" role="list">${names.map((person,index)=>`<li>
+        ${names.length?`<ol class="registration-grid" role="list">${names.map((person,index)=>`<li data-registrant="${escape(person.displayName)}" ${me&&person.playerId===me.id?'data-my-seat tabindex="-1"':""}>
           <span class="registration-number" aria-hidden="true">${index+1}</span>
           <div class="registration-name">
             <div class="registration-player">${copyablePlayerName(person.displayName)}${nameOrnaments(achievementBadges?.[person.playerId])}</div>
-            <div class="registration-tags">${teammateTag(detail,person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</div>
+            <div class="registration-tags">${me&&person.playerId===me.id?badge("我","good"):""}${teammateTag(detail,person.displayName)}${achievementTags(achievementBadges?.[person.playerId])}</div>
           </div>
         </li>`).join("")}</ol>`:"<p class='muted'>暂无正式报名。</p>"}
       </section>`;
@@ -1338,7 +1441,7 @@ async function carDetail(id, scoreOnly=false) {
       ${active&&captain&&deferLeave&&!leaveBlocked&&!canConfirm?'<p class="note">队长下车后，名次填齐时系统会自动确认成绩并解散车队。</p>':""}
       ${autoConfirmAt?`<p class="note">名次已填齐。队长未确认时，系统将在 ${date(autoConfirmAt)}（北京时间）自动确认并解散车队。</p>`:""}
       ${!confirmed&&scores.length?scoreProgress("名次登记进度",registered,scores.length):""}
-      <div class="score-entries">${scores.map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${nameOrnaments(achievementBadges?.[score.playerId])}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"已下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?renderRankPicker({ ...score, key: `${currentRound.id}:${score.playerId}`, group: "car-ranks", occupied: scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank) }):""}</div>`).join("")}</div>
+      <div class="score-entries">${[...scores].sort((a,b)=>Number(b.playerId===me?.id)-Number(a.playerId===me?.id)).map(score=>`<div class="score-entry"><div class="score-player"><span class="rank-medal" data-rank="${score.rank??""}" aria-label="${score.rank?`第 ${score.rank} 名`:"待登记"}">${score.rank??"–"}</span><div><strong>${escape(score.displayName)}${nameOrnaments(achievementBadges?.[score.playerId])}${achievementTags(achievementBadges?.[score.playerId])}</strong><small>${confirmed?`+${score.points} 分`:score.leaving?"已下车":duplicates.has(score.rank)?"名次重复":score.rank?"已登记":"待登记"}</small></div></div>${active&&member&&!confirmed?renderRankPicker({ ...score, key: `${currentRound.id}:${score.playerId}`, group: "car-ranks", players:scores, occupied: scores.filter(other=>other.playerId!==score.playerId&&other.rank).map(other=>other.rank) }):""}</div>`).join("")}</div>
       ${active&&captain?`<div class="actions score-actions">${confirmed?action("next","开始下一局","primary")+action("disband","解散车队","danger"):`<button data-action="confirm" class="primary" ${canConfirm?"":"disabled"}>确认本局成绩</button> ${canConfirm?action("confirm-disband","确认并解散","danger"):""}`}</div>`:""}</section>`:`<section class="panel" data-pane="members"><h2>${car.status==="locked"?"日常约车":"成绩登记"}</h2><p>${!active?(autoConfirmedAndDisbanded?"系统已自动确认成绩并解散车队。":automaticallyDisbanded?"招募未满且连续 30 分钟无成员变动，车队已自动解散。":"车队已结束。"):car.status==="locked"?"锁车时未满 8 人，无需登记成绩。":"满 8 人并锁车后才开放成绩登记。"}</p></section>`}
       ${scoringEnabled||history.length?`<section class="panel car-history" data-pane="past"><h2>历史积分</h2>${history.length?history.map(score=>`<div class="row"><strong>${escape(score.displayName)}</strong><small>第 ${score.roundNo} 局 · 第 ${score.rank} 名 · +${score.points} 分</small></div>`).join(""):"<p>暂无已确认战绩。</p>"}</section>`:""}</div></div>
       <div class="stack"><aside class="panel live-roster" data-pane="members"><header class="car-roster-heading"><h2>本车阵容</h2><span>${members.length} / ${car.capacity} 人</span></header>
@@ -1423,7 +1526,12 @@ function restorePanels(previous, next) {
   }
   const roster = previous.querySelector(".event-registration-roster");
   const updated = next.querySelector(".event-registration-roster");
-  if (roster && updated) updated.open = roster.open;
+  if (roster && updated) {
+    updated.open = roster.open;
+    const field=updated.querySelector("[data-roster-search]");
+    field.value=roster.querySelector("[data-roster-search]").value;
+    if(field.value) filterRoster(field);
+  }
 }
 
 const sectionLinks = [
@@ -1433,6 +1541,7 @@ const sectionLinks = [
   ["invite","定向邀请"], ["past","历史积分"]
 ];
 let selectedSection = "";
+const sectionScroll = new Map();
 
 function showSection(container, active) {
   for (const panel of container.querySelectorAll("[data-pane]"))
@@ -1474,6 +1583,7 @@ async function render() {
   if (changing && hallState[displayedRoute]) hallState[displayedRoute].scroll = window.scrollY;
   if (changing) {
     selectedSection = "";
+    sectionScroll.clear();
     displayedRoute = route;
     window.scrollTo(0,0);
     shell('<p class="muted page-loading" role="status">正在加载…</p>');
@@ -1497,6 +1607,7 @@ async function render() {
     else if (route === "leaderboard/hosting" || route.startsWith("leaderboard/hosting?")) html = await rankings("hosting");
     else if (route === "leaderboard" || route === "leaderboard/events") html = await rankings(route.endsWith("/events")?"competition":"casual");
     else if (route === "me" || route === "me/privacy") html = me ? await profile() : identityForm();
+    else if (["me/history/cars","me/events"].includes(route.split("?")[0])) html = await personalHistory(route);
     else if (route === "me/achievements") html = achievementCenter(await api("/me/achievements"),me.displayName);
     else if (route === "me/messages" || route.startsWith("me/messages?")) html = await reminderInbox(route.split("?")[1]);
     else if (route === "me/cars") html = await myActiveCars();
@@ -1701,8 +1812,18 @@ root.addEventListener("submit", event => {
 });
 
 root.addEventListener("click", event => {
+  if(event.target.closest("[data-find-seat]")) {
+    const field=root.querySelector("[data-roster-search]");
+    field.value="";
+    filterRoster(field);
+    const row=root.querySelector("[data-my-seat]");
+    row?.focus({preventScroll:true});
+    row?.scrollIntoView({block:"center"});
+    return;
+  }
   if (event.target.closest("[data-locate-rank]")) {
     const row = root.querySelector("[data-my-rank]");
+    if (row && Number(row.dataset.place)<=3) root.querySelector("[data-show-leaders]").checked=true;
     row?.focus({preventScroll:true});
     row?.scrollIntoView({block:"center"});
     return;
@@ -1716,8 +1837,13 @@ root.addEventListener("click", event => {
   }
   const section = event.target.closest(".section-links [data-section]");
   if (section) {
+    const layout=section.closest(".detail-switcher");
+    const origin=layout.getBoundingClientRect().top+window.scrollY;
+    sectionScroll.set(layout.dataset.activeSection,window.scrollY);
+    const top=Math.min(origin,window.scrollY);
     selectedSection = section.dataset.section;
     updateSectionLinks();
+    window.scrollTo({top:sectionScroll.get(selectedSection) ?? top,behavior:"instant"});
     return;
   }
   const hallFilter = event.target.closest("[data-event-hall-filter]");
@@ -1958,13 +2084,18 @@ async function syncScores(force=false) {
     }
     showSection(replacement, current.closest(".detail-switcher").dataset.activeSection);
     restorePanels(current,replacement);
-    const restoreRankFocus = preserveRankPickerState(current, replacement);
     const nextHtml=event?Array.from(replacement.children,child=>child.outerHTML).join(""):replacement.innerHTML;
     if((event?Array.from(current.children,child=>child.outerHTML).join(""):current.innerHTML)!==nextHtml) {
       const rankingOffset=current.querySelector(".ranking-scroll")?.scrollTop;
-      current.replaceChildren(...replacement.childNodes);
+      const search=current.querySelector("[data-roster-search]");
+      const selection=search && document.activeElement===search ? [search.selectionStart,search.selectionEnd] : null;
+      updateScoreContent(current,replacement,showNotice);
+      if(selection) {
+        const field=current.querySelector("[data-roster-search]");
+        field?.focus({preventScroll:true});
+        field?.setSelectionRange(...selection);
+      }
       if(rankingOffset) current.querySelector(".ranking-scroll")?.scrollTo(0,rankingOffset);
-      restoreRankFocus?.();
       updateSectionLinks();
     }
     if(updatedEvent) {

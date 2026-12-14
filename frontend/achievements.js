@@ -40,6 +40,14 @@ export function achievementTags(badges) {
     +(badges?.goldenDriver?`<span class="achievement-badge driver">${driverEmblem}黄金车夫</span>`:"");
 }
 
+export function previewBadges(data,primary,hidden) {
+  const visible = {...data, hidden};
+  visible.wins = primary==="wins" ? data.wins : 0;
+  visible.eighths = primary==="eighths" ? data.eighths : 0;
+  visible.goldenDriver = data.goldenDriver && !hidden.includes("goldenDriver");
+  return nameOrnaments(visible)+achievementTags(visible);
+}
+
 export function achievementCenter(achievements, playerName) {
   const hidden = new Set(achievements.hidden || []);
   const primary = primaryAchievements.some(item => item.key === achievements.primary) ? achievements.primary : "wins";
@@ -48,6 +56,8 @@ export function achievementCenter(achievements, playerName) {
     sponsor: Boolean(sponsorThemes[achievements.sponsorPlace]),
     belowMao: Boolean(achievements.belowMao),
   })[key];
+  const preview={wins:achievements.streaks.wins.unlockedAt,eighths:achievements.streaks.eighths.unlockedAt,
+    sponsorPlace:achievements.sponsorPlace,goldenDriver:achievements.goldenDriver,belowMao:achievements.belowMao};
   const earnedCount = displayAchievements.filter(item=>unlocked(item.key)).length;
   const sponsorPlace = unlocked("sponsor") ? achievements.sponsorPlace : null;
   const artwork = {
@@ -64,7 +74,8 @@ export function achievementCenter(achievements, playerName) {
     <section class="panel achievement-center-header" aria-labelledby="achievement-title">
       <a class="achievement-back" href="#me"><span aria-hidden="true">‹</span> 返回我的资料</a>
       <h1 id="achievement-title">成就中心</h1>
-      <p><strong>${escape(playerName)}</strong> · ${escape(achievements.activeSeason || "赛季前累计")}</p>
+      <p>${escape(achievements.activeSeason || "赛季前累计")} · 佩戴预览</p>
+      <div class="wear-preview"><strong>${escape(playerName)}</strong><span data-wear="${escape(JSON.stringify(preview))}">${previewBadges(preview,primary,[...hidden])}</span></div>
     </section>
     <details class="achievement-guide"><summary>如何解锁连冠和连八？</summary><p class="achievement-center-rule">日常与赛事对局按成绩确认时间合并统计。连续第 1 名或第 8 名达到 2、3、5 局可解锁对应档位，连续纪录中断时，已解锁的档位继续保留。</p></details>
     <section class="panel achievement-mode-panel achievement-modes achievement-combined">
