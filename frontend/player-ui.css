@@ -21,6 +21,15 @@
   text-underline-offset:.22em;
   cursor:pointer;
 }
+.player-view .player-shell main .detail-switcher {
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  overflow-anchor:none;
+}
+.player-shell .detail-switcher > .stack,
+.player-shell .detail-switcher [data-score-sync] { display:contents; }
+.player-shell .detail-switcher [data-pane][hidden] { display:none !important; }
+.player-shell .detail-switcher [data-pane] { min-width:0; }
 .player-shell button.copy-player-name:hover { color:#ffe1ac; }
 .player-shell button.copy-player-name:focus-visible { outline:2px solid #f4cb8b; outline-offset:3px; }
 @media (max-width:760px) { .desktop-profile-copy { display:none; } }
@@ -191,7 +200,7 @@
   border-radius:16px;
 }
 .player-shell .section-links button.quiet {
-  flex:1 0 auto;
+  flex:1 1 0;
   padding:8px 11px;
   min-height:40px;
   background:transparent;
@@ -201,12 +210,15 @@
   color:#f1dccc;
   font-size:14px;
 }
-.player-shell .section-links button.quiet:first-child {
+.player-shell .section-links button.quiet[aria-pressed="true"] {
   background:#674435;
   border-color:#b68050;
   color:#fff0ca;
 }
-.player-shell .section-links button.quiet:is(:hover,:focus-visible) { background:#73494c; color:white; }
+.player-shell .section-links button.quiet:focus-visible { outline:2px solid #ffdc9c; outline-offset:-3px; }
+@media (hover:hover) {
+  .player-shell .section-links button.quiet[aria-pressed="false"]:hover { background:#ffffff12; color:white; }
+}
 .player-shell :is(.panel,.event-desk,form,summary) { scroll-margin-block:18px 90px; }
 .player-view #notice {
   z-index:50;
@@ -235,11 +247,15 @@
   .player-shell .section-links { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
   .player-shell .section-links:has(> :nth-child(2):last-child),
   .player-shell .section-links:has(> :nth-child(4):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .player-shell .section-links:has(> :nth-child(8):last-child) { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .player-shell .section-links button.quiet { min-height:44px; padding:6px 2px; }
   .player-shell form :is(input:not([type=radio],[type=checkbox]),textarea,select) { font-size:16px; }
   .player-view #notice { left:14px; right:14px; text-align:center; }
 }
 @media(max-width:760px) {
+  .player-shell .section-links:has(> :nth-child(5):last-child) { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .player-shell .section-links:has(> :nth-child(5):last-child) button { grid-column:span 3; }
+  .player-shell .section-links:has(> :nth-child(5):last-child) button:nth-child(-n+3) { grid-column:span 2; }
   .player-shell .section-links:has(> :nth-child(7):last-child) { grid-template-columns:repeat(12,minmax(0,1fr)); }
   .player-shell .section-links:has(> :nth-child(7):last-child) button { grid-column:span 3; }
   .player-shell .section-links:has(> :nth-child(7):last-child) button:nth-child(-n+3) { grid-column:span 4; }
@@ -387,7 +403,6 @@ body.player-view .player-shell .event-hall .event-card {
 .match-head>div { display:flex; gap:10px; align-items:center; flex-wrap:wrap; min-width:0; }
 .match-head h1 { font-size:30px; margin:0; overflow-wrap:anywhere; }
 .match-tools { order:2; }
-.match-tools [data-toggle-match] { display:none; }
 .player-shell .event-report { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; }
 .player-shell .event-report > h2 { grid-area:1 / 1; margin:0; font-size:18px; }
 .report-rules { grid-area:1 / 2; color:#ffdbab; font-size:14px; }
@@ -500,9 +515,7 @@ body.player-view .player-shell .event-hall .event-card {
   .player-shell .match-head { display:block; margin-bottom:12px; }
   .player-shell .match-head h1 { font-size:20px; line-height:1.4; }
   .match-head .match-tools { justify-content:space-between; gap:4px; margin-bottom:6px; }
-  .player-shell .match-tools [data-toggle-match] { display:inline-flex; }
   .player-view .player-shell .match-tools .quiet { display:flex; align-items:center; background:transparent; border:none; padding:6px 4px; font-size:14px; color:#ffd69f; box-shadow:none; }
-  .match-head + .event-detail-grid #match-links:not(.expanded) { display:none; }
   .player-shell .event-report { padding:6px 9px 10px; gap:4px; }
   .player-shell .event-report > h2 { font-size:16px; }
   .player-shell .event-report .event-report-body { padding:0 7px 8px; }

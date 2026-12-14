@@ -57,9 +57,9 @@ public class AdminController {
     @DeleteMapping("/events/{id}/scores/desks/{desk}/games/{number}/seats/{seat}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void clearEventRank(@PathVariable long id, @PathVariable long desk, @PathVariable int number,
-                               @PathVariable long seat, @RequestParam int rank,
+                               @PathVariable long seat, @RequestParam int rank, @RequestParam Long version,
                                @RequestHeader(value = "Authorization", required = false) String auth) {
-        admin.clearEventRank(id, desk, number, seat, rank, auth);
+        admin.clearEventRank(id, desk, number, seat, rank, version, auth);
     }
 
     @PostMapping("/events/{id}/scores/desks/{desk}/games/{number}/confirm")

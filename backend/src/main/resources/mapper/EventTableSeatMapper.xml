@@ -10,6 +10,7 @@
             <arg column="display_name" javaType="java.lang.String"/>
             <arg column="user_id" javaType="java.lang.Long"/>
             <arg column="rank" javaType="java.lang.Integer"/>
+            <arg column="score_version" javaType="java.lang.Long"/>
             <arg column="registration_id" javaType="java.lang.Long"/>
             <arg column="team_name" javaType="java.lang.String"/>
             <arg column="captain" javaType="java.lang.Boolean"/>
@@ -42,7 +43,7 @@
 
     <!-- 本局名次来自该桌当前 open 的那一局；每桌最多只有一局 open。 -->
     <select id="selectSeats" resultMap="EventRawSeatRow">
-        SELECT s.table_id AS desk, s.id AS seat_id, u.display_name, r.user_id, gr.`rank`,
+        SELECT s.table_id AS desk, s.id AS seat_id, u.display_name, r.user_id, gr.`rank`, COALESCE(gr.score_version, 0) AS score_version,
                r.id AS registration_id, team.name AS team_name,
                (<include refid="cn.jiuguan.mapper.EventStageMapper.CaptainSeat"/>) AS captain
         FROM event_table_seats s

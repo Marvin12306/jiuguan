@@ -109,9 +109,9 @@ public class AdminService {
         scores.report(id, desk, number, seat, input, authorization);
     }
 
-    public void clearEventRank(long id, long desk, int number, long seat, int rank, String authorization) {
+    public void clearEventRank(long id, long desk, int number, long seat, int rank, Long version, String authorization) {
         accounts.requireAdministrator(authorization);
-        scores.clearRank(id, desk, number, seat, rank, authorization);
+        scores.clearRank(id, desk, number, seat, rank, version, authorization);
     }
 
     public void confirmEventGame(long id, long desk, int number, String authorization) {

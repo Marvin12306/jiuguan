@@ -181,9 +181,9 @@
     </select>
 
     <insert id="insertStanding">
-        INSERT INTO event_stage_standings(event_id, stage_id, registration_id, score_revision, table_place,
+        INSERT INTO event_stage_standings(event_id, stage_id, registration_id, score_revision, table_place, overall_place,
             stage_points, ordered_ranks, last_game_rank, tie_break_note, advanced)
-        VALUES (#{eventId}, #{stageId}, #{registration}, 1, #{tablePlace}, #{stagePoints},
+        VALUES (#{eventId}, #{stageId}, #{registration}, 1, #{tablePlace}, #{overallPlace}, #{stagePoints},
                 #{orderedRanks}, #{lastGameRank}, #{tieBreakNote}, #{advanced})
     </insert>
 

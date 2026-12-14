@@ -23,9 +23,10 @@ final class SmartRotation {
         }
         int[][] costs = new int[n][n];
         for (var pair : history) {
-            int a = index.get(pair.firstPlayer()), b = index.get(pair.secondPlayer());
-            costs[a][b] = costs[b][a] = 1000 + pair.times() * pair.times()
-                + (a / 8 == b / 8 ? 1 : 0);
+            Integer first = index.get(pair.firstPlayer()), second = index.get(pair.secondPlayer());
+            if (first == null || second == null) continue;
+            costs[first][second] = costs[second][first] = 1000 + pair.times() * pair.times()
+                + (first / 8 == second / 8 ? 1 : 0);
         }
         var random = new Random(seed);
         var slots = new ArrayList<>(order);

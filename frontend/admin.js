@@ -337,7 +337,7 @@ function eventOperations(id,board) {
         <summary>第 ${desk.number} 桌 · ${status}</summary>
         <ul class="event-game-results">${desk.seats.map(seat=>`<li class="admin-score-seat">
           <div><strong>${escape(seat.name)}</strong> ${seat.captain?badge("桌长","good"):""}</div>
-          ${seat.editable?`<form class="actions" ${form("rank",desk,seat.id)} data-previous-rank="${seat.rank??""}">
+          ${seat.editable?`<form class="actions" ${form("rank",desk,seat.id)} data-version="${seat.version}" data-previous-rank="${seat.rank??""}">
             <select name="rank" aria-label="${escape(seat.name)}的名次" required>
               <option value="" ${seat.rank?"":"selected"} disabled>选择名次</option>
               ${seat.rank?'<option value="clear">取消已报名次</option>':""}
@@ -571,8 +571,14 @@ root.addEventListener("submit",async event=>{
       if(form.dataset.form==="event-rank") {
         const seatPath=`${path}/games/${game}/seats/${seat}`;
         if(data.rank===previousRank) return;
-        if(data.rank==="clear") await api(seatPath+"?rank="+previousRank,"DELETE");
-        else await api(seatPath,"PUT",{rank:Number(data.rank)});
+        const version=Number(form.dataset.version);
+        try {
+          if(data.rank==="clear") await api(seatPath+"?rank="+previousRank+"&version="+version,"DELETE");
+          else await api(seatPath,"PUT",{rank:Number(data.rank),version});
+        } catch(error) {
+          await render();
+          throw error;
+        }
         showNotice(data.rank==="clear"?"已取消名次":"已保存名次");
       } else if(form.dataset.form==="event-confirm") {
         if(!await confirmAction(`确认第 ${game} 局成绩并计分？`,{desktopOnly:true})) return;

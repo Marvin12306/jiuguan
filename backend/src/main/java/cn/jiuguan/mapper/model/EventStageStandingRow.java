@@ -9,6 +9,7 @@ public record EventStageStandingRow(
     Long stageId,
     Long registration,
     Integer tablePlace,
+    Integer overallPlace,
     Integer stagePoints,
     String orderedRanks,
     Integer lastGameRank,

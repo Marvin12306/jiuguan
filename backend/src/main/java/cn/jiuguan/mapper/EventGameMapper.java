@@ -39,8 +39,11 @@ public interface EventGameMapper {
                      @Param("rank") int rank,
                      @Param("actor") long actor);
 
-    /** 只删已提交且名次仍匹配的那一行；名次已变时返回 0。 */
-    int deleteSubmittedRank(@Param("game") long game, @Param("seat") long seat, @Param("rank") int rank);
+    record ScoreState(long version, Integer rank) {}
+
+    ScoreState scoreState(@Param("game") long game, @Param("seat") long seat);
+
+    int clearSubmittedRank(@Param("game") long game, @Param("seat") long seat, @Param("rank") int rank);
 
     /** 在座选手都登记了名次且没有重复。 */
     boolean isScorecardComplete(@Param("game") long game, @Param("desk") long desk);

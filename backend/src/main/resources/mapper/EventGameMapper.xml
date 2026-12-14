@@ -88,16 +88,22 @@
     </select>
 
     <insert id="upsertResult">
-        INSERT INTO event_game_results(game_id, table_id, seat_id, state, `rank`, reported_by, reported_at)
-        VALUES (#{game}, #{desk}, #{seat}, 'submitted', #{rank}, #{actor}, UTC_TIMESTAMP(6)) AS incoming
-        ON DUPLICATE KEY UPDATE `rank` = incoming.`rank`, reported_by = incoming.reported_by,
+        INSERT INTO event_game_results(game_id, table_id, seat_id, state, `rank`, reported_by, reported_at, score_version)
+        VALUES (#{game}, #{desk}, #{seat}, 'submitted', #{rank}, #{actor}, UTC_TIMESTAMP(6), 1) AS incoming
+        ON DUPLICATE KEY UPDATE state = 'submitted', score_version = event_game_results.score_version + 1, `rank` = incoming.`rank`, reported_by = incoming.reported_by,
             reported_at = incoming.reported_at
     </insert>
 
-    <delete id="deleteSubmittedRank">
-        DELETE FROM event_game_results
+    <select id="scoreState" resultType="cn.jiuguan.mapper.EventGameMapper$ScoreState">
+        SELECT score_version AS version, `rank` FROM event_game_results
+        WHERE game_id = #{game} AND seat_id = #{seat}
+    </select>
+
+    <update id="clearSubmittedRank">
+        UPDATE event_game_results SET state = 'missing', `rank` = NULL, reported_by = NULL,
+            reported_at = NULL, score_version = score_version + 1
         WHERE game_id = #{game} AND seat_id = #{seat} AND state = 'submitted' AND `rank` = #{rank}
-    </delete>
+    </update>
 
     <select id="isScorecardComplete" resultType="boolean">
         SELECT COUNT(*) &gt; 0 AND COUNT(*) = COUNT(gr.`rank`) AND COUNT(*) = COUNT(DISTINCT gr.`rank`)

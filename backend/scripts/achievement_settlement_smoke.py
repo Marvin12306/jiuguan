@@ -225,7 +225,7 @@ with tempfile.TemporaryDirectory(prefix="jg-ach-regression-") as output:
             game = event_path+"/scores/desks/"+desk["id"]+"/games/1"
             for seat in desk["seats"]:
                 rank = players.index(seat["playerId"])+1
-                request(game+"/seats/"+seat["id"],"PUT",tokens[0],{"rank":rank},204)
+                request(game+"/seats/"+seat["id"],"PUT",tokens[0],{"rank":rank,"version":0},204)
 
             car_path, round_path = car()
             barrier = Barrier(4)
@@ -278,7 +278,7 @@ with tempfile.TemporaryDirectory(prefix="jg-ach-regression-") as output:
             next_game = event_path+"/scores/desks/"+desk["id"]+"/games/2"
             for seat in desk["seats"]:
                 rank = players.index(seat["playerId"])+1
-                request(next_game+"/seats/"+seat["id"],"PUT",tokens[0],{"rank":rank},204)
+                request(next_game+"/seats/"+seat["id"],"PUT",tokens[0],{"rank":rank,"version":0},204)
             game_id = int(sql(f"SELECT id FROM event_games WHERE table_id={int(desk['id'])} AND game_no=2"))
             sql(f"START TRANSACTION; UPDATE event_game_results SET state='confirmed' WHERE game_id={game_id}; "
                 f"UPDATE event_games SET status='confirmed',confirmed_at=UTC_TIMESTAMP(6),"

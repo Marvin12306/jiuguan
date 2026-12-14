@@ -104,8 +104,8 @@ for number in range(1,4):
     before_scores=call(path+"/refresh-version")
     assert before_scores["started"] and not before_scores["signupOpen"]
     for rank,seat in enumerate(desk["seats"],1):
-        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
-    call(game+"/seats/"+desk["seats"][1]["id"],"PUT",{"rank":1},players[0],409)
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},players[0],204)
+    call(game+"/seats/"+desk["seats"][1]["id"],"PUT",{"rank":1,"version":0},players[0],409)
     assert call(path+"/refresh-version")["revision"]!=before_scores["revision"]
     public_history=call(path+"/scores")["history"]
     assert len(public_history)==(0 if number==1 else 1)
@@ -115,15 +115,15 @@ for number in range(1,4):
     assert 1 in listed["seats"][1]["occupiedRanks"] and 1 not in listed["seats"][0]["occupiedRanks"]
     if number==1:
         first_seat=game+"/seats/"+desk["seats"][0]["id"]
-        call(first_seat+"?rank=1","DELETE",token=players[1],expected=403)
-        call(first_seat+"?rank=2","DELETE",token=players[0],expected=409)
-        call(first_seat+"?rank=1","DELETE",token=players[0],expected=204)
+        call(first_seat+"?rank=1&version=1","DELETE",token=players[1],expected=403)
+        call(first_seat+"?rank=2&version=1","DELETE",token=players[0],expected=409)
+        call(first_seat+"?rank=1&version=1","DELETE",token=players[0],expected=204)
         assert call(path+"/scores",token=players[0])["desks"][0]["seats"][0]["rank"] is None
         call(game+"/confirm","POST",token=players[0],expected=409)
-        call(first_seat,"PUT",{"rank":1},players[0],204)
+        call(first_seat,"PUT",{"rank":1,"version":2},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
     if number==1:
-        call(first_seat+"?rank=1","DELETE",token=players[0],expected=409)
+        call(first_seat+"?rank=1&version=1","DELETE",token=players[0],expected=409)
 assert call(path)["event"]["status"]=="results_public"
 published=call(path+"/scores")
 results=published["results"]
@@ -254,18 +254,33 @@ ordinary_board = call(path+"/scores",token=ordinary_token)["desks"]
 assert [seat["id"] for table in ordinary_board for seat in table["seats"] if seat["editable"]] == [reporter["id"]]
 report_path = path+"/scores/desks/"+desk["id"]+"/games/1/seats/"
 target_path = report_path+target["id"]
-call(target_path,"PUT",{"rank":1},ordinary_token,403)
-call(target_path,"PUT",{"rank":1},captain_token,204)
-call(target_path,"PUT",{"rank":2},captain_token,204)
+call(target_path,"PUT",{"rank":1,"version":0},ordinary_token,403)
+call(target_path,"PUT",{"rank":1,"version":0},captain_token,204)
+call(target_path,"PUT",{"rank":2,"version":1},captain_token,204)
+call(target_path,"PUT",{"rank":1,"version":0},qualifier_token(target),409)
+call(target_path,"PUT",{"rank":2,"version":2},qualifier_token(target),204)
+call(target_path+"?rank=2&version=1","DELETE",token=captain_token,expected=409)
 assert next(seat for seat in call(path+"/scores",token=ordinary_token)["desks"][captain_index]["seats"]
             if seat["id"] == target["id"])["rank"] == 2
-call(target_path+"?rank=2","DELETE",token=ordinary_token,expected=403)
+call(target_path+"?rank=2&version=1","DELETE",token=ordinary_token,expected=403)
 other_seat = path+"/scores/desks/"+other_desk["id"]+"/games/1/seats/"+other_desk["seats"][0]["id"]
-call(other_seat,"PUT",{"rank":3},captain_token,403)
-call(other_seat+"?rank=3","DELETE",token=captain_token,expected=403)
-call(target_path+"?rank=2","DELETE",token=captain_token,expected=204)
-call(report_path+reporter["id"],"PUT",{"rank":1},ordinary_token,204)
-call(report_path+reporter["id"]+"?rank=1","DELETE",token=ordinary_token,expected=204)
+call(other_seat,"PUT",{"rank":3,"version":0},captain_token,403)
+call(other_seat+"?rank=3&version=1","DELETE",token=captain_token,expected=403)
+call(target_path+"?rank=2&version=2","DELETE",token=captain_token,expected=204)
+call(target_path,"PUT",{"rank":1,"version":0},captain_token,409)
+call(target_path,"PUT",{"rank":2,"version":3},captain_token,204)
+call(target_path+"?rank=2&version=2","DELETE",token=captain_token,expected=409)
+call(target_path+"?rank=2&version=4","DELETE",token=captain_token,expected=204)
+# 旧版小程序不带版本号：兼容窗口内仍可报分和取消，带版本号的迟到请求依旧被拒绝。
+call(target_path,"PUT",{"rank":1},captain_token,204)
+call(target_path,"PUT",{"rank":2,"version":5},captain_token,409)
+call(target_path+"?rank=1","DELETE",token=captain_token,expected=204)
+call(target_path+"?rank=1&version=5","DELETE",token=captain_token,expected=409)
+board=call(path+"/scores",token=qualifiers[0])
+assert next(row for row in board["desks"][captain_index]["seats"] if row["id"]==target["id"])["version"]==7
+call(report_path+reporter["id"],"PUT",{"rank":1,"version":0},ordinary_token,204)
+call(report_path+reporter["id"]+"?rank=1&version=1","DELETE",token=ordinary_token,expected=204)
+board=call(path+"/scores",token=qualifiers[0])
 print("PASS: table captain can report, change and clear teammate ranks, with seat permissions scoped to the table")
 
 for index, desk in enumerate(board["desks"]):
@@ -273,15 +288,16 @@ for index, desk in enumerate(board["desks"]):
         game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
         if index==0 and number==1:
             def claim(seat):
-                return call(game+"/seats/"+seat["id"],"PUT",{"rank":1},qualifier_token(seat),(204,409))
+                return call(game+"/seats/"+seat["id"],"PUT",{"rank":1,"version":seat["version"]},qualifier_token(seat),(204,409))
 
             with ThreadPoolExecutor(max_workers=2) as executor:
                 outcomes = list(executor.map(claim, desk["seats"][:2]))
             assert sorted(outcomes)==[204,409]
             winner = desk["seats"][outcomes.index(204)]
-            call(game+"/seats/"+winner["id"]+"?rank=1","DELETE",token=qualifier_token(winner),expected=204)
-        for rank,seat in zip(ranks,desk["seats"]):
-            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},qualifiers[0],204)
+            call(game+"/seats/"+winner["id"]+"?rank=1&version="+str(winner["version"]+1),"DELETE",token=qualifier_token(winner),expected=204)
+        current_seats=call(path+"/scores",token=qualifiers[0])["desks"][index]["seats"]
+        for rank,seat in zip(ranks,current_seats):
+            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":seat["version"]},qualifiers[0],204)
         if captains[1-index] != qualifiers[0]:
             call(game+"/confirm","POST",token=captains[1-index],expected=403)
         ordinary=next(seat for seat in desk["seats"] if not seat["captain"] and qualifier_token(seat) != qualifiers[0])
@@ -315,7 +331,7 @@ desk=final["desks"][0]
 assert final["waitingForRound"] and not desk["open"] and desk["canReplace"]
 assert not call(path+"/refresh-version")["roundReady"]
 assert datetime.fromisoformat(final["roundStartsAt"].replace("Z","+00:00")) == datetime.fromisoformat(later_start)
-call(path+"/scores/desks/"+desk["id"]+"/games/1/seats/"+desk["seats"][0]["id"],"PUT",{"rank":1},qualifiers[0],409)
+call(path+"/scores/desks/"+desk["id"]+"/games/1/seats/"+desk["seats"][0]["id"],"PUT",{"rank":1,"version":0},qualifiers[0],409)
 # Match the normal points/ranks/last-game order, then use registration order for an exact cross-table tie.
 candidates = [(table, row) for table in history for row in table["standings"] if not row["advanced"]]
 candidates.sort(key=lambda pair: (-pair[1]["points"],
@@ -363,7 +379,7 @@ assert call(path,token=late_reserve)["myRegistration"]=="confirmed"
 open_desk=call(path+"/scores",token=qualifiers[0])["desks"][0]
 print("PASS: accepted temporary reserve only fills later rounds after ranked eliminated players are exhausted")
 call(path+"/scores/desks/"+open_desk["id"]+"/games/1/seats/"+open_desk["seats"][0]["id"],
-    "PUT",{"rank":1},qualifiers[0],204)
+    "PUT",{"rank":1,"version":0},qualifiers[0],204)
 call(path+"/round-schedule","PUT",{},qualifiers[0],409)
 print("PASS: report controls open at configured time and a started round cannot be rescheduled")
 print("PASS: promoted player replacement by cross-table points and existing tie-break order, with preserved history")
@@ -469,7 +485,7 @@ assert any((row["displayName"],row["status"])==(seats[0]["name"],"removed") for 
 candidate_desk=call(path+"/scores",token=players[9])["desks"][0]
 candidate=next(seat for seat in candidate_desk["seats"] if seat["mine"])
 assert candidate["editable"]
-call(path+"/scores/desks/"+desk["id"]+"/games/1/seats/"+candidate["id"],"PUT",{"rank":1},players[9],204)
+call(path+"/scores/desks/"+desk["id"]+"/games/1/seats/"+candidate["id"],"PUT",{"rank":1,"version":0},players[9],204)
 assert not call(path+"/scores",token=players[0])["desks"][0]["canReplace"]
 call(replacement_path+seats[1]["id"]+"/replace","POST",token=players[0],expected=409)
 print("PASS: organizer-only replacement, preserved seat, public abstention, no-waitlist rollback, reporting cutoff")
@@ -496,7 +512,7 @@ def play_check_final(threshold, games):
     for number,ranks in enumerate(games,1):
         game=path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
         for seat,rank in zip(seats,ranks):
-            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},players[0],204)
         call(game+"/confirm","POST",token=players[0],expected=204)
         board=call(path+"/scores",token=players[0])
         if number<len(games):
@@ -579,7 +595,7 @@ team_final=team_board["desks"][0]
 for number in range(1,4):
     game=f"{random_path}/scores/desks/{team_final['id']}/games/{number}"
     for rank,seat in enumerate(team_final["seats"],1):
-        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
 team_result=call(random_path)
 team_champion=team_result["event"]["championTeam"]
@@ -606,7 +622,7 @@ for desk in first_round["tables"]:
 for index, desk in enumerate(board["desks"]):
     game=together_path+"/scores/desks/"+desk["id"]+"/games/1"
     for rank,seat in zip([1,8,2,7,3,6,4,5],desk["seats"]):
-        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
     if index==0:
         rounds=call(together_path)["rounds"]
@@ -645,7 +661,7 @@ for index,desk in enumerate(board["desks"]):
     desk_winners={seat["name"] for rank,seat in zip(ranks,desk["seats"]) if rank<=4}
     expected.update(desk_winners)
     for rank,seat in zip(ranks,desk["seats"]):
-        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
     if index==0:
         rounds=call(personal_path)["rounds"]
@@ -695,7 +711,7 @@ assert desk["canReplace"] and not desk["open"]
 desk_path=pre_path+"/scores/desks/"+desk["id"]
 first,second=desk["seats"][:2]
 call(desk_path+"/seats/"+first["id"]+"/replace","POST",token=players[1],expected=403)
-call(desk_path+"/games/1/seats/"+first["id"],"PUT",{"rank":1},players[0],409)
+call(desk_path+"/games/1/seats/"+first["id"],"PUT",{"rank":1,"version":0},players[0],409)
 tokens_by_name={call("/me",token=token)["gameId"]:token for token in players[1:]}
 first_token=tokens_by_name[first["name"]]
 call(pre_path+"/registration","DELETE",token=first_token,expected=204)
@@ -762,7 +778,7 @@ for _ in range(30):
 for desk in board["desks"]:
     game=free_seats+"/scores/desks/"+desk["id"]+"/games/1"
     for rank,seat in enumerate(desk["seats"],1):
-        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+        call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},players[0],204)
     call(pick+"1","PUT",token=winner_token,expected=409)
     call(game+"/confirm","POST",token=players[0],expected=204)
 next_round = call(free_seats)
@@ -778,7 +794,7 @@ for number in range(1,4):
     game=free_seats+"/scores/desks/"+final_desk["id"]+"/games/"+str(number)
     for seats, ranks in zip(by_team.values(), ([1,8],[2,3],[4,5],[6,7])):
         for seat, rank in zip(seats,ranks):
-            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},players[0],204)
+            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},players[0],204)
     call(game+"/confirm","POST",token=players[0],expected=204)
 result=call(free_seats)
 assert result["event"]["championTeam"]["name"]==teams[1]

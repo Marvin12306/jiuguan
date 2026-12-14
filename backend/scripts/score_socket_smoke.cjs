@@ -100,15 +100,15 @@ async function run() {
   await sleep(300);
   const beforeScore = eventMessages.length;
   const beforeCar = carMessages.length;
-  await request(seatPath(0), { token: host, method: "PUT", status: 204, body: { rank: 1 } });
+  await request(seatPath(0), { token: host, method: "PUT", status: 204, body: { rank: 1, version: 0 } });
   await until(() => eventMessages.length > beforeScore, "Missing committed score notification");
   const afterScore = eventMessages.length;
-  await request(seatPath(1), { token: host, method: "PUT", status: 409, body: { rank: 1 } });
+  await request(seatPath(1), { token: host, method: "PUT", status: 409, body: { rank: 1, version: 0 } });
   await sleep(300);
   assert.equal(eventMessages.length, afterScore, "Rejected score emitted an update");
   assert.equal(carMessages.length, beforeCar, "Event score reached the car channel");
   assert.equal(otherEventMessages.length, 0, "Score reached another event channel");
-  await request(seatPath(0) + "?rank=1", { token: host, method: "DELETE", status: 204 });
+  await request(seatPath(0) + "?rank=1&version=1", { token: host, method: "DELETE", status: 204 });
   await until(() => eventMessages.length > afterScore, "Missing rank cancellation notification");
   const rankedCar = await request(carPath, { token: host });
   await request(carSeat + "?rank=1&version=" + rankedCar.scores[0].version, { token: host, method: "DELETE", status: 204 });

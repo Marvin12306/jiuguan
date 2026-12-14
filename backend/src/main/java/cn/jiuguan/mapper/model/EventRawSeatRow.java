@@ -7,6 +7,7 @@ public record EventRawSeatRow(
     String name,
     Long userId,
     Integer rank,
+    Long version,
     Long registration,
     String teamName,
     Boolean captain) {}

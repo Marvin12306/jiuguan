@@ -167,7 +167,7 @@ public class EventScoreService {
                         : List.of();
                     // 名次只给主办方和同桌选手看，其他人拿到 null。
                     return new EventScoreSeat(raw.seatId(), raw.name(), Long.toString(raw.userId()),
-                        organizer || atTable ? raw.rank() : null,
+                        organizer || atTable ? raw.rank() : null, editing && canEdit ? raw.version() : null,
                         editing && canEdit, raw.userId() == actor,
                         onCheck.contains(raw.registration()), occupied, raw.teamName(), raw.captain());
                 }).toList();
@@ -188,6 +188,14 @@ public class EventScoreService {
             stage.map(EventStageRow::checkThreshold).orElse(null),
             organizer, roundStartsAt, waitingForRound, desks, results, history(id),
             stage.map(EventStageRow::rotationEvery).orElse(null), places, leaderboard);
+    }
+
+    /** 读取当前成绩；带版本号的客户端在版本落后时直接拒绝。 */
+    private Integer currentRank(long game, long seat, Long expected) {
+        var state = games.scoreState(game, seat);
+        if (expected != null && (state == null ? 0L : state.version()) != expected)
+            throw conflict("成绩已变动，请刷新后重新选择");
+        return state == null ? null : state.rank();
     }
 
     private List<EventScoreTableHistory> history(long eventId) {
@@ -258,6 +266,7 @@ public class EventScoreService {
         } else {
             game = existing;
         }
+        if (input.rank().equals(currentRank(game, seat, input.version()))) return;
         if (games.existsRankTaken(game, input.rank(), seat))
             throw conflict("该名次已被其他玩家登记，请刷新后选择空余名次");
         audits.insertScoreReportedAudit(id, actor, game + ":" + seat, game, seat, input.rank());
@@ -269,14 +278,15 @@ public class EventScoreService {
     }
 
     @Transactional
-    public void clearRank(long id, long desk, int number, long seat, int rank, String authorization) {
+    public void clearRank(long id, long desk, int number, long seat, int rank, Long version, String authorization) {
         long actor = accounts.requirePlayer(authorization).id();
         EventStateRow event = event(id, true);
         checkCurrent(id, desk, number, event);
         requireSeatEditor(id, desk, seat, actor, event);
         Long game = games.selectOpenGame(desk, number);
         if (game == null) throw conflict("名次已变化，请刷新后重试");
-        if (games.deleteSubmittedRank(game, seat, rank) == 0) throw conflict("名次已变化，请刷新后重试");
+        currentRank(game, seat, version);
+        if (games.clearSubmittedRank(game, seat, rank) == 0) throw conflict("名次已变化，请刷新后重试");
         audits.insertRankClearedAudit(id, actor, game + ":" + seat, rank);
         socket.changedAfterCommit("events", id);
     }
@@ -314,13 +324,15 @@ public class EventScoreService {
         boolean finalRound = !overall && tables.getFirst().advanceCount() == 0;
         boolean teamRound = !finalRound && events.isTeamAdvancement(event);
         var scoresByDesk = standingsByTable(tables.stream().map(EventTableRow::id).toList());
+        Map<Long, Integer> overallPlaces = new HashMap<>();
         Set<Long> qualified = Set.of();
         if (teamRound) {
             qualified = teamQualifiers(event, stage, tables);
         } else if (overall) {
-            qualified = Set.copyOf(scoresByDesk.values().stream().flatMap(List::stream)
-                .sorted(OVERALL_ORDER)
-                .limit(stage.advanceTotal()).map(Standing::registration).toList());
+            var ordered = scoresByDesk.values().stream().flatMap(List::stream).sorted(OVERALL_ORDER).toList();
+            for (int position = 0; position < ordered.size(); position++)
+                overallPlaces.put(ordered.get(position).registration(), position + 1);
+            qualified = Set.copyOf(ordered.stream().limit(stage.advanceTotal()).map(Standing::registration).toList());
         }
         if (overall && qualified.size() != stage.advanceTotal())
             throw conflict("晋级名单人数与本轮全场名额不符");
@@ -341,7 +353,7 @@ public class EventScoreService {
                     : index < table.advanceCount();
                 if (advanced) advancing.add(new DrawEntry(standing.registration(), standing.snapshot()));
                 stages.insertStanding(new EventStageStandingRow(event, stage.id(), standing.registration(),
-                    index + 1, standing.points(), standing.ranks().toString(), standing.last(),
+                    index + 1, overallPlaces.get(standing.registration()), standing.points(), standing.ranks().toString(), standing.last(),
                     teamRound ? TEAM_TIE_BREAK
                         : overall ? POINTS_TIE_BREAK + " → 报名编号"
                         : stage.checkThreshold() == null ? POINTS_TIE_BREAK : CHECK_TIE_BREAK,

@@ -191,7 +191,7 @@ desk = desks[0]
 seats = sorted(desk["seats"],key=lambda seat: 0 if seat["playerId"]==captain else 2 if seat["playerId"]==eighth else 1)
 game = event_path+"/scores/desks/"+desk["id"]+"/games/1"
 for rank,seat in enumerate(seats,1):
-    request(game+"/seats/"+seat["id"],"PUT",token,{"rank":rank},204)
+    request(game+"/seats/"+seat["id"],"PUT",token,{"rank":rank,"version":0},204)
 with ThreadPoolExecutor(max_workers=2) as executor:
     confirms = list(executor.map(lambda _:request(game+"/confirm","POST",token,expected=(204,409)), range(2)))
 assert 204 in confirms

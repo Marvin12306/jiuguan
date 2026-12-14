@@ -1,6 +1,7 @@
 """Run against an isolated, writable test database after starting Spring Boot."""
 import json
 import os
+import subprocess
 import time
 import uuid
 from urllib.error import HTTPError
@@ -69,7 +70,7 @@ for index, desk in enumerate(board["desks"]):
         game = path+"/scores/desks/"+desk["id"]+"/games/"+str(number)
         ranks = [5,4,3,2,1,6,7,8] if not index and number == 2 else range(1,9)
         for seat, rank in zip(desk["seats"], ranks):
-            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},owner,204)
+            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
         call(game+"/confirm","POST",token=owner,expected=204)
     if not index:
         assert all(row["advanced"] is None for row in call(path+"/scores")["history"][0]["standings"])
@@ -98,7 +99,7 @@ for stage, quota in enumerate((16,8,None), 1):
     for desk in board["desks"]:
         game = path+"/scores/desks/"+desk["id"]+"/games/1"
         for rank, seat in enumerate(desk["seats"],1):
-            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},owner,204)
+            call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
         call(game+"/confirm","POST",token=owner,expected=204)
     result = call(path)
     tables = result["rounds"][stage-1]["tables"]
@@ -156,7 +157,7 @@ def test_rotation(template, team=False):
             for rank, seat in enumerate(desk["seats"],1):
                 originals[seat["name"],n] = desk["number"]
                 earned[seat["teamName"] if team else seat["name"]] += 9 if rank == 1 else 9-rank
-                call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},owner,204)
+                call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
             assert sum(row["points"] for row in scores()["leaderboard"]) == (2*(n-1)+i)*37
             if i and n == frequency:
                 def confirm(_):
@@ -170,7 +171,7 @@ def test_rotation(template, team=False):
                 assert {r["name"]:r["points"] for r in mid["leaderboard"]} == earned
                 if n < count and n % frequency == 0:
                     assert mid["desks"][0]["waitingForTables"] and not mid["desks"][0]["open"]
-                    call(f'{url}/scores/desks/{desk["id"]}/games/{n+1}/seats/'+seat["id"],"PUT",{"rank":1},owner,409)
+                    call(f'{url}/scores/desks/{desk["id"]}/games/{n+1}/seats/'+seat["id"],"PUT",{"rank":1,"version":0},owner,409)
         after = scores()
         assert all(g["table"] == originals[row["name"],g["game"]] for t in after["history"]
                    for row in t["standings"] for g in row["games"])
@@ -211,11 +212,22 @@ for stage, size in [(1,32),(2,16)]:
         for desk in board["desks"]:
             game = f'{path}/scores/desks/{desk["id"]}/games/{number}'
             for rank, seat in enumerate(desk["seats"],1):
-                call(game+"/seats/"+seat["id"],"PUT",{"rank":rank},owner,204)
+                call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
             call(game+"/confirm","POST",token=owner,expected=204)
     after = call(path+"/scores",token=owner)
     rows = [r for table in after["history"] if table["stage"]==stage for r in table["standings"]]
     assert sorted(r["overallPlace"] for r in rows)==list(range(1,size+1))
+    if os.getenv("JIUGUAN_TEST_SOCKET"):
+        event_id = int(path.rsplit("/", 1)[1])
+        sql = f"""SELECT entry.game_id_snapshot, score.overall_place, score.advanced
+                  FROM event_stage_standings score JOIN event_stages stage ON stage.id=score.stage_id
+                  JOIN event_draws draw ON draw.stage_id=stage.id AND draw.status='published'
+                  JOIN event_draw_entries entry ON entry.draw_id=draw.id AND entry.registration_id=score.registration_id
+                  WHERE score.event_id={event_id} AND stage.stage_no={stage} ORDER BY score.overall_place"""
+        stored = subprocess.check_output(["mysql","--no-defaults","-uroot","--socket="+os.environ["JIUGUAN_TEST_SOCKET"],
+            "-BN",os.environ["JIUGUAN_TEST_DB_NAME"],"-e",sql], text=True).splitlines()
+        assert stored == [f'{row["name"]}\t{row["overallPlace"]}\t{int(row["advanced"])}'
+                          for row in sorted(rows, key=lambda row: row["overallPlace"])]
     assert all(r["advanced"]==(r["overallPlace"]<=size//2) and len(r["games"])==5 for r in rows)
 assert after["stageNo"]==3 and after["rotationEvery"] is None and after["checkThreshold"]==16
 print("PASS: 32 -> 16 -> 8, 5 games per qualifier, round reset and fixed BO5 check final")

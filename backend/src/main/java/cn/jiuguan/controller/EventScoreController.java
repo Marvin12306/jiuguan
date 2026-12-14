@@ -52,8 +52,9 @@ public class EventScoreController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void clearRank(@PathVariable long id, @PathVariable long desk, @PathVariable int number,
                           @PathVariable long seat, @RequestParam int rank,
+                          @RequestParam(required = false) Long version,
                           @RequestHeader(value = "Authorization", required = false) String authorization) {
-        scores.clearRank(id, desk, number, seat, rank, authorization);
+        scores.clearRank(id, desk, number, seat, rank, version, authorization);
     }
 
     @PostMapping("/desks/{desk}/games/{number}/confirm")

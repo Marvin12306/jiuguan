@@ -11,6 +11,7 @@ public record EventScoreSeat(
     String name,
     String playerId,
     Integer rank,
+    Long version,
     boolean editable,
     boolean mine,
     boolean onCheck,
