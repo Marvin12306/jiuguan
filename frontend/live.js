@@ -184,17 +184,19 @@ function decorateNavigation() {
 function shell(content) {
   const page = root.dataset.page;
   const active = page === "events" || location.hash === "#leaderboard/events" ? "events" : ["me","login","register"].includes(page) ? "me" : "cars";
+  // 未登录时只有登录页可看：底部导航和顶部入口都指向别的页面，留着只会让人点进去又弹回来。
+  if (mobileNav) mobileNav.hidden = !me;
   if (mobileNav && mobileNav.dataset.active!==active) {
     mobileNav.dataset.active=active;
     mobileNav.querySelector("[aria-current]")?.removeAttribute("aria-current");
     mobileNav.querySelector(`[href="#${active}"]`)?.setAttribute("aria-current","true");
   }
   root.innerHTML = `<div class="live-shell player-shell"><div class="tavern-backdrop" aria-hidden="true"></div><header class="live-header">
-    <a class="brand" href="#cars"><img class="tavern-sign" src="/tavern-mark.svg" width="46" height="46" alt=""><span>来酒馆喝一杯吧<small>国服酒馆战棋</small></span></a>
-    <nav aria-label="主导航">${nav("cars","组队大厅","quiet")}${nav("events","赛事大厅","quiet")}${me?nav("me/messages",reminderUnread?`消息 (${reminderUnread})`:"消息","quiet"):""}${nav(me?"me":"login",me?escape(me.displayName):"登录","quiet")}</nav>
+    ${me?`<a class="brand" href="#cars">`:`<span class="brand">`}<img class="tavern-sign" src="/tavern-mark.svg" width="46" height="46" alt=""><span>来酒馆喝一杯吧<small>国服酒馆战棋</small></span>${me?"</a>":"</span>"}
+    ${me?`<nav aria-label="主导航">${nav("cars","组队大厅","quiet")}${nav("events","赛事大厅","quiet")}${nav("me/messages",reminderUnread?`消息 (${reminderUnread})`:"消息","quiet")}${nav("me",escape(me.displayName),"quiet")}</nav>`:""}
     </header><main>${content}</main></div>`;
   decorateNavigation();
-  const current = location.hash.startsWith("#me/messages") ? "me/messages" : active === "me" && !me ? "login" : active;
+  const current = location.hash.startsWith("#me/messages") ? "me/messages" : active;
   root.querySelector(`.live-header nav [href="#${current}"]`)?.setAttribute("aria-current","page");
   const title = root.querySelector("main h1")?.textContent.trim();
   document.title = title ? title + " · 来酒馆喝一杯吧" : "来酒馆喝一杯吧";
@@ -222,7 +224,6 @@ function identityForm(register = false) {
         <button type="submit" class="primary auth-submit" data-idle="${register?"注册并登录":"登录酒馆"}">${register?"注册并登录":"登录酒馆"}</button>
       </form>
       <p class="muted auth-wechat-hint">用微信注册的玩家，请在小程序「我的 → 网页登录」设置密码，再用战网 ID 登录。</p>
-      <a href="#cars" class="auth-back">← 返回组队大厅</a>
     </div></section>`;
 }
 
@@ -1597,16 +1598,23 @@ async function render() {
       try { me = await api("/me"); } catch (error) { if (token) throw error; }
     }
     if (version !== renderVersion) return;
-    if (!me && route.startsWith("me/")) {
-      returnRoute = route;
-      location.hash = "login";
+    if (!me) {
+      // 未登录时任何页面都不可见：只有登录页和注册页能渲染，其余路由一律换成登录页。
+      // 记住原路由，登录成功后回到用户本来要去的页面。
+      if (route !== "login" && route !== "register") {
+        returnRoute = route;
+        showNotice("请先登录，登录后回到当前页面");
+        location.hash = "login";
+        return;
+      }
+      shell(identityForm(route === "register"));
       return;
     }
     let html;
-    if (route === "login" || route === "register") html = me ? await profile() : identityForm(route === "register");
+    if (route === "login" || route === "register") html = await profile();
     else if (route === "leaderboard/hosting" || route.startsWith("leaderboard/hosting?")) html = await rankings("hosting");
     else if (route === "leaderboard" || route === "leaderboard/events") html = await rankings(route.endsWith("/events")?"competition":"casual");
-    else if (route === "me" || route === "me/privacy") html = me ? await profile() : identityForm();
+    else if (route === "me" || route === "me/privacy") html = await profile();
     else if (["me/history/cars","me/events"].includes(route.split("?")[0])) html = await personalHistory(route);
     else if (route === "me/achievements") html = achievementCenter(await api("/me/achievements"),me.displayName);
     else if (route === "me/messages" || route.startsWith("me/messages?")) html = await reminderInbox(route.split("?")[1]);

@@ -483,6 +483,8 @@ body:not(.admin-view) .live-shell .hall-hero {
 .mobile-nav, .mobile-hall-action, .mobile-card-foot, .mobile-event-actions,
 .mobile-stage-label, .mobile-event-progress, .mobile-profile-banner,
 .mobile-profile-id, .mobile-stat-switch, .mobile-profile-actions { display:none; }
+/* 未登录时没有可切换的页面：导航的 display 由下面的媒体查询给出，必须压过它。 */
+.mobile-nav[hidden] { display:none !important; }
 
 @media (max-width:760px) {
   body.player-view { --bg:#21172c; --edge:#624b67; --muted:#dac7da; --text:#fff4e9; --gold:#f0bd78; background:var(--bg); }
