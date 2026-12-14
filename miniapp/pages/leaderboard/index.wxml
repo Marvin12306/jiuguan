@@ -1,24 +1,45 @@
+<import src="../../ui/player-controls.wxml" />
 <import src="../../ui/tavern-banner.wxml" />
 <view class="screen">
-  <template is="tavernBanner" data="{{title:'积分排行榜',subtitle:'按已确认成绩统计 · 同分并列',compact:true}}" />
+  <image class="valley-scene" src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" />
+  <template is="tavernBanner" data="{{scene:'tavern-orrery',title:'积分排行榜',subtitle:'按已确认成绩统计 · 同分并列',compact:true}}" />
   <view class="tabs">
     <button class="{{mode === 'casual' ? 'primary' : ''}}" data-mode="casual" bindtap="select">日常车队</button>
     <button class="{{mode === 'competition' ? 'primary' : ''}}" data-mode="competition" bindtap="select">赛事积分</button>
     <button class="{{mode === 'hosting' ? 'primary' : ''}}" data-mode="hosting" bindtap="select">开车排行</button>
   </view>
-  <picker wx:if="{{mode === 'hosting' && seasonOptions.length}}" range="{{seasonOptions}}"
-    range-key="name" value="{{seasonIndex}}" bindchange="selectSeason">
-    <view class="card row"><text>赛季</text><text>{{seasonOptions[seasonIndex].name}} ›</text></view>
-  </picker>
-  <view class="card">
-    <text class="muted">{{mode === 'hosting' ? '每完成一局有效结算计一次发车' : '展示前 100 条'}}</text>
-    <view wx:for="{{rows}}" wx:key="key" class="row leaderboard-row">
-      <text class="status-pill">{{item.rank}}</text>
-      <view class="leaderboard-name"><text>{{item.name}}</text><text wx:if="{{mode !== 'hosting'}}" class="muted">{{item.games}} 局</text></view>
-      <text class="capacity-number">{{mode === 'hosting' ? item.games + ' 次' : item.points + ' 分'}}</text>
+  <template wx:if="{{busy}}" is="loadingCards" />
+  <view wx:elif="{{error}}" class="card stack"><text class="error">{{error}}</text><button bindtap="load">重试</button></view>
+  <block wx:else>
+    <view wx:if="{{mode === 'hosting'}}" class="card row">
+      <text>{{seasonName}} · 当前赛季</text><text class="muted">每结算一局计一次</text>
     </view>
-    <text wx:if="{{busy}}" class="muted">加载中…</text>
-    <view wx:elif="{{error}}" class="stack"><text class="error">{{error}}</text><button bindtap="load">重试</button></view>
-    <text wx:elif="{{!rows.length}}" class="muted">暂无已确认的{{mode === 'hosting' ? '发车' : '积分'}}记录。</text>
-  </view>
+    <view wx:if="{{mine}}" class="card personal-rank">
+      <view class="row"><text>我的排名 · 第 {{mine.rank}} 名</text><text class="capacity-number">{{mine.value}} {{unit}}</text></view>
+      <text class="muted">{{mine.gap ? '距上一名还差 ' + mine.gap + ' ' + unit : '当前排名第一'}}{{mine.anonymous ? ' · 已匿名' : ''}}</text>
+    </view>
+    <template wx:if="{{!rows.length}}" is="emptyCard" data="{{message:mode==='hosting'?'暂无已确认的发车记录':'暂无已确认的积分'}}" />
+    <block wx:else>
+      <view class="podium">
+        <view wx:for="{{podium}}" wx:key="key" class="medalist medal-{{item.rank}}">
+          <text>第 {{item.rank}} 名</text>
+          <text class="medal-name">{{item.name}}</text>
+          <text>{{item.value}} {{unit}}</text>
+        </view>
+      </view>
+      <view class="card">
+        <view class="board-grid muted"><text>名次</text><text>选手 · 前 100 条</text><text>{{mode === 'hosting' ? '发车' : '积分'}}</text></view>
+        <view wx:for="{{rows}}" wx:key="key" class="board-grid board-entry {{item.theme}} {{item.mine ? 'board-self' : ''}}">
+          <template is="achievementBackdrop" data="{{badges:item.badges}}" />
+          <text>{{item.rank}}</text>
+          <view class="board-player">
+            <view>{{item.name}}<template is="belowMaoFeather" data="{{earned:item.badges.belowMao}}" /><text wx:if="{{item.mine}}" class="tag"> · 我</text></view>
+            <text wx:if="{{mode !== 'hosting'}}" class="muted">{{item.games}} 局</text>
+            <template is="achievementBadges" data="{{badges:item.badges,compact:true}}" />
+          </view>
+          <text class="capacity-number">{{item.value}}</text>
+        </view>
+      </view>
+    </block>
+  </block>
 </view>

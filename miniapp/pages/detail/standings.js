@@ -48,4 +48,23 @@ function tableLabel(table,event) {
     ?"全场前 "+table.advanceTotal/event.teamSize+" 队晋级":"全场前 "+table.advanceTotal+" 名晋级";
   return !table.advanceCount?"决赛":event.advanceByTeamScore?"团队积分晋级":"每桌前 "+table.advanceCount+" 名晋级";
 }
-module.exports={historyGroups,liveRanking,tableLabel};
+// 车队历史按局倒序，局内按名次正序，key 供列表渲染去重。
+function carHistoryGroups(history=[]) {
+  const rounds=new Map();
+  for(const row of history) {
+    if(!rounds.has(row.roundNo)) rounds.set(row.roundNo,[]);
+    rounds.get(row.roundNo).push(row);
+  }
+  return [...rounds.entries()].sort((a,b)=>b[0]-a[0]).map(([roundNo,rows])=>({
+    roundNo,title:"第 "+roundNo+" 局",
+    rows:[...rows].sort((a,b)=>a.rank-b.rank)
+      .map(row=>({...row,key:roundNo+"-"+row.playerId,pointsLabel:"+"+row.points+" 分"}))
+  }));
+}
+
+// 分转元，最多两位小数，去掉无意义的尾随零。
+function yuan(fen) {
+  return "¥"+((Number(fen)||0)/100).toFixed(2).replace(/\.?0+$/,"");
+}
+
+module.exports={historyGroups,liveRanking,tableLabel,carHistoryGroups,yuan};

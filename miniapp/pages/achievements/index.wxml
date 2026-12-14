@@ -1,0 +1,72 @@
+<import src="../../ui/tavern-banner.wxml" />
+<import src="../../ui/player-controls.wxml" />
+<view class="screen">
+  <image class="valley-scene" src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" />
+  <template is="tavernBanner" data="{{scene:'tavern-orrery',title:'成就中心',compact:true}}" />
+  <view wx:if="{{achievementCenter}}" class="card stack">
+    <text class="muted">佩戴预览</text>
+    <view class="achievement-head {{achievementCenter.preview.wins ? 'achievement-crown' : achievementCenter.preview.eighths ? 'achievement-stars' : achievementCenter.preview.goldenDriver ? 'achievement-driver' : ''}}">
+      <template is="achievementBackdrop" data="{{badges:achievementCenter.preview}}" />
+      <view><view>{{displayName || "我"}}<template is="belowMaoFeather" data="{{earned:achievementCenter.preview.belowMao}}" /></view>
+        <template is="achievementBadges" data="{{badges:achievementCenter.preview}}" />
+      </view>
+    </view>
+  </view>
+  <view class="card stack profile-achievements">
+      <block wx:if="{{achievementCenter}}">
+      <view class="achievement-section-head">
+        <view><view class="heading">主成就</view><text class="muted">任选一个展示在名字后，点击后立即生效。</text></view>
+        <text class="achievement-choice-state">已展示 {{achievementCenter.primaryName}}</text>
+      </view>
+      <view class="achievement-primary-picker" role="radiogroup" aria-label="选择公开展示的主成就">
+        <view wx:for="{{achievementCenter.cards}}" wx:key="key" class="achievement-primary-option {{item.kind}} {{item.selected ? 'is-selected' : ''}}"
+          role="radio" aria-checked="{{item.selected}}" data-key="{{item.key}}" bindtap="selectPrimaryAchievement">
+          <view class="achievement-primary-check" aria-hidden="true">{{item.selected ? '✓' : ''}}</view>
+          <view class="achievement-tile {{item.kind}}">
+            <view class="achievement-head level-{{item.unlockedAt || 2}} {{item.unlockedAt ? (item.kind === 'wins' ? 'achievement-crown' : 'achievement-stars') : ''}}">
+              <template wx:if="{{item.kind === 'wins' && item.unlockedAt}}" is="sunPanorama" data="{{tier:item.unlockedAt}}" />
+              <template wx:if="{{item.kind === 'eighths' && item.unlockedAt}}" is="starPanorama" data="{{tier:item.unlockedAt}}" />
+              <template is="streakEmblem" data="{{kind:item.kind,tier:item.unlockedAt || 2}}" />
+              <view><text>{{item.title}}</text><text class="muted achievement-description">{{item.description}}</text></view>
+            </view>
+            <view class="row"><text class="muted">当前 {{item.current}} 局</text><text class="muted">最长连续 {{item.best}} 局</text></view>
+            <view class="achievement-track">
+              <view wx:for="{{item.levels}}" wx:for-item="level" wx:key="goal" class="achievement-step level-{{level.goal}} {{level.unlocked ? 'unlocked' : ''}}">
+                <template is="streakEmblem" data="{{kind:item.kind,tier:level.goal}}" /><text>{{level.goal}} 连</text><text class="muted">{{level.label}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view class="heading achievement-display-heading">其他成就展示</view>
+      <text class="muted">关闭后其他玩家不再看到该成就，你仍可在这里查看解锁状态。</text>
+      <view class="achievement-display-list">
+        <view wx:for="{{achievementCenter.displays}}" wx:key="key" class="achievement-display-item {{item.unlocked ? 'is-unlocked' : ''}}">
+          <view class="achievement-display-art">
+            <template wx:if="{{item.key === 'goldenDriver' && item.unlocked}}" is="driverEmblem" />
+            <text wx:elif="{{item.key === 'sponsor' && item.unlocked}}" class="achievement-sponsor-art sponsor-place-{{achievementCenter.sponsorPlace}}">{{achievementCenter.sponsorPlace === 1 ? '金' : achievementCenter.sponsorPlace === 2 ? '银' : '铜'}}</text>
+            <template wx:elif="{{item.key === 'belowMao' && item.unlocked}}" is="belowMaoFeather" data="{{earned:true}}" />
+            <text wx:else class="achievement-locked-mark">?</text>
+          </view>
+          <view class="achievement-display-copy">
+            <text class="achievement-display-title">{{item.title}}</text>
+            <text class="muted achievement-description">{{item.description}}</text>
+            <text class="achievement-display-status">{{item.unlocked ? '已解锁' : '未解锁'}}</text>
+          </view>
+          <view class="achievement-switch">
+            <switch checked="{{item.visible}}" disabled="{{achievementSaving}}" color="#d9a560" data-key="{{item.key}}" bindchange="toggleAchievementDisplay" aria-label="展示{{item.title}}" />
+            <text class="achievement-switch-state">{{item.visible ? '展示' : '隐藏'}}</text>
+          </view>
+        </view>
+      </view>
+        <view class="heading">历史赛季成就</view>
+        <view wx:for="{{achievementCenter.history}}" wx:key="id" class="achievement-tile">
+          <view><text>{{item.name}}</text></view>
+          <template is="achievementBadges" data="{{badges:item}}" />
+        </view>
+        <text wx:if="{{!achievementCenter.history.length}}" class="muted">暂无已解锁成就的历史赛季。</text>
+      </block>
+      <view wx:if="{{achievementError}}" class="row"><text class="error">{{achievementError}}</text><button class="compact" bindtap="loadAchievementCenter">重试</button></view>
+      <text wx:elif="{{!achievementCenter}}" class="muted">加载中…</text>
+    </view>
+</view>

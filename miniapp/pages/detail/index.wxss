@@ -1,4 +1,4 @@
-.team-choice { padding:16rpx; background:#231a2a; border-radius:12rpx; color:#ffdcaa; }
+.team-choice { padding:16rpx; background:#15192f; border-radius:12rpx; color:#ffdcaa; }
 .team-tag { display:inline-block; margin-left:8rpx; padding:2rpx 10rpx; border:1px solid currentColor; border-radius:8rpx; font-size:22rpx; color:#a6ebd3; background:#203b36; }
 .team-tag.tone-1 { color:#ffd190; background:#4c341e; }
 .team-tag.tone-2 { color:#ecbaff; background:#482e51; }
@@ -25,7 +25,7 @@
   margin:0;
   padding:12rpx 14rpx;
   gap:12rpx;
-  border:1rpx solid #564653;
+  border:1rpx solid #545371;
   border-radius:18rpx;
   overflow:hidden;
 }
@@ -51,14 +51,13 @@
   .car-roster-mini-meta { min-height:24px; }
   .event-draw-mini-seat { grid-template-columns:24px minmax(0,1fr); }
 }
-.screen .detail-actions .detail-main-action { flex-basis:100%; }
+
 .screen .action-grid { gap:8px; }
 @media (max-width:360px) {
   .screen .detail-actions button { flex-basis:116px; }
-  .screen .detail-actions .detail-main-action { flex-basis:100%; }
 }
 
-.reminder-card { border-color:#715a75; }
+.reminder-card { border-color:#68617a; }
 .reminder-heading .heading { margin:0; }
 .reminder-feedback { color:#ffd0c8; font-size:13px; overflow-wrap:anywhere; }
 .screen .reminder-action {
@@ -73,7 +72,7 @@
 .screen .draw-round-card { gap:9px; }
 .screen button.draw-round-toggle {
   width:100%; margin:0; justify-content:flex-start; gap:8px; text-align:left;
-  background:#302337; border-color:#6c526b;
+  background:#252944; border-color:#6c526b;
 }
 .draw-round-copy { display:flex; flex:1; flex-direction:column; min-width:0; }
 .draw-round-chevron { color:#dfbf9a; font-size:15px; }
@@ -95,9 +94,9 @@
   align-items: center;
   column-gap: 12rpx;
   padding: 14rpx 16rpx;
-  background: #211a2b;
+  background: #15192f;
 }
-.result-columns { border-radius: 16rpx 16rpx 0 0; color: #d8c9d9; font-size: 24rpx; }
+.result-columns { border-radius: 16rpx 16rpx 0 0; color: #c8c9dd; font-size: 24rpx; }
 .result-columns > text:first-child:not(.result-name) { width: 58rpx; }
 .result-entry .result-backdrop {
   position: absolute;
@@ -111,7 +110,7 @@
 }
 .result-entry > .result-grid, .result-entry > .result-games { position: relative; z-index: 1; }
 .result-mine > .result-entry-main { box-shadow: inset 5rpx 0 #a993e2; }
-.result-entry { position: relative; overflow: hidden; background: #211a2b; border-top: 1rpx solid #544657; }
+.result-entry { position: relative; overflow: hidden; background: #15192f; border-top: 1rpx solid #544657; }
 .result-entry-main { height: 108rpx; box-sizing: border-box; padding-block: 10rpx; background: transparent; }
 .result-entry:last-child { border-radius: 0 0 16rpx 16rpx; }
 .result-place {
@@ -152,29 +151,172 @@
 .result-medal-3 { background: #674334; color: #ffe7d9; }
 .result-points { grid-column: 3; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .result-entry .result-points { color: #ffe0a6; font-size: 31rpx; font-weight: 700; }
-.result-note { color: #d8c9d9; font-size: 24rpx; font-weight: 400; }
+.result-note { color: #c8c9dd; font-size: 24rpx; font-weight: 400; }
 .result-games { display: flex; flex-wrap: wrap; gap: 8rpx; padding: 0 16rpx 12rpx; }
-.result-game { display: flex; flex-wrap: wrap; gap: 6rpx 12rpx; padding: 8rpx 12rpx; background: #31273a; border-radius: 8rpx; font-size: 24rpx; color: #d8c9d9; }
+.result-game { display: flex; flex-wrap: wrap; gap: 6rpx 12rpx; padding: 8rpx 12rpx; background: #31273a; border-radius: 8rpx; font-size: 24rpx; color: #c8c9dd; }
 .result-game > text:nth-child(2) { color: #fff1df; font-weight: 600; }
 .result-history-desk { border-top: 1rpx solid #544657; margin-top: 12rpx; }
-.screen button.result-history-toggle { display: flex; align-items: center; justify-content: flex-start; gap: 12rpx; min-height: 88rpx; background: transparent; border: 0; padding-inline: 0; }
+.screen button.result-history-toggle { display: flex; align-items: center; justify-content: flex-start; gap: 12rpx; min-height: 44px; background: transparent; border: 0; padding-inline: 0; }
 .result-history-title { flex: 1; }
 
 .result-team { border: 1rpx solid #544657; border-radius: 16rpx; margin-bottom: 16rpx; }
 .result-team:last-child { margin-bottom: 0; }
-.result-team-head { background: #302638; border-radius: 16rpx 16rpx 0 0; }
+.result-team-head { background: #252944; border-radius: 16rpx 16rpx 0 0; }
 .result-team-head.result-first { background: linear-gradient(105deg, #503720, #28202d 75%); }
 .result-team-head .result-name { font-weight: 700; }
 .result-team-head .result-points { color: #ffe0a6; font-size: 32rpx; font-weight: 700; }
 .result-total-label { display: block; }
 .result-team .result-columns { border-radius: 0; }
-.rank-board { gap:12rpx; background:linear-gradient(145deg,#30253e,#201a2c); }
+.rank-board { gap:12rpx; background:linear-gradient(145deg,#272943,#191b32); }
 .rank-caption,.rank-label { color:#d6c7df; font-size:13px; }
 .rank-mine,.rank-cut { padding:14rpx 18rpx; border-radius:14rpx; background:#483228; color:#ffdc9b; font-size:14px; }
-.rank-scroll { height:36vh; max-height:368px; min-height:210px; border-radius:16rpx; background:#191524; }
+.rank-scroll { height:36vh; max-height:368px; min-height:210px; border-radius:16rpx; background:#101329; }
 .rank-line { display:grid; grid-template-columns:42px minmax(0,1fr) 42px 42px; align-items:center; text-align:center; min-height:44px; border-bottom:1px solid #ffffff13; font-variant-numeric:tabular-nums; font-size:14px; }
 .rank-line text:nth-child(2) { text-align:left; overflow-wrap:anywhere; }
 .rank-label { min-height:28px; font-size:12px; }
 .rank-self { background:#453552; }
 .rank-cut { text-align:center; font-size:12px; border-radius:0; padding:8rpx; }
 .rank-total { color:#ffdb96; font-weight:650; }
+
+/* 详情栏目：点击后切换数据，不滚动定位。 */
+.detail-tabs {
+  position: sticky; top: 0; z-index: 5;
+  display: flex;
+  gap: 8rpx;
+  margin: 0 0 20rpx;
+  padding: 8rpx;
+  border: 1rpx solid #545371;
+  border-radius: 20rpx;
+  background: #15192f;
+}
+.screen button.detail-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 6rpx;
+  border-color: transparent;
+  border-radius: 14rpx;
+  background: transparent;
+  box-shadow: none;
+  color: #cdbfd0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.screen button.detail-tab-active {
+  border-color: #efc185;
+  background: linear-gradient(160deg, #ffe6b7, #eab171);
+  box-shadow: inset 0 1px #fff5d4, inset 0 -1px #c18b54, 0 3px 8px #140d1b40;
+  color: #2d1d27;
+  font-weight: 750;
+}
+.champion-card {
+  border-color: #c79a5c;
+  background: linear-gradient(145deg, #4b3423, #2b2030 70%);
+}
+.screen button.withdraw-action { width: 100%; margin: 0 0 20rpx; }
+
+.prize-pool-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 16rpx; }
+.prize-pool-total .heading { margin: 0; }
+.prize-pool-amount {
+  color: #ffdf9f;
+  font-size: 44rpx;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.prize-list { display: flex; flex-direction: column; margin-top: 8rpx; border: 1rpx solid #545371; border-radius: 18rpx; overflow: hidden; }
+.prize-section-title { margin: 0; padding: 14rpx 16rpx; background: #252944; font-size: 28rpx; }
+.prize-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  min-height: 96rpx;
+  box-sizing: border-box;
+  padding: 12rpx 16rpx;
+  border-top: 1rpx solid #545371;
+}
+.prize-row-copy { display: flex; flex: 1; flex-direction: column; gap: 4rpx; min-width: 0; overflow-wrap: anywhere; }
+.prize-row-name { color: #fff1df; font-weight: 650; }
+.prize-row-amount { flex: none; color: #ffdf9f; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.car-history-game { border: 1rpx solid #545371; border-radius: 18rpx; overflow: hidden; }
+.car-history-game + .car-history-game { margin-top: 8rpx; }
+.car-history-title { padding: 14rpx 16rpx; background: #252944; color: #fff1df; font-weight: 700; }
+.car-history-row {
+  display: grid;
+  grid-template-columns: 112rpx minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 12rpx;
+  min-height: 44px;
+  padding: 10rpx 16rpx;
+  border-top: 1rpx solid #545371;
+}
+.car-history-rank { color: #f4d6a5; white-space: nowrap; }
+.car-history-player { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-history-points { color: #ffdf9f; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.summary-head { font-weight:650; }
+.summary-head .capacity-number { white-space:nowrap; }
+.summary-time { color:#ffe1a8; font-variant-numeric:tabular-nums; }
+.reminder-note {
+  margin:0 0 10px; padding:6px 12px; background:#15192fea;
+  border-radius:10px; color:#d4d6eb; font-size:13px;
+}
+.signup-caption { color:#e0e2f3; font-size:13px; margin-bottom:8px; }
+.signup-meter { width:36%; }
+.signup-row {
+  display:grid; grid-template-columns:26px minmax(0,1fr); align-items:center;
+  gap:9px; min-height:60px; box-sizing:border-box; padding:5px 10px;
+  border-radius:10px; overflow:hidden; background-color:#15192f;
+}
+.signup-row + .signup-row { margin-top:6px; }
+.signup-row.achievement-crown,.signup-row.achievement-stars {
+  padding:5px 10px; background-color:#101329;
+}
+.signup-index {
+  text-align:center; line-height:26px; border-radius:7px;
+  background:#ffffff12; color:#e1def0; font-size:13px; font-variant-numeric:tabular-nums;
+}
+.signup-identity {
+  min-width:0; min-height:48px; display:flex; flex-direction:column;
+  align-items:flex-start; justify-content:center; gap:3px;
+}
+.signup-name { display:flex; align-items:center; max-width:100%; font-size:14px; font-weight:600; }
+.signup-name > text { min-width:0; overflow-wrap:anywhere; text-shadow:0 1px 4px #06091f; }
+.signup-tags { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.signup-tags .achievement-badge,.signup-tags .team-tag {
+  margin:0; font-size:12px; line-height:18px; padding:1px 6px;
+}
+.signup-tags .team-tag { overflow-wrap:anywhere; }
+.signup-tags .achievement-emblem { width:15px; height:15px; }
+.signup-row .sun-panorama::after,.signup-row .star-panorama::after {
+  background:linear-gradient(90deg,#111329ef,#111329ac 46%,transparent 66%,transparent 78%,#10132988);
+}
+@media (min-width: 540px) {
+  .signup-identity { flex-direction:row; align-items:center; justify-content:flex-start; gap:12px; }
+  .signup-name { max-width:48%; font-size:15px; }
+  .signup-tags { min-width:0; }
+}
+
+.rank-sheet { padding:16px; max-height:72vh; overflow-y:auto; }
+.rank-sheet .heading { margin:0; }
+.rank-sheet .rank-grid button.rank-option {
+  min-height:62px; display:flex; flex-direction:column; gap:2px;
+  text-decoration:none; font-size:18px; font-variant-numeric:tabular-nums;
+}
+.rank-sheet .rank-grid button.rank-blocked { opacity:1; color:#c4c5da; background:#111428; border-color:#3b4059; }
+.rank-owner { width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+.screen .confirm-dock {
+  position:sticky; bottom:calc(8px + env(safe-area-inset-bottom)); z-index:3;
+  width:100%; box-shadow:0 4px 18px #06071977;
+}
+.screen .car-controls { grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); }
+.game-track { width:100%; white-space:nowrap; }
+.game-track text { display:inline-block; padding:6px 9px; margin-right:6px; border-radius:9px; background:#14172b; color:#c8c9dd; font-size:13px; }
+.game-track .game-now { color:#ffe1a8; background:#604334; }
+.game-track .game-done { color:#a7ecc4; }
+
+.signup-search input { flex:1; min-width:0; min-height:44px; padding:0 12px; font-size:14px; }
+.signup-row.my-registration { box-shadow:inset 0 0 0 1px #efbd76; }

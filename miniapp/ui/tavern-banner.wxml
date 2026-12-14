@@ -1,6 +1,6 @@
 <template name="tavernBanner">
   <view class="tavern-banner {{compact ? 'tavern-banner-compact' : ''}}">
-    <image class="tavern-banner-art" src="/assets/tavern-arena.jpg" mode="aspectFill" lazy-load="{{false}}" />
+    <image class="tavern-banner-art" src="/assets/{{scene || 'tavern-strategy'}}.jpg" mode="aspectFill" lazy-load="{{false}}" />
     <view class="tavern-banner-overlay"></view>
     <view class="tavern-banner-light" aria-hidden="true"></view>
     <view class="tavern-banner-copy">
@@ -9,4 +9,13 @@
       <text wx:if="{{subtitle}}" class="tavern-banner-subtitle">{{subtitle}}</text>
     </view>
   </view>
+</template>
+
+<template name="loadingCards">
+  <view class="stack" aria-label="正在加载">
+    <view class="card stack" wx:for="{{[1,2]}}" wx:key="*this"><view class="load-line"></view><view class="load-line short"></view></view>
+  </view>
+</template>
+<template name="emptyCard">
+  <view class="empty-scene"><image src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" /><text>{{message}}</text></view>
 </template>

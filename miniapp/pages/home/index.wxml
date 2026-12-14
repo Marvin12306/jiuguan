@@ -2,6 +2,7 @@
 <import src="../../ui/player-controls.wxml" />
 <template name="lobbyCard">
     <navigator class="card stack lobby-list-card" url="/pages/detail/index?type={{tab}}&id={{item.id}}">
+      <image wx:if="{{tab === 'events'}}" class="scene-inset" src="/assets/event-art-{{item.id % 3 === 1 ? 'stag' : item.id % 3 === 2 ? 'tide' : 'dragon'}}.jpg" mode="aspectFill" lazy-load aria-hidden="true" />
       <view class="row card-title-row"><text class="record-title">{{item.title}}</text><text class="status-pill">{{item.label}}</text></view>
       <view class="row lobby-meta">
         <text class="muted">{{item.startsLabel}}</text>
@@ -10,26 +11,33 @@
       <view wx:if="{{tab === 'events' && item.teamMode === 'individual' && item.champion}}" class="lobby-champion">
         <text>冠军</text><view class="lobby-champion-copy"><text>{{item.champion}}</text></view>
       </view>
-      <progress percent="{{item.fill}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#4c3b53" />
+      <progress percent="{{item.fill}}" stroke-width="5" activeColor="#e5aa66" backgroundColor="#454967" />
       <view class="row lobby-meta">
         <text class="muted">{{tab === 'cars' ? '国服单排' : item.template}}</text><text class="tag">查看详情 ›</text>
       </view>
     </navigator>
 </template>
 <view class="screen">
-  <template wx:if="{{tab !== 'me' || profile}}" is="tavernBanner" data="{{title:tab === 'cars' ? '组队大厅' : tab === 'events' ? '赛事大厅' : '我的酒馆',label:'国服酒馆战棋',compact:tab === 'me'}}" />
+  <image class="valley-scene" src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" />
+  <template wx:if="{{tab !== 'me'}}" is="tavernBanner" data="{{scene:tab === 'cars' ? 'hall-invitation' : 'event-art-cup',title:tab === 'cars' ? '组队大厅' : '赛事大厅',label:'国服酒馆战棋'}}" />
   <view wx:if="{{error && (tab !== 'me' || profile)}}" class="error">{{error}}</view>
-  <view wx:if="{{busy}}" class="muted">加载中…</view>
+  <template wx:if="{{busy && (tab === 'me' ? !profile : !items.length)}}" is="loadingCards" />
   <block wx:if="{{tab !== 'me'}}">
+    <button wx:if="{{lockedError}}" bindtap="load" disabled="{{busy}}">我的车队加载失败，点击重试</button>
     <block wx:if="{{locked.length}}">
       <view class="heading">我的进行中车队</view>
       <navigator wx:for="{{locked}}" wx:key="id" class="card row" url="/pages/detail/index?type=cars&id={{item.id}}">
         <text>{{item.title}}</text><text class="tag">已锁车</text>
       </navigator>
     </block>
-    <navigator class="card row" url="/pages/leaderboard/index?mode={{tab === 'events' ? 'competition' : 'casual'}}">
-      <text>积分排行榜</text><text class="tag">查看 ›</text>
-    </navigator>
+    <view class="lobby-shortcuts">
+      <navigator class="card" url="/pages/leaderboard/index?mode={{tab === 'events' ? 'competition' : 'casual'}}">
+        <text>积分排行榜</text><text aria-hidden="true">›</text>
+      </navigator>
+      <navigator wx:if="{{tab === 'events'}}" class="card" url="/pages/event-form/index?mode=rules">
+        <text>赛制模板</text><text aria-hidden="true">›</text>
+      </navigator>
+    </view>
     <view class="row lobby-heading">
       <view class="heading">{{tab === 'cars' ? '正在招募' : '社区赛事'}}</view>
       <view class="profile-id-actions">
@@ -37,52 +45,35 @@
         <button wx:if="{{tab === 'cars'}}" class="primary compact" bindtap="createCar" loading="{{createBusy}}" disabled="{{createBusy}}">一键发车</button>
       </view>
     </view>
-    <view wx:if="{{tab === 'events'}}" class="event-quick-nav">
-      <navigator url="/pages/event-form/index?mode=rules">赛制模板 ›</navigator>
-    </view>
     <block wx:if="{{tab === 'cars'}}">
       <template wx:for="{{items}}" wx:key="id" is="lobbyCard" data="{{item,tab}}" />
-      <view wx:if="{{!busy && !error && !items.length}}" class="card muted">暂无记录</view>
+      <template wx:if="{{!busy && !error && !items.length}}" is="emptyCard" data="{{message:'暂无招募中的车队'}}" />
     </block>
     <view wx:else>
       <view wx:for="{{eventGroups}}" wx:for-item="group" wx:key="title" class="event-hall-group">
         <view class="row heading">{{group.title}} <text class="tag">{{group.items.length}} 场</text></view>
         <template wx:for="{{group.items}}" wx:key="id" is="lobbyCard" data="{{item,tab}}" />
-        <view wx:if="{{!busy && !error && !group.items.length}}" class="card muted">暂无赛事</view>
+        <template wx:if="{{!busy && !error && !group.items.length}}" is="emptyCard" data="{{message:'暂无赛事'}}" />
       </view>
     </view>
     <button wx:if="{{error && !busy}}" bindtap="load">重试</button>
   </block>
   <block wx:elif="{{profile}}">
-    <view class="card profile-identity">
+    <view class="card player-pass">
+      <image class="pass-art" src="/assets/tavern-journal.jpg" mode="aspectFill" />
+      <view class="pass-shade"></view>
+      <view class="heading">我的酒馆</view>
+      <view class="profile-identity">
       <view class="profile-mark">{{profileMark}}</view>
-      <view class="profile-name"><view class="heading"><template is="copyablePlayerName" data="{{name:profile.displayName,gameId:profile.gameId}}" /><template is="belowMaoFeather" data="{{earned:belowMao}}" /></view><text class="muted">国服战网 ID</text></view>
+      <view class="profile-name"><view class="heading"><template is="copyablePlayerName" data="{{name:profile.displayName,gameId:profile.gameId}}" /><template is="belowMaoFeather" data="{{earned:belowMao}}" /></view><text class="muted">国服战网 ID · 点击名称复制</text></view>
       <view class="profile-id-actions"><button class="compact" bindtap="toggleEditId">{{editingId ? '取消' : '修改'}}</button></view>
+    </view>
     </view>
     <form wx:if="{{editingId}}" class="card stack" bindsubmit="updateGameId">
       <label class="field-label">新的战网 ID<input name="gameId" value="{{profile.gameId}}" placeholder="昵称#数字编号" maxlength="100" /></label>
       <text wx:if="{{idError}}" class="error auth-feedback">{{idError}}</text>
       <button class="primary" form-type="submit" loading="{{idBusy}}" disabled="{{idBusy}}">保存战网 ID</button>
     </form>
-    <view wx:if="{{profile.gameId && webLoginStatusError}}" class="card stack">
-      <text>网页登录</text>
-      <text class="muted">暂时无法获取网页登录状态。</text>
-      <button class="compact" bindtap="retryWebLoginStatus">重试</button>
-    </view>
-    <view wx:elif="{{profile.gameId && webLogin && !webLogin.enabled}}" class="card stack">
-      <view class="row"><text>网页登录</text><button class="compact" bindtap="toggleWebLogin" disabled="{{webLoginBusy}}">{{webLoginOpen ? '取消' : '开通'}}</button></view>
-      <text class="muted">设置密码后，用当前战网 ID 登录网页。</text>
-      <form wx:if="{{webLoginOpen}}" class="stack" bindsubmit="enableWebLogin">
-        <label class="field-label">网页密码<input name="password" password maxlength="72" placeholder="至少 10 个字符" /></label>
-        <label class="field-label">确认密码<input name="confirmation" password maxlength="72" placeholder="再输入一次密码" /></label>
-        <text wx:if="{{webLoginError}}" class="error">{{webLoginError}}</text>
-        <button class="primary" form-type="submit" loading="{{webLoginBusy}}" disabled="{{webLoginBusy}}">保存并开通</button>
-      </form>
-    </view>
-    <view wx:elif="{{profile.gameId && webLogin.enabled}}" class="card stack">
-      <view class="row"><text>网页登录</text><text class="tag">已开通</text></view>
-      <text class="muted">网页登录时可使用战网 ID {{profile.gameId}} 和已设置的密码。</text>
-    </view>
     <view class="card profile-performance">
       <view class="stats-heading">
         <view class="heading">战绩概览</view>
@@ -107,72 +98,39 @@
       <text wx:elif="{{stats.length && !stats[statsIndex].games}}" class="muted">所选范围暂无已确认的{{statsIndex === 0 ? '日常' : '赛事'}}战绩。</text>
       <text wx:if="{{stats.length}}" class="muted stats-help">{{statsIndex === 0 ? '八人车每完整结算一局，队长记一次发车。' : '仅统计已确认的对局，同一赛事在所选范围内计一次参赛。'}}</text>
     </view>
-    <view id="achievement-center" class="card stack profile-achievements">
-      <button class="compact" bindtap="toggleAchievementCenter">{{achievementCenterOpen ? '收起成就中心' : '查看成就中心'}}</button>
-      <block wx:if="{{achievementCenterOpen && achievementCenter}}">
-      <view class="achievement-section-head">
-        <view><view class="heading">主成就</view><text class="muted">任选一个展示在名字后，点击后立即生效。</text></view>
-        <text class="achievement-choice-state">已展示 {{achievementCenter.primaryName}}</text>
-      </view>
-      <view class="achievement-primary-picker" role="radiogroup" aria-label="选择公开展示的主成就">
-        <view wx:for="{{achievementCenter.cards}}" wx:key="key" class="achievement-primary-option {{item.kind}} {{item.selected ? 'is-selected' : ''}}"
-          role="radio" aria-checked="{{item.selected}}" data-key="{{item.key}}" bindtap="selectPrimaryAchievement">
-          <view class="achievement-primary-check" aria-hidden="true">{{item.selected ? '✓' : ''}}</view>
-          <view class="achievement-tile {{item.kind}}">
-            <view class="achievement-head level-{{item.unlockedAt || 2}} {{item.unlockedAt ? (item.kind === 'wins' ? 'achievement-crown' : 'achievement-stars') : ''}}">
-              <template wx:if="{{item.kind === 'wins' && item.unlockedAt}}" is="sunPanorama" data="{{tier:item.unlockedAt}}" />
-              <template wx:if="{{item.kind === 'eighths' && item.unlockedAt}}" is="starPanorama" data="{{tier:item.unlockedAt}}" />
-              <template is="streakEmblem" data="{{kind:item.kind,tier:item.unlockedAt || 2}}" />
-              <view><text>{{item.title}}</text><text class="muted achievement-description">{{item.description}}</text></view>
-            </view>
-            <view class="row"><text class="muted">当前 {{item.current}} 局</text><text class="muted">最长连续 {{item.best}} 局</text></view>
-            <view class="achievement-track">
-              <view wx:for="{{item.levels}}" wx:for-item="level" wx:key="goal" class="achievement-step level-{{level.goal}} {{level.unlocked ? 'unlocked' : ''}}">
-                <template is="streakEmblem" data="{{kind:item.kind,tier:level.goal}}" /><text>{{level.goal}} 连</text><text class="muted">{{level.label}}</text>
-              </view>
-            </view>
-          </view>
-        </view>
-      </view>
-      <view class="heading achievement-display-heading">其他成就展示</view>
-      <text class="muted">关闭后其他玩家不再看到该成就，你仍可在这里查看解锁状态。</text>
-      <view class="achievement-display-list">
-        <view wx:for="{{achievementCenter.displays}}" wx:key="key" class="achievement-display-item {{item.unlocked ? 'is-unlocked' : ''}}">
-          <view class="achievement-display-art">
-            <template wx:if="{{item.key === 'goldenDriver' && item.unlocked}}" is="driverEmblem" />
-            <text wx:elif="{{item.key === 'sponsor' && item.unlocked}}" class="achievement-sponsor-art sponsor-place-{{achievementCenter.sponsorPlace}}">{{achievementCenter.sponsorPlace === 1 ? '金' : achievementCenter.sponsorPlace === 2 ? '银' : '铜'}}</text>
-            <template wx:elif="{{item.key === 'belowMao' && item.unlocked}}" is="belowMaoFeather" data="{{earned:true}}" />
-            <text wx:else class="achievement-locked-mark">?</text>
-          </view>
-          <view class="achievement-display-copy">
-            <text class="achievement-display-title">{{item.title}}</text>
-            <text class="muted achievement-description">{{item.description}}</text>
-            <text class="achievement-display-status">{{item.unlocked ? '已解锁' : '未解锁'}}</text>
-          </view>
-          <view class="achievement-switch">
-            <switch checked="{{item.visible}}" disabled="{{achievementSaving}}" color="#d9a560" data-key="{{item.key}}" bindchange="toggleAchievementDisplay" aria-label="展示{{item.title}}" />
-            <text class="achievement-switch-state">{{item.visible ? '展示' : '隐藏'}}</text>
-          </view>
-        </view>
-      </view>
-        <view class="heading">历史赛季成就</view>
-        <view wx:for="{{achievementCenter.history}}" wx:key="id" class="achievement-tile">
-          <view><text>{{item.name}}</text></view>
-          <template is="achievementBadges" data="{{badges:item}}" />
-        </view>
-        <text wx:if="{{!achievementCenter.history.length}}" class="muted">暂无已解锁成就的历史赛季。</text>
-      </block>
-      <view wx:if="{{achievementCenterOpen && achievementError}}" class="row"><text class="error">{{achievementError}}</text><button class="compact" bindtap="loadAchievementCenter">重试</button></view>
-      <text wx:elif="{{achievementCenterOpen && !achievementCenter}}" class="muted">加载中…</text>
+    <view class="profile-links">
+      <navigator class="card" url="/pages/achievements/index">成就中心 <text>›</text></navigator>
+      <navigator class="card" url="/pages/invitations/index">我的邀请 <text>›</text></navigator>
+      <navigator class="card" url="/pages/records/index?type=events">我的赛事 <text>›</text></navigator>
+      <navigator class="card" url="/pages/records/index?type=cars">历史车队 <text>›</text></navigator>
+    </view>
+    <button class="privacy-toggle" aria-expanded="{{privacyOpen}}" bindtap="togglePrivacy">账号与隐私 <text>{{privacyOpen ? '收起' : '展开'}}</text></button>
+    <block wx:if="{{privacyOpen}}">
+    <view wx:if="{{profile.gameId && webLoginStatusError}}" class="card stack">
+      <text>网页登录</text>
+      <text class="muted">暂时无法获取网页登录状态。</text>
+      <button class="compact" bindtap="retryWebLoginStatus">重试</button>
+    </view>
+    <view wx:elif="{{profile.gameId && webLogin && !webLogin.enabled}}" class="card stack">
+      <view class="row"><text>网页登录</text><button class="compact" bindtap="toggleWebLogin" disabled="{{webLoginBusy}}">{{webLoginOpen ? '取消' : '开通'}}</button></view>
+      <text class="muted">设置密码后，用当前战网 ID 登录网页。</text>
+      <form wx:if="{{webLoginOpen}}" class="stack" bindsubmit="enableWebLogin">
+        <label class="field-label">网页密码<input name="password" password maxlength="72" placeholder="至少 10 个字符" /></label>
+        <label class="field-label">确认密码<input name="confirmation" password maxlength="72" placeholder="再输入一次密码" /></label>
+        <text wx:if="{{webLoginError}}" class="error">{{webLoginError}}</text>
+        <button class="primary" form-type="submit" loading="{{webLoginBusy}}" disabled="{{webLoginBusy}}">保存并开通</button>
+      </form>
+    </view>
+    <view wx:elif="{{profile.gameId && webLogin.enabled}}" class="card stack">
+      <view class="row"><text>网页登录</text><text class="tag">已开通</text></view>
+      <text class="muted">网页登录时可使用战网 ID {{profile.gameId}} 和已设置的密码。</text>
     </view>
     <view class="card stack">
-      <view class="row"><text>排行榜匿名</text><switch wx:if="{{leaderboardPrivacy}}" checked="{{leaderboardPrivacy.anonymous}}" disabled="{{privacyBusy}}" color="#a77657" bindchange="updateLeaderboardPrivacy" /></view>
+      <view class="row"><text>排行榜匿名</text><switch wx:if="{{leaderboardPrivacy}}" checked="{{leaderboardPrivacy.anonymous}}" disabled="{{privacyBusy}}" color="#a77657" bindchange="updateLeaderboardPrivacy" /><button wx:elif="{{privacyError}}" class="compact" bindtap="load">重新读取</button><text wx:else class="muted">读取中…</text></view>
       <text class="muted">开启后仍参与积分排名，榜单显示为「匿名玩家」。</text>
       <navigator class="tag" url="/pages/leaderboard/index">查看排行榜 ›</navigator>
     </view>
-    <navigator class="card row profile-invites" url="/pages/invitations/index">
-      <text>我的邀请</text><text class="tag">查看 ›</text>
-    </navigator>
+    </block>
     <button class="profile-logout" bindtap="logout" disabled="{{authBusy}}">退出登录</button>
   </block>
   <view wx:elif="{{sessionRetry && !busy}}" class="card stack">
@@ -181,7 +139,7 @@
     <button bindtap="forgetSession">退出登录</button>
   </view>
   <view wx:elif="{{!busy}}" class="mini-auth">
-    <template is="tavernBanner" data="{{title:'登录酒馆',label:'国服酒馆战棋'}}" />
+    <template is="tavernBanner" data="{{scene:'tavern-valley',title:'登录酒馆',label:'国服酒馆战棋'}}" />
     <view class="card stack mini-login">
       <view wx:if="{{error}}" class="error auth-feedback">{{error}}</view>
       <block wx:if="{{!showPassword}}">
@@ -214,7 +172,7 @@
   </view>
   <view class="mini-nav">
     <view class="mini-nav-indicator tab-{{tab}}" aria-hidden="true"></view>
-    <van-tabbar active="{{tab}}" bind:change="selectTab" fixed="{{false}}" border="{{false}}" safe-area-inset-bottom="{{false}}" active-color="#ffe4b5" inactive-color="#d7cbdc">
+    <van-tabbar active="{{tab}}" bind:change="selectTab" fixed="{{false}}" border="{{false}}" safe-area-inset-bottom="{{false}}" active-color="#ffe4b5" inactive-color="#c8c9dd">
       <van-tabbar-item name="cars">
         <view slot="icon" class="bottom-tab-icon bottom-tab-team" aria-hidden="true" />
         <view slot="icon-active" class="bottom-tab-icon bottom-tab-team" aria-hidden="true" />

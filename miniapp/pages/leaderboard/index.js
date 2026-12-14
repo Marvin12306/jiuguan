@@ -1,7 +1,7 @@
 const {request}=require("../../api");
 
 Page({
-  data:{mode:"casual",rows:[],busy:false,error:"",season:"current",seasonOptions:[],seasonIndex:0},
+  data:{mode:"casual",rows:[],busy:false,error:"",seasonName:""},
   onLoad(options) {
     if(["competition","hosting"].includes(options.mode)) this.setData({mode:options.mode});
   },
@@ -9,14 +9,7 @@ Page({
   select(event) {
     const mode=event.currentTarget.dataset.mode;
     if (mode!==this.data.mode) {
-      this.setData({mode,rows:[]});
-      this.load();
-    }
-  },
-  selectSeason(event) {
-    const option=this.data.seasonOptions[Number(event.detail.value)];
-    if (option && option.id!==this.data.season) {
-      this.setData({season:option.id,rows:[]});
+      this.setData({mode,rows:[],mine:null,podium:[],seasonName:""});
       this.load();
     }
   },
@@ -24,22 +17,29 @@ Page({
     const attempt=this.attempt=(this.attempt||0)+1;
     this.setData({busy:true,error:""});
     try {
-      const {mode,season}=this.data;
+      const {mode}=this.data;
       const hosting=mode==="hosting";
       const [rows,seasons]=await Promise.all([
-        request("/leaderboards?mode="+mode+(hosting?"&season="+encodeURIComponent(season):"")),
+        request("/leaderboards/standings?mode="+mode),
         hosting?request("/seasons"):[]
       ]);
       const active=seasons.find(item=>item.endsAt==null);
-      const seasonOptions=[
-        {id:"current",name:active?"当前赛季 · "+active.name:"当前赛季（尚未开启）"},
-        {id:"all",name:"全部累计"},
-        ...seasons.filter(item=>item.endsAt!=null)
-      ];
-      const seasonIndex=Math.max(0,seasonOptions.findIndex(option=>option.id===season));
-      if(attempt===this.attempt) this.setData({rows:rows.map((row,index)=>({...row,key:index})),seasonOptions,seasonIndex});
+      const seasonName = active?.name || "S1";
+      if (attempt !== this.attempt) return;
+      const standings = rows.map((row,key) => {
+        const badges = row.anonymous ? null : row.badges;
+        const theme = badges?.wins ? "achievement-gold achievement-crown"
+          : badges?.eighths ? "achievement-purple achievement-stars"
+          : badges?.goldenDriver ? "achievement-driver" : "";
+        return {...row,key,badges,theme,value:hosting ? row.games : row.points};
+      });
+      const visible = standings.slice(0,100);
+      this.setData({rows:visible, seasonName, unit:hosting ? "次" : "分",
+        mine:standings.find(row=>row.mine) || null,
+        podium:visible.slice(0,3).filter(row=>row.rank<=3)});
+
     } catch(error) {
-      if(attempt===this.attempt) this.setData({error:error.message});
+      if(attempt===this.attempt) this.setData({error:error.message,rows:[],mine:null,podium:[],seasonName:""});
     } finally {
       if(attempt===this.attempt) this.setData({busy:false});
     }

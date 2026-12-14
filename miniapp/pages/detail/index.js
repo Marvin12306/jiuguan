@@ -1,4 +1,61 @@
-const {historyGroups,liveRanking,tableLabel}=require("./standings");
+const {historyGroups,liveRanking,tableLabel,carHistoryGroups,yuan}=require("./standings");
+
+const SECTION_LABELS = {
+  play:"赛况", roster:"名单", schedule:"赛程", prizes:"奖金",
+  score:"本局", members:"成员", past:"历史"
+};
+const SPONSOR_STATUS = {confirmed:"已确认",pending:"待确认",rejected:"已关闭",refunded:"已退款"};
+const PAYOUT_STATUS = {pending:"待发放",issued:"已发放",exception:"异常"};
+
+// 每个栏目的内容是否真的存在；不存在的栏目不出现在切换条里。
+function availableSections(data) {
+  const isCar = data.kind === "cars";
+  const has = {
+    play: !isCar && (data.scoreLoadError || data.history?.length || data.results.length > 0 || data.showFinalScores || data.liveRanking
+      || data.desks.length > 0 || data.seating || data.roundWaiting),
+    roster: !isCar && (data.record || data.registrations.length > 0 || data.teams.length > 0),
+    schedule: !isCar && (Object.keys(data.roundSchedule || {}).length > 0 || data.rounds.length > 0 || !!data.drawIssue),
+    prizes: !isCar && data.poolFen != null,
+    score: isCar && data.carScores.length > 0,
+    members: isCar && (data.members.length > 0 || data.canInvite || (!data.carScores.length && data.carActions.length > 0)),
+    past: isCar && (data.carHistory.length > 0 || data.historyError)
+  };
+  return Object.keys(SECTION_LABELS).filter(key => has[key]);
+}
+
+// 实时刷新后栏目可能增减；保留用户选择，否则回到当前最该看的栏目。
+function resolveSection(data, sections) {
+  if (sections.includes(data.activeSection)) return data.activeSection;
+  const preferred = data.kind === "cars"
+    ? ["score","members","past"]
+    : data.beforeDraw ? ["roster","schedule","prizes","play"] : ["play","roster","schedule","prizes"];
+  return preferred.find(key => sections.includes(key)) || sections[0] || "";
+}
+
+function openScore(data, row) {
+  if (!row) return;
+  if (data.canEditCar) return data.carScores.find(score => "car-"+score.playerId === row);
+  for (const desk of data.desks) {
+    if (!desk.open) continue;
+    const seat = desk.seats.find(item => item.editable && desk.id+"-"+item.id === row);
+    if (seat) return seat;
+  }
+}
+
+function filteredRoster(groups, search = "") {
+  const query = search.trim().toLowerCase();
+  return groups.map(group => ({
+    ...group, people:group.people.filter(person=>person.displayName.toLowerCase().includes(query))
+  })).filter(group=>group.people.length);
+}
+
+function describeReward(item) {
+  return item.kind === "cash" ? yuan(item.amountFen) : item.goodsName+" × "+item.quantity;
+}
+function cancelledPoolFen(sponsors=[]) {
+  return sponsors.filter(sponsor=>sponsor.kind==="additional"&&sponsor.status==="confirmed")
+    .reduce((sum,sponsor)=>sum+(Number(sponsor.amountFen)||0),0);
+}
 const registrationNotice = {
   "intro": "请在报名之前阅读以下须知，确认能按赛程参赛后再报名。",
   "sections": [
@@ -17,7 +74,24 @@ const {watchScores, versionedRefresh} = require("../../score-sync");
 const Dialog = require("../../vendor/vant/dialog/dialog").default;
 const { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 const ranks=[1,2,3,4,5,6,7,8];
-const rankButtons=(selected,occupied)=>ranks.map(rank=>({rank,selected:selected===rank,blocked:occupied.includes(rank)}));
+function rankButtons(selected, occupied, players) {
+  return ranks.map(rank => {
+    const blocked = rank !== selected && occupied.includes(rank);
+    const owner = blocked && players.find(player => player.rank === rank);
+    return {rank, selected:selected === rank, blocked, owner:owner && (owner.name || owner.displayName)};
+  });
+}
+
+function scoreDesk(desk, limit) {
+  const reported = desk.seats.filter(seat => seat.rank).length;
+  const seats = desk.seats.map(seat => ({
+    ...seat, options:seat.editable ? rankButtons(seat.rank,seat.occupiedRanks || [],desk.seats) : []
+  })).sort((a,b) => Number(!!b.mine)-Number(!!a.mine));
+  const games = Array.from({length:limit || desk.nextGame}, (_,i) => ({
+    number:i+1, done:desk.complete || i+1 < desk.nextGame
+  }));
+  return {...desk,reported,seats,games,ready:desk.open && reported > 0 && reported === seats.length};
+}
 function confirmAction({title,content,confirmText="确认",cancelText="取消",danger=false}) {
   return Dialog.confirm({
     title,message:content,confirmButtonText:confirmText,cancelButtonText:cancelText,
@@ -30,7 +104,8 @@ function confirmAction({title,content,confirmText="确认",cancelText="取消",d
 }
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],scoreLoadError:"",showFinalScores:false,openHistory:"",showRoster:false,registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false },
+  data:{ registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],carHistory:[],scoreLoadError:"",showFinalScores:false,openHistory:"",registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false,
+    sections:[],sectionTabs:[],activeSection:"",poolFen:null,poolLabel:"",poolTitle:"人民币奖金池",sponsors:[],rewardPlan:null,prizeLoadError:"" },
   onLoad(options) {
     if (!["cars","events"].includes(options.type) || !/^\d+$/.test(options.id || "")) {
       this.setData({ error:"记录地址无效" }); return;
@@ -79,12 +154,18 @@ Page({
     const signedIn = Boolean(wx.getStorageSync(sessionKey));
     try {
       const isCar = this.data.kind === "cars";
-      const [detail,scores,me] = await Promise.all([
+      const [detail,scores,me,extras] = await Promise.all([
         request(this.path),
         isCar ? null : request(this.path+"/scores").then(board=>({board}),error=>({error})),
-        signedIn ? request("/me") : null
+        signedIn ? request("/me") : null,
+        isCar ? request(this.path+"/history").then(rows=>({history:rows}),()=>({history:null}))
+          : Promise.all([
+              request(this.path+"/sponsors").catch(()=>null),
+              request(this.path+"/rewards").catch(()=>null)
+            ]).then(([sponsors,rewards])=>({sponsors,rewards}))
       ]);
       const board = scores?.board;
+      const carHistory = isCar ? carHistoryGroups(extras.history || []) : [];
       const scoreLoadError = scores?.error?.message || "";
       const record = isCar ? detail.car : detail.event;
       const showFinalScores = !isCar && ["results_public","completed"].includes(record.status);
@@ -97,7 +178,8 @@ Page({
       const captain=isCar && record.captainId===me?.id;
       const round=detail.currentRound;
       const carScores=(detail.scores || []).map(score=>({...score,
-        options:rankButtons(score.rank,detail.scores.filter(other=>other.playerId!==score.playerId).map(other=>other.rank))}));
+        options:rankButtons(score.rank,detail.scores.map(other=>other.rank),detail.scores),mine:score.playerId===me?.id}))
+        .sort((a,b)=>Number(b.mine)-Number(a.mine));
       const activeCar=isCar && ["recruiting","locked"].includes(record.status);
       const deferLeave=!!(isCar&&joined&&!captain&&detail.scoringEnabled&&round?.status==="open");
       const myScore=carScores.find(score=>score.playerId===me?.id);
@@ -136,8 +218,24 @@ Page({
         const current=board.desks.find(d=>d.id===old.id);
         return !current||current.nextGame!==old.nextGame||current.myTable!==old.myTable;
       });
-      this.setData({
-        ...(tableChanged?{selectedRow:"",rankError:""}:{}),
+      const cancelled = !isCar && record.status === "cancelled";
+      // 取消赛事只展示追加赞助；已确认且尚未退款的部分构成“待登记退款”。
+      const sponsors = isCar ? [] : (extras.sponsors || []).filter(sponsor => !cancelled || sponsor.kind === "additional")
+        .map(sponsor=>({...sponsor,amountLabel:yuan(sponsor.amountFen),
+          statusLabel:cancelled&&sponsor.status==="confirmed" ? "待退款" : SPONSOR_STATUS[sponsor.status]||sponsor.status}));
+      const refundableFen = cancelledPoolFen(sponsors);
+      const rewardPlan = isCar ? null : extras.rewards ? {
+        ...extras.rewards,
+        allocatedLabel:yuan(extras.rewards.allocatedFen),
+        items:(extras.rewards.items || []).map(item=>({...item,key:item.id,description:describeReward(item)})),
+        payouts:(extras.rewards.payouts || []).map(payout=>({...payout,key:payout.id,
+          description:describeReward(payout),statusLabel:PAYOUT_STATUS[payout.status]||payout.status}))
+      } : null;
+      const prizeLoadError = isCar ? "" : extras.rewards ? "" : "奖励方案暂时无法读取";
+      // 报名阶段没有赛况可看，先给名单；分桌或开赛后再切回赛况。
+      const beforeDraw = !isCar && !detail.rounds?.length && !board?.desks?.length;
+      const nextData = {
+        ...(tableChanged || (isCar && round?.id !== this.data.round?.id) ?{selectedRow:"",rankError:""}:{}),
         achievementBadges, achievementThemes, carScores,carActions,round,carScoring:detail.scoringEnabled,
         automaticallyDisbanded:detail.automaticallyDisbanded,leaveBlocked,
         autoConfirmLabel:detail.autoConfirmAt?beijingTime(detail.autoConfirmAt).replace(" 开打",""):"",
@@ -193,11 +291,40 @@ Page({
         desks:(board?.desks || []).filter(desk => desk.myTable || desk.canReplace || desk.seats.some(seat => seat.editable) ||
             (board.organizer && desk.waitingForTables))
           .sort((a,b)=>Number(b.myTable)-Number(a.myTable)||Number(b.open)-Number(a.open))
-          .map(desk => ({ ...desk, reported:desk.seats.filter(seat=>seat.rank).length, ready:desk.open && desk.seats.length>0 && desk.seats.every(seat=>seat.rank), seats:desk.seats.map(seat => ({ ...seat, options:seat.editable?rankButtons(seat.rank,seat.occupiedRanks||[]):[]
-          })) })),
+          .map(desk => scoreDesk(desk,board.gameLimit)),
         button:canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
-        joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":""
-      });
+        joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":"",
+        signupPercent:record.capacity ? Math.round(100 * (record.confirmed || 0) / record.capacity) : 0,
+        carHistory, historyError:isCar && extras.history === null,
+        sponsorError:!isCar && extras.sponsors === null, poolFen:isCar?null:record.poolFen,
+        poolLabel:isCar?"":cancelled && !extras.sponsors ? "—" : yuan(cancelled?refundableFen:record.poolFen),
+        poolTitle:cancelled?"待登记退款":"人民币奖金池", sponsors, rewardPlan, prizeLoadError
+      };
+      if (!isCar) {
+        const groups = nextData.registrations;
+        groups.forEach((group, groupIndex) => {
+          group.formal = groupIndex === 0;
+          group.people = group.people.map((person,index)=>({...person,number:index+1,mine:person.playerId===me?.id}));
+        });
+        nextData.hasRegistration = groups.some(group=>group.people.some(person=>person.mine));
+        nextData.filteredRoster = filteredRoster(groups,this.data.rosterQuery);
+      }
+      const row = this.data.selectedRow;
+      if (row && background) {
+        const previous = openScore(this.data,row);
+        const refreshed = openScore(nextData,row);
+        if (!refreshed || refreshed.version !== previous?.version || refreshed.rank !== previous?.rank) {
+          nextData.selectedRow = "";
+          nextData.rankError = "";
+          wx.showToast({title:"成绩已更新，请重新选择",icon:"none"});
+        }
+      }
+      const display = {...this.data, ...nextData, beforeDraw};
+      const sections = availableSections(display);
+      nextData.sections = sections;
+      nextData.activeSection = resolveSection(display, sections);
+      nextData.sectionTabs = sections.map(key => ({key,label:SECTION_LABELS[key],active:key===nextData.activeSection}));
+      this.setData(nextData);
       // 提醒状态每次都读：未订阅的用户也要能拿到「为什么还不能订阅」的提示，
       // 后端用 reason 区分（没上车 / 没绑微信 / 已满员 / 已结束），前端据此给文案。
       if (!background) {
@@ -308,7 +435,43 @@ Page({
     if (await confirmAction({title:"补齐座位",content:"系统将为未选桌选手分配座位，已选桌位保留。"}))
       return this.mutate(this.path+`/rounds/${stage}/fill-seats`,"POST");
   },
-  toggleRoster() { this.setData({showRoster:!this.data.showRoster}); },
+  searchRoster(event) {
+    const rosterQuery = event.detail.value;
+    this.setData({rosterQuery,filteredRoster:filteredRoster(this.data.registrations,rosterQuery)});
+  },
+  findMySeat() {
+    this.setData({rosterQuery:"",filteredRoster:filteredRoster(this.data.registrations)}, () => {
+      const query = this.createSelectorQuery();
+      query.selectViewport().scrollOffset();
+      query.select(".detail-tabs").boundingClientRect();
+      query.select(".my-registration").boundingClientRect();
+      query.exec(([viewport,tabs,row]) => {
+        if (row) wx.pageScrollTo({scrollTop:viewport.scrollTop+row.top-(tabs?.height || 0)-12,duration:0});
+      });
+    });
+  },
+  selectSection(event) {
+    const section = event.currentTarget.dataset.section;
+    if (!this.data.sections.includes(section) || section === this.data.activeSection) return;
+    const previous = this.data.activeSection;
+    const update = {activeSection:section,selectedRow:"",rankError:"",
+      sectionTabs:this.data.sections.map(key=>({key,label:SECTION_LABELS[key],active:key===section}))};
+    if (!this.createSelectorQuery) return this.setData(update);
+    // 相对于内容起点记忆位置，避免头部高度变化或者吸顶栏遮挡首行。
+    const query = this.createSelectorQuery();
+    query.selectViewport().scrollOffset();
+    query.select(".section-origin").boundingClientRect();
+    query.exec(([viewport, origin]) => {
+      if (this.data.activeSection !== previous || !this.data.sections.includes(section)) return;
+      if (!origin) return this.setData(update);
+      this.sectionOffsets = this.sectionOffsets || {};
+      this.sectionOffsets[previous] = Math.max(0, -origin.top);
+      const top = viewport.scrollTop + Math.min(0,origin.top) + (this.sectionOffsets[section] || 0);
+      this.setData(update, () => {
+        if (this.data.activeSection === section) wx.pageScrollTo({scrollTop:top,duration:0});
+      });
+    });
+  },
   toggleDrawRound(event) {
     const round=Number(event.currentTarget.dataset.round);
     this.setData({openDrawRound:this.data.openDrawRound===round?0:round});
@@ -318,6 +481,7 @@ Page({
     const openHistory=this.data.openHistory===key?"":key;
     this.setData({openHistory,activeScores:this.scoreHistory?.find(t=>t.key===openHistory)?.standings||[]});
   },
+  closeRank() { if (!this.data.busy) this.setData({selectedRow:"",rankError:""}); },
   toggleRank(event) {
     const {row}=event.currentTarget.dataset;
     this.setData({selectedRow:this.data.selectedRow===row?"":row,rankError:""});
@@ -340,7 +504,7 @@ Page({
     this.setData({busy:true,rankError:""});
     try {
       const payload = {rank:Number(rank)};
-      if (!isEvent && version != null && version !== "") payload.version = Number(version);
+      if (version != null && version !== "") payload.version = Number(version);
       const query = "?" + Object.entries(payload).map(([key,value]) => key+"="+value).join("&");
       if (clear==="yes") await request(path+query,"DELETE");
       else await request(path,"PUT",payload);
@@ -349,7 +513,7 @@ Page({
     } catch (error) {
       if (error.status===409) {
         await this.load();
-        if (!isEvent) wx.showToast({title:"成绩已变动，请重新选择",icon:"none"});
+        wx.showToast({title:"成绩已变动，请重新选择",icon:"none"});
       }
       this.setData({rankError:error.message});
     } finally {
@@ -484,3 +648,9 @@ Page({
     finally { this.setData({pendingDesk:""}); }
   }
 });
+
+
+// 供回归脚本直接验证栏目和金额规则，不影响小程序页面注册。
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {openScore, filteredRoster, scoreDesk, availableSections, resolveSection, describeReward, cancelledPoolFen};
+}

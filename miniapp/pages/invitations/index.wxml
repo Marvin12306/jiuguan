@@ -1,9 +1,10 @@
 <import src="../../ui/tavern-banner.wxml" />
 <view class="screen">
-  <template is="tavernBanner" data="{{title:'我的邀请',label:'组队',compact:true}}" />
+  <image class="valley-scene" src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" />
+  <template is="tavernBanner" data="{{scene:'hall-invitation',title:'我的邀请',label:'组队',compact:true}}" />
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <view wx:if="{{busy}}" class="muted">正在加载邀请…</view>
-  <view wx:if="{{!busy && !error && !items.length}}" class="card muted">暂无邀请。</view>
+  <template wx:if="{{busy && !items.length}}" is="loadingCards" />
+  <template wx:if="{{!busy && !error && !items.length}}" is="emptyCard" data="{{message:'暂无邀请。'}}" />
   <view wx:for="{{groups}}" wx:for-item="group" wx:key="title" class="invite-group">
     <view class="row invite-heading"><text class="heading">{{group.title}}</text><text class="muted">{{group.items.length}} 条</text></view>
     <view wx:for="{{group.items}}" wx:key="id" class="card stack invite-card {{item.actionable ? 'invite-pending' : ''}}">

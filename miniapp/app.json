@@ -4,13 +4,15 @@
     "pages/detail/index",
     "pages/event-form/index",
     "pages/invitations/index",
-    "pages/leaderboard/index"
+    "pages/leaderboard/index",
+    "pages/achievements/index",
+    "pages/records/index"
   ],
   "window": {
     "navigationBarTitleText": "酒馆战棋",
-    "navigationBarBackgroundColor": "#21172c",
+    "navigationBarBackgroundColor": "#101329",
     "navigationBarTextStyle": "white",
-    "backgroundColor": "#21172c",
+    "backgroundColor": "#101329",
     "pageOrientation": "auto"
   }
 }

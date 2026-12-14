@@ -1,3 +1,21 @@
-.leaderboard-name { flex:1; min-width:0; overflow-wrap:anywhere; }
-.leaderboard-name .muted { display:block; }
-.leaderboard-row .status-pill { min-width:36rpx; text-align:center; }
+.screen .personal-rank {
+  position:sticky; top:0; z-index:4; border-color:#c39862; background:#1b2039;
+}
+.podium { display:flex; gap:6px; align-items:flex-end; margin:18px 0 12px; }
+.medalist {
+  flex:1; min-width:0; padding:10px 3px; border-radius:12px 12px 4px 4px;
+  display:flex; flex-direction:column; text-align:center; gap:6px; font-size:13px;
+  background:linear-gradient(#584033,#231f31); color:#ffd6ba; border:1px solid #9b7158;
+}
+.medal-2 { background:linear-gradient(#40516a,#1e2137); color:#e5efff; border-color:#94a6c2; }
+.medal-1 { background:linear-gradient(#73502d,#332532); color:#ffe5a6; border-color:#efbd76; padding-top:24px; }
+.medal-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:white; }
+.board-grid {
+  display:grid; grid-template-columns:36px minmax(0,1fr) minmax(48px,max-content);
+  align-items:center; gap:6px; padding:6px; font-variant-numeric:tabular-nums;
+}
+.board-grid > text:last-child { text-align:right; }
+.board-entry { min-height:56px; box-sizing:border-box; border-radius:10px; margin-top:5px; background-color:#15192f; }
+.board-self { box-shadow:inset 3px 0 #f0be71; }
+.board-player { overflow-wrap:anywhere; text-shadow:0 1px 4px #07091e; }
+.board-entry .capacity-number { background:#11152ac9; padding:4px; border-radius:6px; }

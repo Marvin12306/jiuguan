@@ -1,0 +1,13 @@
+<import src="../../ui/tavern-banner.wxml" />
+<view class="screen">
+  <image class="valley-scene" src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" />
+  <template is="tavernBanner" data="{{scene:cars?'hall-invitation':'event-art-cup',title:title,subtitle:cars?'已确认成绩的车队':'我报名或主办的赛事',compact:true}}" />
+  <navigator wx:for="{{items}}" wx:key="id" class="card row" url="/pages/detail/index?type={{type}}&id={{item.id}}">
+    <view><view class="record-title">{{item.title}}</view><text class="muted">{{item.time}}</text></view>
+    <text class="status-pill">{{item.status}} ›</text>
+  </navigator>
+  <template wx:if="{{busy}}" is="loadingCards" />
+  <view wx:elif="{{error}}" class="card stack"><text class="error">{{error}}</text><button bindtap="retry">重试</button></view>
+  <template wx:elif="{{!items.length}}" is="emptyCard" data="{{message:cars?'暂无已结算的车队':'暂无参赛记录'}}" />
+  <button wx:elif="{{more}}" bindtap="more">加载更多</button>
+</view>

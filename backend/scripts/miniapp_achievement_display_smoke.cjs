@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const home = path.join(__dirname, "../../miniapp/pages/home");
+const centerPath = path.join(__dirname, "../../miniapp/pages/achievements");
 const calls = [];
 let rejectNext = false;
 let page;
@@ -28,7 +28,7 @@ const request = async (...args) => {
     throw new Error("保存失败");
   }
 };
-vm.runInNewContext(fs.readFileSync(path.join(home, "index.js"), "utf8"), {
+vm.runInNewContext(fs.readFileSync(path.join(centerPath, "index.js"), "utf8"), {
   require: name => name.endsWith("/api") ? {request, sessionKey: "session"} : {},
   Page: definition => { page = definition; },
   wx: {showToast: () => {}, getStorageSync: () => "token"}
@@ -48,6 +48,8 @@ page.setData = patch => Object.assign(page.data, patch);
   await page.selectPrimaryAchievement({currentTarget: {dataset: {key: "eighths"}}});
   assert.deepEqual(JSON.parse(JSON.stringify(calls.find(call => call[1] === "PUT"))), ["/me/achievements/display", "PUT", {primary: "eighths", hidden: ["sponsor"]}]);
   assert.equal(page.data.achievementCenter.primary, "eighths");
+  assert.equal(page.data.achievementCenter.preview.eighths, 2);
+  assert.equal(page.data.achievementCenter.preview.wins, 0);
   assert.equal(page.data.achievementCenter.cards.filter(card => card.selected).length, 1);
 
   await page.toggleAchievementDisplay({currentTarget: {dataset: {key: "sponsor"}}, detail: {value: true}});
@@ -63,7 +65,7 @@ page.setData = patch => Object.assign(page.data, patch);
   await page.selectPrimaryAchievement({currentTarget: {dataset: {key: "wins"}}});
   assert.equal(page.data.achievementSaving, false);
 
-  const wxml = fs.readFileSync(path.join(home, "index.wxml"), "utf8");
+  const wxml = fs.readFileSync(path.join(centerPath, "index.wxml"), "utf8");
   assert.match(wxml, /role="radiogroup"/);
   assert.match(wxml, /aria-checked="\{\{item\.selected\}\}"/);
   assert.match(wxml, /bindchange="toggleAchievementDisplay"/);

@@ -20,9 +20,10 @@
   </view>
 </template>
 <view class="screen">
+  <image class="valley-scene" src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" />
   <template is="tavernBanner" data="{{title:newRule ? '新建赛制模板' : '赛制模板',label:'国服单排',subtitle:'报名截止后自动分桌',compact:true}}" />
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <view wx:if="{{working && !rules.length}}" class="muted">正在加载赛制…</view>
+  <template wx:if="{{working && !rules.length}}" is="loadingCards" />
   <button wx:if="{{!newRule && !working && !rules.length}}" bindtap="loadRules">重新加载赛制</button>
   <form wx:if="{{newRule}}" class="card stack event-form" bindsubmit="saveRule">
     <label>模板名称<input name="title" maxlength="160" placeholder="填写模板名称" /></label>
