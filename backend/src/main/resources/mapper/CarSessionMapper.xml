@@ -79,6 +79,13 @@
         LIMIT 100
     </select>
 
+    <select id="selectPastCars" resultMap="CarRow">
+        <include refid="CarView"/>
+        WHERE EXISTS (SELECT 1 FROM confirmed_car_history h WHERE h.car_id=c.id AND h.user_id=#{player})
+        <if test="before != null">AND c.id &lt; #{before}</if>
+        ORDER BY c.id DESC LIMIT 30
+    </select>
+
     <select id="selectRow" resultMap="CarRow">
         <include refid="CarView"/>
         WHERE c.id = #{id}

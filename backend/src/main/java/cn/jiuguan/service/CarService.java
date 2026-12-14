@@ -102,6 +102,11 @@ public class CarService {
         return sessions.selectActiveForPlayer(player).stream().map(CarService::toView).toList();
     }
 
+    public List<CarView> myHistory(String authorization, Long before) {
+        long player = accounts.requirePlayer(authorization).id();
+        return sessions.selectPastCars(player, before).stream().map(CarService::toView).toList();
+    }
+
     public CarRefreshVersion refreshVersion(long id) {
         var row = sessions.selectRefreshVersion(id);
         if (row == null) throw notFound("车队不存在");

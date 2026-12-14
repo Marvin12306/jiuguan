@@ -51,6 +51,12 @@ public class CarController {
         return cars.myActiveCars(authorization);
     }
 
+    @GetMapping("/mine/history")
+    public List<CarView> historyCars(@RequestHeader(value = "Authorization", required = false) String auth,
+                                     @RequestParam(required = false) Long before) {
+        return cars.myHistory(auth, before);
+    }
+
     @GetMapping("/{id}/refresh-version")
     public CarRefreshVersion refreshVersion(@PathVariable long id) {
         return cars.refreshVersion(id);

@@ -15,6 +15,8 @@ import org.apache.ibatis.annotations.Param;
  */
 public interface EventMapper extends BaseMapper<Event> {
 
+    List<EventRow> selectMine(@Param("player") long player, @Param("before") Long before);
+
     List<EventRow> selectSummaries();
 
     EventRow selectSummary(@Param("id") long id);

@@ -3,7 +3,6 @@ package cn.jiuguan.controller;
 import cn.jiuguan.dto.LeaderboardPrivacy;
 import cn.jiuguan.dto.LeaderboardRow;
 import cn.jiuguan.service.LeaderboardService;
-import cn.jiuguan.service.CommunitySeasonService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
@@ -13,16 +12,20 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class LeaderboardController {
     private final LeaderboardService boards;
-    private final CommunitySeasonService seasons;
 
-    public LeaderboardController(LeaderboardService boards, CommunitySeasonService seasons) {
+    public LeaderboardController(LeaderboardService boards) {
         this.boards = boards;
-        this.seasons = seasons;
     }
 
     @GetMapping("/leaderboards")
     public List<LeaderboardRow> rankings(@RequestParam(defaultValue = "casual") String mode) {
-        return mode.equals("hosting") ? seasons.hostedRankings() : boards.rankings(mode);
+        return boards.rankings(mode);
+    }
+
+    @GetMapping("/leaderboards/standings")
+    public List<LeaderboardService.Standing> standings(@RequestParam(defaultValue = "casual") String mode,
+            @RequestHeader(value = "Authorization", required = false) String auth) {
+        return boards.standings(mode, auth);
     }
 
     @GetMapping("/me/leaderboard-privacy")

@@ -132,6 +132,11 @@ public class EventService {
         return events.selectSummaries().stream().map(EventService::toView).toList();
     }
 
+    public List<EventView> myEvents(String auth, Long before) {
+        long player = accounts.requirePlayer(auth).id();
+        return events.selectMine(player, before).stream().map(EventService::toView).toList();
+    }
+
     public Map<String,String> myRegistrations(String authorization) {
         long userId = accounts.requirePlayer(authorization).id();
         Map<String,String> statuses = new HashMap<>();

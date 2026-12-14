@@ -24,6 +24,8 @@ public interface CarSessionMapper extends BaseMapper<CarSession> {
     /** 我参与的所有进行中车队（招募中或已锁车）。 */
     List<CarRow> selectActiveForPlayer(@Param("playerId") long playerId);
 
+    List<CarRow> selectPastCars(@Param("player") long player, @Param("before") Long before);
+
     CarRow selectRow(@Param("id") long id);
 
     /** 写操作前加行锁，返回队长、容量和状态。 */

@@ -3,6 +3,9 @@ package cn.jiuguan.service;
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.dto.LeaderboardPrivacy;
 import cn.jiuguan.dto.LeaderboardRow;
+import cn.jiuguan.dto.PlayerBadges;
+import cn.jiuguan.mapper.CommunitySeasonMapper;
+import java.util.Objects;
 import cn.jiuguan.entity.AppUser;
 import cn.jiuguan.mapper.AppUserMapper;
 import cn.jiuguan.mapper.LeaderboardMapper;
@@ -24,7 +27,13 @@ public class LeaderboardService {
     private final AppUserMapper users;
     private final AccountService accounts;
 
-    public LeaderboardService(LeaderboardMapper boards, AppUserMapper users, AccountService accounts) {
+    private final CommunitySeasonMapper seasons;
+    private final PlayerAchievementService achievements;
+
+    public LeaderboardService(CommunitySeasonMapper seasons, PlayerAchievementService achievements,
+                              LeaderboardMapper boards, AppUserMapper users, AccountService accounts) {
+        this.seasons = seasons;
+        this.achievements = achievements;
         this.boards = boards;
         this.users = users;
         this.accounts = accounts;
@@ -32,11 +41,40 @@ public class LeaderboardService {
 
     @Transactional(readOnly = true)
     public List<LeaderboardRow> rankings(String mode) {
-        return switch (mode) {
-            case "casual" -> boards.selectCasual();
-            case "competition" -> boards.selectCompetition();
-            default -> throw Problems.of(HttpStatus.BAD_REQUEST, "请选择有效榜单");
-        };
+        return entries(mode, null).stream()
+            .map(row -> new LeaderboardRow(row.place(), row.name(), row.anonymous(), row.points(), row.games()))
+            .toList();
+    }
+
+    private List<LeaderboardMapper.Entry> entries(String mode, Long viewer) {
+        if (!List.of("casual", "competition", "hosting").contains(mode))
+            throw Problems.of(HttpStatus.BAD_REQUEST, "请选择有效榜单");
+        Long season = null;
+        if (mode.equals("hosting")) {
+            var history = seasons.seasons();
+            // 尚未切季的初始 S1 使用已累计的完整对局。
+            if (!history.isEmpty()) {
+                season = history.stream().filter(row -> row.endsAt() == null)
+                    .map(CommunitySeasonMapper.Season::id).findFirst().orElse(null);
+                if (season == null) return List.of();
+            }
+        }
+        return boards.ranked(mode, season, viewer);
+    }
+
+    public record Standing(long rank, String name, boolean anonymous, long points, long games,
+                           Long gap, boolean mine, PlayerBadges badges) {}
+
+    @Transactional(readOnly = true)
+    public List<Standing> standings(String mode, String auth) {
+        Long viewer = auth == null ? null : accounts.requirePlayer(auth).id();
+        var rows = entries(mode, viewer);
+        var visible = rows.stream().filter(row -> !row.anonymous())
+            .map(row -> Long.toString(row.userId())).toList();
+        var badges = achievements.badges(visible, mode.equals("competition"));
+        return rows.stream().map(row -> new Standing(row.place(), row.name(), row.anonymous(),
+            row.points(), row.games(), row.gap(), Objects.equals(viewer, row.userId()),
+            badges.get(Long.toString(row.userId())))).toList();
     }
 
     @Transactional(readOnly = true)

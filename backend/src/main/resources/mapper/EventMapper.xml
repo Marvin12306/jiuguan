@@ -89,6 +89,16 @@
             ON champion_team.id = winner.team_id AND champion_team.event_id = e.id
     </sql>
 
+    <select id="selectMine" resultMap="EventRow">
+        <include refid="Summary"/>
+        WHERE e.status &lt;&gt; 'cancelled' AND (e.organizer_id = #{player} OR EXISTS (
+            SELECT 1 FROM event_registrations r WHERE r.event_id=e.id AND r.user_id=#{player}
+            AND r.status IN ('confirmed','waitlisted','removed')
+        ))
+        <if test="before != null">AND e.id &lt; #{before}</if>
+        ORDER BY e.id DESC LIMIT 30
+    </select>
+
     <select id="selectSummaries" resultMap="EventRow">
         <include refid="Summary"/>
         WHERE e.status &lt;&gt; 'cancelled'

@@ -44,6 +44,13 @@ public class EventController {
         return events.list();
     }
 
+    @GetMapping("/mine/history")
+    public List<EventView> myEvents(
+            @RequestHeader(value = "Authorization", required = false) String auth,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long before) {
+        return events.myEvents(auth, before);
+    }
+
     @GetMapping("/mine/registrations")
     public java.util.Map<String,String> myRegistrations(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
