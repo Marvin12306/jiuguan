@@ -1,15 +1,17 @@
 const {plan,preview,gameCounts,capacityLabels}=require("./planner");
-const {request,sessionKey}=require("../../api");
+const {request,sessionKey,requireLogin}=require("../../api");
 
 Page({
   data:{overall:false,rotate:false,capacityIndex:1,roundIndex:0,gameIndex:1,sizeIndex:0,
     sizes:["2 人","4 人"],frequencyIndex:0,capacityLabels,gameCounts,rules:[],newRule:false,formatIndex:0,formats:["多轮晋级赛","8 人单桌赛"],finalIndex:0,finalKinds:["固定局数","达到积分门槛","BO5 听牌制"],advanceIndex:0,advances:["4 人","2 人","1 人"],modeIndex:0,placementIndex:0,teamAdvancementIndex:0,teamAdvancementModes:["按团队总分整队晋级","按各桌个人积分晋级"],placements:["队友可分桌","同队必须同桌"],modes:["个人赛","团队赛 · 随机分队","团队赛 · 自由组队"],working:false,error:""},
   onLoad(options) {
+    if (!requireLogin()) return;
     const newRule=options.mode==="new-rule";
     this.setData({newRule,...plan(this.data)});
     wx.setNavigationBarTitle({title:newRule?"新建赛制模板":"赛制模板"});
   },
   onShow() {
+    if(!requireLogin()) return;
     if(!this.data.newRule) this.loadRules();
   },
   async loadRules() {

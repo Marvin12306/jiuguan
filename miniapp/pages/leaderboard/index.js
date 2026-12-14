@@ -1,11 +1,12 @@
-const {request}=require("../../api");
+const {request, requireLogin}=require("../../api");
 
 Page({
   data:{mode:"casual",rows:[],busy:false,error:"",seasonName:""},
   onLoad(options) {
+    if (!requireLogin()) return;
     if(["competition","hosting"].includes(options.mode)) this.setData({mode:options.mode});
   },
-  onShow() { this.load(); },
+  onShow() { if (requireLogin()) this.load(); },
   select(event) {
     const mode=event.currentTarget.dataset.mode;
     if (mode!==this.data.mode) {

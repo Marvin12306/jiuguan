@@ -1,5 +1,6 @@
 const {shareLobby} = require("../../share-card");
-const { copyGameId, request, sessionKey, saveSession, clearSession, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
+const { copyGameId, request, sessionKey, saveSession, clearSession, signedIn, takePendingRoute,
+  carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 function metrics(record, countLabel, count, gamesLabel="已确认局数") {
   return [
     { label:"赛季积分", value:record.points },
@@ -13,27 +14,42 @@ Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
   data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, seasonIndex:0, seasons:[], statsBusy:false, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
   togglePrivacy() { this.setData({privacyOpen:!this.data.privacyOpen}); },
-  onLoad(options) { if(["me","events"].includes(options.tab)) this.setData({tab:options.tab}); },
+  // 登录成功后回到被拦下的页面；没有就留在当前页签。
+  resumePendingRoute() {
+    const route = takePendingRoute();
+    if (!route) return false;
+    wx.redirectTo({url:route});
+    return true;
+  },
+  onLoad(options) {
+    if(["me","events"].includes(options.tab)) this.setData({tab:options.tab});
+    // 未登录时只有登录页可看：别的页签被点开也停在登录页。
+    this.setData({authed:signedIn()});
+  },
   onShareAppMessage() { return shareLobby(this.data.tab); },
   onShow() { this.load(); },
   selectTab(event) { return this.openTab(event.detail); },
   openTab(tab) {
+    if (!signedIn() && tab !== "me") {
+      this.setData({tab:"me", items:[], eventGroups:[], locked:[], error:"请先登录"});
+      return this.load();
+    }
     this.setData({ tab, items:[], eventGroups:[], locked:[], error:"" });
     return this.load();
   },
-  async openCarLogin() {
-    await this.openTab("me");
-    if (this.data.tab==="me" && !wx.getStorageSync(sessionKey))
-      this.setData({error:"登录后可以发起约局"});
-  },
   async load() {
     const revision = this.revision = (this.revision || 0) + 1;
-    const tab = this.data.tab;
-    const signedIn = Boolean(wx.getStorageSync(sessionKey));
-    this.setData({ busy:true, error:"", sessionRetry:false });
+    const authed = signedIn();
+    // 未登录时强制停在「我的」页签的登录页，大厅内容一个都不渲染。
+    const tab = authed ? this.data.tab : "me";
+    // 被门禁挡回登录页时保留「请先登录」的提示，load() 开头的清空会把它冲掉。
+    const blocked = !authed && this.data.error === "请先登录";
+    this.setData({ busy:true, error:"", sessionRetry:false, authed, tab,
+      ...(authed ? {} : {items:[], eventGroups:[], locked:[], lockedError:false}),
+      ...(blocked ? {error:"请先登录"} : {}) });
     try {
       if (tab === "me") {
-        if (!signedIn) { this.setData({ profile:null, stats:[], seasons:[], seasonIndex:0, statsBusy:false }); return; }
+        if (!authed) { this.setData({ profile:null, stats:[], seasons:[], seasonIndex:0, statsBusy:false }); return; }
         const profile=await request("/me");
         if(revision!==this.revision) return;
         this.setData({profile, webLogin:null,webLoginStatusError:"",privacyError:false,leaderboardPrivacy:null, profileMark:Array.from(profile.displayName||"酒")[0], statsError:""});
@@ -48,7 +64,7 @@ Page({
       } else {
         const items = await request("/" + tab);
         let lockedError=false;
-        const locked = tab === "cars" && signedIn ? await request("/cars/mine/locked").catch(() => {lockedError=true; return [];}) : [];
+        const locked = tab === "cars" && authed ? await request("/cars/mine/locked").catch(() => {lockedError=true; return [];}) : [];
         if (revision !== this.revision) return;
         const statuses = tab === "cars" ? carStatus : eventStatus;
         const cards=items.map(item => ({ ...item, label:tab==="events"&&item.status==="registration_open"&&item.signupOpensAt&&Date.now()<Date.parse(item.signupOpensAt)?"待报名":statuses[item.status] || item.status, startsLabel:item.instantEvent&&["registration_open","draw_blocked"].includes(item.status)?"满员自动开赛":beijingTime(item.startsAt), fill:Math.min(100,Math.round(100*(item.memberCount ?? item.confirmed)/item.capacity)) }));
@@ -67,13 +83,13 @@ Page({
   },
   async createCar() {
     if(this.data.createBusy) return;
-    if(!wx.getStorageSync(sessionKey)) return this.openCarLogin();
+    if(!signedIn()) return this.openTab("me");
     this.setData({createBusy:true,error:""});
     try {
       const {car}=await request("/cars","POST",{});
       wx.navigateTo({url:"/pages/detail/index?type=cars&id="+car.id+"&suggestReminder=1"});
     } catch(error) {
-      if (error.status===401 && !wx.getStorageSync(sessionKey)) await this.openCarLogin();
+      if (error.status===401 && !signedIn()) await this.openTab("me");
       else if(!openRecruitingCar(error)) this.setData({error:error.message});
     } finally {this.setData({createBusy:false});}
   },
@@ -154,7 +170,7 @@ Page({
         saveSession(response.token,true);
         this.promptWebLogin=finishingSignup;
         this.setData({needsGameId:false,needsPassword:false,pendingGameId:"",showPassword:false});
-        await this.load();
+        if (!this.resumePendingRoute()) await this.load();
       }
     } catch(error) { this.setData({error:error.message||"微信登录失败"}); }
     finally { this.setData({authBusy:false}); }
@@ -174,7 +190,7 @@ Page({
       const { token } = await request("/auth/login","POST",{ username,password });
       saveSession(token);
       this.setData({showPassword:false,register:false,needsGameId:false,needsPassword:false,pendingGameId:""});
-      await this.load();
+      if (!this.resumePendingRoute()) await this.load();
     } catch (error) { this.setData({error:error.message}); }
     finally { this.setData({authBusy:false}); }
   },

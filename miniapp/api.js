@@ -1,6 +1,8 @@
 const { apiOrigin } = require("./config");
 const sessionKey = "jiuguan-session";
 const wechatSessionKey = "jiuguan-wechat-session";
+const pendingRouteKey = "jiuguan-pending-route";
+const PENDING_ROUTE_TTL = 10 * 60 * 1000;
 let renewal;
 
 function saveSession(token, wechat = false) {
@@ -12,6 +14,52 @@ function saveSession(token, wechat = false) {
 function clearSession() {
   wx.removeStorageSync(sessionKey);
   wx.removeStorageSync(wechatSessionKey);
+  wx.removeStorageSync(pendingRouteKey);
+}
+
+function signedIn() {
+  return Boolean(wx.getStorageSync(sessionKey));
+}
+
+function currentPage() {
+  const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
+  return pages[pages.length - 1] || null;
+}
+
+function currentRoute() {
+  const page = currentPage();
+  if (!page?.route) return "";
+  const query = Object.entries(page.options || {})
+    .map(([key, value]) => key + "=" + encodeURIComponent(value)).join("&");
+  return "/" + page.route + (query ? "?" + query : "");
+}
+
+// 记住被拦下的页面，登录成功后回到它。
+// 带过期时间：用户隔很久再冷启动小程序时，不该被弹到一个早就过期的页面。
+function rememberRoute(route) {
+  if (!route || route.startsWith("/pages/home/index")) return;
+  wx.setStorageSync(pendingRouteKey, {route, at:Date.now()});
+}
+
+function takePendingRoute() {
+  const pending = wx.getStorageSync(pendingRouteKey);
+  wx.removeStorageSync(pendingRouteKey);
+  if (!pending?.route || Date.now() - pending.at > PENDING_ROUTE_TTL) return "";
+  return pending.route;
+}
+
+// 未登录时所有页面都不可看：统一跳到首页的「我的」页签，那里有登录入口。
+// 跳转用 redirectTo 而不是 navigateTo，登录成功后不会叠出一串返回不掉的受保护页面。
+// 同一个页面实例的 onLoad 和 onShow 都会走到这里，只跳一次；换个页面实例照常跳。
+const redirectedPages = new WeakSet();
+function requireLogin() {
+  if (signedIn()) return true;
+  const page = currentPage();
+  if (page && redirectedPages.has(page)) return false;
+  if (page) redirectedPages.add(page);
+  rememberRoute(currentRoute());
+  wx.redirectTo({url:"/pages/home/index?tab=me"});
+  return false;
 }
 
 async function renewWechatSession(token) {
@@ -88,4 +136,5 @@ function copyGameId(id) {
   }
   wx.setClipboardData({data:id,fail:()=>wx.showToast({title:"复制失败，请重试",icon:"none"})});
 }
-module.exports = { copyGameId, request, sessionKey, saveSession, clearSession, carStatus, eventStatus, beijingTime, openRecruitingCar };
+module.exports = { copyGameId, request, sessionKey, saveSession, clearSession, signedIn, requireLogin,
+  takePendingRoute, carStatus, eventStatus, beijingTime, openRecruitingCar };

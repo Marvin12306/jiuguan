@@ -72,7 +72,7 @@ const registrationNotice = {
 const {shareDetail, shareLobby} = require("../../share-card");
 const {watchScores, versionedRefresh} = require("../../score-sync");
 const Dialog = require("../../vendor/vant/dialog/dialog").default;
-const { copyGameId, request, sessionKey, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
+const { copyGameId, request, sessionKey, requireLogin, carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
 const ranks=[1,2,3,4,5,6,7,8];
 function rankButtons(selected, occupied, players) {
   return ranks.map(rank => {
@@ -107,6 +107,7 @@ Page({
   data:{ registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],carHistory:[],scoreLoadError:"",showFinalScores:false,openHistory:"",registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false,
     sections:[],sectionTabs:[],activeSection:"",poolFen:null,poolLabel:"",poolTitle:"人民币奖金池",sponsors:[],rewardPlan:null,prizeLoadError:"" },
   onLoad(options) {
+    if (!requireLogin()) return;
     if (!["cars","events"].includes(options.type) || !/^\d+$/.test(options.id || "")) {
       this.setData({ error:"记录地址无效" }); return;
     }
@@ -115,6 +116,7 @@ Page({
     this.setData({ kind:options.type });
   },
   async onShow() {
+    if (!requireLogin()) return;
     if (!this.path) return;
     const generation = this.visibilityGeneration = (this.visibilityGeneration || 0)+1;
     this.stopScoreWatch?.();

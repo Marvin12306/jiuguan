@@ -1,14 +1,15 @@
-const {request, carStatus, eventStatus, beijingTime} = require("../../api");
+const {request, requireLogin, carStatus, eventStatus, beijingTime} = require("../../api");
 
 Page({
   data:{items:[], busy:false, error:"", more:false},
   onLoad({type}) {
+    if (!requireLogin()) return;
     const cars = type === "cars";
     const title = cars ? "历史车队" : "我的赛事";
     wx.setNavigationBarTitle({title});
     this.setData({type:cars ? "cars" : "events", cars, title});
   },
-  onShow() { this.load(); },
+  onShow() { if (requireLogin()) this.load(); },
   more() { return this.load(true); },
   async load(append=false) {
     if (this.data.busy) return;

@@ -170,7 +170,8 @@
       </form>
     </view>
   </view>
-  <view class="mini-nav">
+  <!-- 未登录时没有可切换的页面：留着只会让人点进去又弹回登录页。 -->
+  <view wx:if="{{authed}}" class="mini-nav">
     <view class="mini-nav-indicator tab-{{tab}}" aria-hidden="true"></view>
     <van-tabbar active="{{tab}}" bind:change="selectTab" fixed="{{false}}" border="{{false}}" safe-area-inset-bottom="{{false}}" active-color="#ffe4b5" inactive-color="#c8c9dd">
       <van-tabbar-item name="cars">

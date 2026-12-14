@@ -1,4 +1,4 @@
-const {request} = require("../../api");
+const {request, requireLogin} = require("../../api");
 function achievements(record) {
   if (!record) return [];
   return [
@@ -45,6 +45,7 @@ function achievementCenter(center) {
 Page({
   data:{achievementCenter:null, achievementSaving:false, achievementError:"", displayName:""},
   onLoad() {
+    if (!requireLogin()) return;
     this.revision = 1;
     request("/me").then(player => this.setData({displayName:player.displayName})).catch(()=>{});
     this.loadAchievementCenter();

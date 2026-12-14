@@ -1,13 +1,13 @@
-const {request,sessionKey,beijingTime,openRecruitingCar}=require("../../api");
+const {request,requireLogin,beijingTime,openRecruitingCar}=require("../../api");
 const statuses={pending:"待回应",accepted:"已接受",declined:"已拒绝",expired:"已失效",revoked:"已撤回"};
 
 Page({
   data:{items:[],groups:[],busy:false,error:"",actionId:""},
-  onLoad() { wx.setNavigationBarTitle({title:"我的邀请"}); },
-  onShow() { this.load(); },
+  onLoad() { if (requireLogin()) wx.setNavigationBarTitle({title:"我的邀请"}); },
+  onShow() { if (requireLogin()) this.load(); },
   async load() {
     if(this.data.busy) return;
-    if(!wx.getStorageSync(sessionKey)) {this.setData({items:[],groups:[],error:"请先登录再查看邀请"});return;}
+    if(!requireLogin()) return;
     this.setData({busy:true,error:""});
     try {
       const [records,reserves]=await Promise.all([
