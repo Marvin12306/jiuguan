@@ -31,13 +31,27 @@ let tokenMode = "ok";
 let tokenCalls = 0;
 let sendCalls = 0;
 let sendResponses = [];
+// 微信侧返回 HTTP 错误状态码（4xx/5xx）而不是 JSON 错误码的场景。
+let sendHttpStatus = 200;
+const chunkedRequests = [];
 const messages = [];
 
+// 微信接口不接受分块传输的请求体：请求体长度未知时，JDK 的 HttpClient 会改用
+// Transfer-Encoding: chunked，微信一律回 HTTP 412。mock 照着微信的真实行为拒收并记账。
+function rejectChunked(request, response) {
+  if (!request.headers["transfer-encoding"]) return false;
+  chunkedRequests.push(request.url);
+  response.statusCode = 412;
+  response.end();
+  return true;
+}
+
 const mock = createServer(async (request, response) => {
+  response.setHeader("Content-Type", "text/plain");
+  if (rejectChunked(request, response)) return;
   let body = "";
   for await (const chunk of request) body += chunk;
   const data = JSON.parse(body);
-  response.setHeader("Content-Type", "text/plain");
   if (request.url === "/cgi-bin/stable_token") {
     tokenCalls++;
     if (tokenMode === "fail") { response.end(JSON.stringify({errcode:40013,errmsg:"invalid appid"})); return; }
@@ -46,6 +60,11 @@ const mock = createServer(async (request, response) => {
   }
   sendCalls++;
   messages.push(data);
+  if (sendHttpStatus !== 200) {
+    response.statusCode = sendHttpStatus;
+    response.end(JSON.stringify({errcode:-1,errmsg:"http " + sendHttpStatus}));
+    return;
+  }
   const next = sendResponses.length ? sendResponses.shift() : {errcode:0};
   response.end(JSON.stringify(next));
 });
@@ -163,9 +182,36 @@ async function run() {
   } else ok("过期后可重新订阅");
   await disband(expiredStateCar);
 
+  console.log("\n=== 5. 微信返回 HTTP 错误状态时是否仍能读到错误并收敛为失败 ===");
+  // 微信拒绝投递时回的是 HTTP 状态码加 JSON 错误说明，不是 200。
+  // 服务端必须把状态码和错误说明读出来，而不是在默认状态处理器上抛异常后把原因吞掉。
+  const httpErrorCar = await car("HTTP错误测试");
+  await subscribe(httpErrorCar);
+  sendHttpStatus = 412;
+  await call("/cars/"+httpErrorCar+"/join","POST",{},guest.token,204);
+  await wait(2500);
+  sendHttpStatus = 200;
+  const stateAfterHttpError = query(
+    `SELECT state FROM car_wechat_reminders WHERE car_id=${Number(httpErrorCar)}`);
+  if (stateAfterHttpError === "failed") {
+    ok(`HTTP 412 时状态为 ${stateAfterHttpError}，原因记入日志而不是被异常吞掉`);
+  } else {
+    note("HTTP 错误状态没有落到 failed", `期望 failed，实际 ${stateAfterHttpError}。`);
+  }
+  await disband(httpErrorCar);
+
+  console.log("\n=== 6. 所有请求都必须是定长请求体 ===");
+  // 任何一条被 412 拒收的请求，都说明请求体又变回了 chunked。
+  if (chunkedRequests.length === 0) {
+    ok("全部请求都带 Content-Length，微信没有按 412 拒收");
+  } else {
+    note("存在分块传输的请求", `微信按 412 拒收了 ${chunkedRequests.length} 条请求：${chunkedRequests.join(", ")}`);
+  }
+
   console.log("\n=== 结论 ===");
   if (findings.length === 0) {
-    console.log("PASS: token 失败保留授权、40001 刷新重试、失败与过期后可重新订阅");
+    console.log("PASS: token 失败保留授权、40001 刷新重试、失败与过期后可重新订阅、"
+      + "HTTP 错误可读、定长请求体");
   } else {
     failed = true;
     console.log(`FAIL: ${findings.length} 项未通过：`);

@@ -21,12 +21,25 @@ const mysqlArgs = () => {
 };
 const mockPort = Number(process.env.WECHAT_MOCK_PORT);
 const messages = [];
+const chunkedRequests = [];
+
+// 微信接口不接受分块传输的请求体：请求体长度未知时，JDK 的 HttpClient 会改用
+// Transfer-Encoding: chunked，微信一律回 HTTP 412，提醒静默失败。
+// mock 照着微信的真实行为回 412 并记账：否则回归全绿，线上却没有一条提醒发得出去。
+function rejectChunked(request, response) {
+  if (!request.headers["transfer-encoding"]) return false;
+  chunkedRequests.push(request.url);
+  response.statusCode = 412;
+  response.end();
+  return true;
+}
 
 const mock = createServer(async (request, response) => {
+  response.setHeader("Content-Type", "text/plain");
+  if (rejectChunked(request, response)) return;
   let body = "";
   for await (const chunk of request) body += chunk;
   const data = JSON.parse(body);
-  response.setHeader("Content-Type", "text/plain");
   if (request.url === "/cgi-bin/stable_token") {
     assert.equal(data.appid, "local-test");
     response.end(JSON.stringify({access_token:"local-token",expires_in:7200}));
@@ -133,7 +146,10 @@ async function run() {
   assert.equal(messages[3].page,"pages/detail/index?type=events&id="+event.id);
   await wait(850);
   assert.equal(messages.length,4);
-  console.log("PASS: shared template, both triggers, legacy opt-in, duplicate suppression, disband");
+  // 任何一条请求被微信按 412 拒收，都说明请求体又变回了分块传输。
+  assert.deepEqual(chunkedRequests,[],"请求必须带 Content-Length，微信不接受 chunked");
+  console.log("PASS: shared template, both triggers, legacy opt-in, duplicate suppression, disband,"
+    + " fixed-length requests");
 }
 
 mock.listen(mockPort,"127.0.0.1",()=>run().catch(error=>{

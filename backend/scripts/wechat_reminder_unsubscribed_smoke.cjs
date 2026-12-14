@@ -22,12 +22,20 @@ const mysql = process.env.JIUGUAN_TEST_MYSQL;
 
 // 记录每一条真正发给微信的消息。
 const messages = [];
+const chunkedRequests = [];
 
 const mock = createServer(async (request, response) => {
+  response.setHeader("Content-Type", "text/plain");
+  // 微信接口不接受分块传输的请求体，一律回 412。照着微信的真实行为拒收并记账。
+  if (request.headers["transfer-encoding"]) {
+    chunkedRequests.push(request.url);
+    response.statusCode = 412;
+    response.end();
+    return;
+  }
   let body = "";
   for await (const chunk of request) body += chunk;
   const data = JSON.parse(body);
-  response.setHeader("Content-Type", "text/plain");
   if (request.url === "/cgi-bin/stable_token") {
     response.end(JSON.stringify({access_token:"local-token",expires_in:7200}));
     return;
@@ -239,8 +247,12 @@ async function run() {
   await wait(900);
   assert.equal(messages.length,3,"不应有额外发送");
 
+  // 任何一条请求被微信按 412 拒收，都说明请求体又变回了分块传输。
+  assert.deepEqual(chunkedRequests,[],"请求必须带 Content-Length，微信不接受 chunked");
+
   console.log("\n=== 结论 ===");
-  console.log("PASS: 未订阅者不收到任何提醒（满员、定时、赛事三条路径），订阅状态与可订阅性正确");
+  console.log("PASS: 未订阅者不收到任何提醒（满员、定时、赛事三条路径），订阅状态与可订阅性正确，"
+    + "定长请求体");
 }
 
 mock.listen(mockPort,"127.0.0.1",()=>run().catch(error=>{

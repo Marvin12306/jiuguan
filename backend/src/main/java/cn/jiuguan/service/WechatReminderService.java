@@ -10,6 +10,7 @@ import cn.jiuguan.mapper.model.EventReminderDueRow;
 import cn.jiuguan.mapper.model.EventReminderStatusRow;
 import cn.jiuguan.mapper.model.ReminderDeliveryRow;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -19,7 +20,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
@@ -38,12 +43,15 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class WechatReminderService {
+    private static final Logger log = LoggerFactory.getLogger(WechatReminderService.class);
     private static final DateTimeFormatter BEIJING = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .withZone(ZoneId.of("Asia/Shanghai"));
     private static final DateTimeFormatter BEIJING_DATE = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm")
         .withZone(ZoneId.of("Asia/Shanghai"));
     /** access_token 失效类错误：微信明确拒绝了请求，消息没发出去，重试是安全的。 */
     private static final Set<Integer> TOKEN_ERRORS = Set.of(40001, 40014, 42001);
+    private static final String TOKEN_PATH = "/cgi-bin/stable_token";
+    private static final String SEND_PATH = "/cgi-bin/message/subscribe/send";
 
     private final WechatReminderMapper reminders;
     private final AccountService accounts;
@@ -90,6 +98,9 @@ public class WechatReminderService {
     private record Delivery(String openId, String title, Instant time) {}
 
     private record Eligible(Template template, boolean hasRoom) {}
+
+    /** 微信接口的原始应答。保留 HTTP 状态，4xx/5xx 时也能读到微信给的错误说明。 */
+    private record WechatReply(int status, String body) {}
 
     // ---------- 订阅入口 ----------
 
@@ -191,9 +202,13 @@ public class WechatReminderService {
             else if (send("cars", entry.carId(), toDelivery(row), template)) outcome = "sent";
         } catch (TokenUnavailable unavailable) {
             // 拿不到 token 时微信侧一次请求都没发出，订阅授权原样保留，退回 pending 等下一轮重试。
+            log.warn("车队 {} 用户 {} 的提醒暂未发出（token 不可用）：{}", entry.carId(), entry.userId(),
+                unavailable.getMessage());
             outcome = "pending";
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException error) {
             // 请求已发出但结果不明，保持终态，避免同一次订阅被发两次。
+            log.warn("车队 {} 用户 {} 的提醒投递结果不明，按失败处理：{}", entry.carId(), entry.userId(),
+                error.toString());
         } finally {
             update(entry, template, outcome, "sending");
         }
@@ -217,9 +232,13 @@ public class WechatReminderService {
                 if (send("events", entry.eventId(), payload, scheduled)) outcome = "sent";
             } catch (TokenUnavailable unavailable) {
                 // 同 deliver：授权没被消耗，退回 pending 等下一轮。
+                log.warn("赛事 {} 用户 {} 的提醒暂未发出（token 不可用）：{}", entry.eventId(), entry.userId(),
+                    unavailable.getMessage());
                 outcome = "pending";
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException error) {
                 // 结果不明的投递不能消耗掉另一次订阅授权。
+                log.warn("赛事 {} 用户 {} 的提醒投递结果不明，按失败处理：{}", entry.eventId(), entry.userId(),
+                    error.toString());
             } finally {
                 reminders.finishEventReminder(outcome, entry.eventId(), entry.userId(), appId, scheduled.id());
             }
@@ -232,6 +251,32 @@ public class WechatReminderService {
 
     // ---------- 微信接口 ----------
 
+    /**
+     * 发给微信的请求体必须是定长的。
+     *
+     * <p>直接传 Map 或字符串时，JDK 的 HttpClient 不知道请求体长度，会改用
+     * Transfer-Encoding: chunked 发送，微信接口一律回 HTTP 412，整条提醒静默失败。
+     * 先序列化成 UTF-8 字节数组，请求就会带上 Content-Length。
+     */
+    private WechatReply post(String path, String token, Object payload) {
+        byte[] body = json.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8);
+        var request = token == null
+            ? wechat.post().uri(path)
+            : wechat.post().uri(builder -> builder.path(path)
+                .queryParam("access_token", "{token}").build(token));
+        // 不让 4xx/5xx 直接抛异常：微信的错误说明就在响应体里，吞掉就再也定位不了失败原因。
+        ResponseEntity<String> response = request.contentType(MediaType.APPLICATION_JSON)
+            .body(body).retrieve()
+            .onStatus(status -> true, (sent, received) -> { })
+            .toEntity(String.class);
+        return new WechatReply(response.getStatusCode().value(), response.getBody());
+    }
+
+    private JsonNode read(WechatReply reply) {
+        String body = reply.body();
+        return json.readTree(body == null || body.isBlank() ? "{}" : body);
+    }
+
     private boolean send(String type, long id, Delivery delivery, Template template) {
         String clean = delivery.title().strip();
         int length = clean.codePointCount(0, clean.length());
@@ -242,26 +287,31 @@ public class WechatReminderService {
             var formatter = template.timeField().startsWith("date") ? BEIJING_DATE : BEIJING;
             data.put(template.timeField(), Map.of("value", formatter.format(delivery.time())));
         }
-        String body = wechat.post().uri(builder -> builder.path("/cgi-bin/message/subscribe/send")
-                .queryParam("access_token", "{token}").build(token()))
-            .body(Map.of("touser", delivery.openId(), "template_id", template.id(),
-                "page", "pages/detail/index?type=" + type + "&id=" + id, "data", data))
-            .retrieve().body(String.class);
-        JsonNode response = json.readTree(body);
+        Map<String, Object> payload = Map.of("touser", delivery.openId(), "template_id", template.id(),
+            "page", "pages/detail/index?type=" + type + "&id=" + id, "data", data);
+        WechatReply reply = post(SEND_PATH, token(), payload);
+        JsonNode response = read(reply);
         int errcode = response.path("errcode").asInt(-1);
         if (errcode == 0) return true;
         // 40001/40014/42001 都是 access_token 失效：微信明确拒绝了这次请求，消息没发出去，
         // 订阅授权原样保留，丢掉缓存的 token 重发一次是安全的。
         if (TOKEN_ERRORS.contains(errcode)) {
             invalidateToken();
-            String retry = wechat.post().uri(builder -> builder.path("/cgi-bin/message/subscribe/send")
-                    .queryParam("access_token", "{token}").build(token()))
-                .body(Map.of("touser", delivery.openId(), "template_id", template.id(),
-                    "page", "pages/detail/index?type=" + type + "&id=" + id, "data", data))
-                .retrieve().body(String.class);
-            return json.readTree(retry).path("errcode").asInt(-1) == 0;
+            WechatReply retried = post(SEND_PATH, token(), payload);
+            JsonNode retryResponse = read(retried);
+            if (retryResponse.path("errcode").asInt(-1) == 0) return true;
+            logRejected(type, id, template, retried, retryResponse);
+            return false;
         }
+        logRejected(type, id, template, reply, response);
         return false;
+    }
+
+    /** 记录微信拒绝投递的原因。不打印 openid，避免日志里留下用户标识。 */
+    private void logRejected(String type, long id, Template template, WechatReply reply, JsonNode response) {
+        log.warn("微信拒绝订阅提醒：类型={} 业务ID={} 模板={} http={} errcode={} errmsg={}",
+            type, id, template.kind(), reply.status(), response.path("errcode").asInt(-1),
+            response.path("errmsg").asString(""));
     }
 
     private synchronized void invalidateToken() {
@@ -270,15 +320,22 @@ public class WechatReminderService {
 
     private synchronized String token() {
         if (Instant.now().isBefore(tokenExpires)) return accessToken;
-        String body = wechat.post().uri("/cgi-bin/stable_token")
-            .body(Map.of("grant_type", "client_credential", "appid", appId, "secret", secret))
-            .retrieve().body(String.class);
-        JsonNode response = json.readTree(body);
+        WechatReply reply;
+        JsonNode response;
+        try {
+            reply = post(TOKEN_PATH, null,
+                Map.of("grant_type", "client_credential", "appid", appId, "secret", secret));
+            response = read(reply);
+        } catch (RuntimeException error) {
+            // 请求还没发到投递接口，订阅授权没被消耗，调用方会退回 pending 重试。
+            throw new TokenUnavailable("微信 access_token 获取失败：" + error);
+        }
         accessToken = response.path("access_token").asString("");
         // 抛专用异常：调用方据此区分「微信侧根本没收到请求」和「请求发出但结果不明」。
         // 前者订阅授权没被消耗，可以安全重试；后者必须保持终态，避免重复发送。
         if (accessToken.isBlank())
-            throw new TokenUnavailable("WeChat access token unavailable: " + response.path("errmsg").asString(""));
+            throw new TokenUnavailable("微信 access_token 不可用：http=" + reply.status() + " errcode="
+                + response.path("errcode").asInt(-1) + " errmsg=" + response.path("errmsg").asString(""));
         tokenExpires = Instant.now().plusSeconds(Math.max(1, response.path("expires_in").asInt(7200) - 120));
         return accessToken;
     }
