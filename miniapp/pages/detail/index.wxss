@@ -168,3 +168,13 @@
 .result-team-head .result-points { color: #ffe0a6; font-size: 32rpx; font-weight: 700; }
 .result-total-label { display: block; }
 .result-team .result-columns { border-radius: 0; }
+.rank-board { gap:12rpx; background:linear-gradient(145deg,#30253e,#201a2c); }
+.rank-caption,.rank-label { color:#d6c7df; font-size:13px; }
+.rank-mine,.rank-cut { padding:14rpx 18rpx; border-radius:14rpx; background:#483228; color:#ffdc9b; font-size:14px; }
+.rank-scroll { height:36vh; max-height:368px; min-height:210px; border-radius:16rpx; background:#191524; }
+.rank-line { display:grid; grid-template-columns:42px minmax(0,1fr) 42px 42px; align-items:center; text-align:center; min-height:44px; border-bottom:1px solid #ffffff13; font-variant-numeric:tabular-nums; font-size:14px; }
+.rank-line text:nth-child(2) { text-align:left; overflow-wrap:anywhere; }
+.rank-label { min-height:28px; font-size:12px; }
+.rank-self { background:#453552; }
+.rank-cut { text-align:center; font-size:12px; border-radius:0; padding:8rpx; }
+.rank-total { color:#ffdb96; font-weight:650; }

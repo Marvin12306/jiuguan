@@ -42,7 +42,7 @@ const click = dataset => page.chooseRank({currentTarget:{dataset:{round:"31",pla
   assert.equal(page.data.rankError, "该玩家的名次已更新");
 
   page.path = "/events/12";
-  Object.assign(page.data, {kind:"events",desks:[{id:"5",nextGame:1,open:true}]});
+  Object.assign(page.data, {kind:"events",desks:[{id:"5",nextGame:1,open:true,seats:[{id:"50",editable:true}]}]});
   await click({desk:"5",game:"1",rank:1,version:8});
   assert.deepEqual(calls.pop(), ["/events/12/scores/desks/5/games/1/seats/50","PUT",{rank:1}]);
   assert.match(fs.readFileSync(path.join(detail, "index.wxml"), "utf8"), /version:item\.version/);

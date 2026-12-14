@@ -27,7 +27,7 @@
     </view>
     <view wx:if="{{entry.games.length}}" class="result-games" aria-label="逐局成绩">
       <view wx:for="{{entry.games}}" wx:for-item="game" wx:key="game" class="result-game">
-        <text>第 {{game.game}} 局</text><text>第 {{game.rank}} 名</text><text>{{game.points}} 分</text>
+        <text>第 {{game.game}} 局{{game.table ? " · "+game.table+" 桌" : ""}}</text><text>第 {{game.rank}} 名</text><text>{{game.points}} 分</text>
       </view>
     </view>
   </view>
@@ -134,6 +134,24 @@
         <button class="primary" form-type="submit" loading="{{inviteBusy}}" disabled="{{inviteBusy}}">发送邀请</button>
       </form>
     </view>
+    <view wx:if="{{liveRanking}}" class="card stack rank-board">
+      <view class="row card-title-row"><text class="heading">全场实时积分榜</text><text class="status-pill">第 {{liveRanking.stage}} 轮</text></view>
+      <view class="rank-caption">{{liveRanking.mode}} · 每桌 {{liveRanking.limit}} 局 · 前 {{liveRanking.cut}} {{record.advanceByTeamScore?'队':'人'}}晋级</view>
+      <view wx:if="{{liveRanking.mine}}" class="rank-mine">{{record.advanceByTeamScore?'我的战队':'我的排名'}} · 暂列第 {{liveRanking.mine.position}} 名 · {{liveRanking.mine.points}} 分</view>
+      <view wx:if="{{liveRanking.waiting}}" class="muted">{{liveRanking.waiting}} / {{liveRanking.total}} 桌等待换桌，全部确认后自动分桌。</view>
+      <block wx:if="{{liveRanking.rows.length}}">
+        <view class="rank-line rank-label"><text>排名</text><text>{{record.advanceByTeamScore?'战队':'选手'}}</text><text>{{record.advanceByTeamScore?'人次':'局数'}}</text><text>积分</text></view>
+        <scroll-view scroll-y class="rank-scroll" enhanced>
+          <block wx:for="{{liveRanking.rows}}" wx:key="position">
+            <view class="rank-line {{item.mine?'rank-self':''}}">
+              <text>{{item.position}}</text><text class="rank-player">{{item.name}}</text><text>{{item.games}}</text><text class="rank-total">{{item.points}}</text>
+            </view>
+            <view wx:if="{{item.position===liveRanking.cut && liveRanking.rows.length>liveRanking.cut}}" class="rank-cut">暂定晋级线</view>
+          </block>
+        </scroll-view>
+      </block>
+      <view class="muted">{{liveRanking.rows.length?'只统计本轮已确认成绩，晋级后重新计分。':'首桌确认成绩后显示排名。'}}</view>
+    </view>
     <view wx:if="{{kind === 'events'}}" class="card stack">
       <view class="row"><text class="heading">报名名单</text><button class="compact" bindtap="toggleRoster" aria-expanded="{{showRoster}}">{{showRoster ? '收起' : '展开'}}</button></view>
       <view class="muted">{{record.confirmed}} 人正式报名 · {{record.waiting}} 人候补</view>
@@ -147,7 +165,7 @@
     </view>
     <view wx:if="{{kind === 'events' && record.teamSize}}" class="card stack">
       <view class="heading">战队名单</view>
-      <text class="muted">{{record.teamMode === 'random' ? '随机分队' : '自由组队'}} · 每队 {{record.teamSize}} 人。{{record.teammatesTogether == null ? '按原赛制晋级。' : (record.teammatesTogether ? '同队必须同桌' : '队友可分桌') + '，常规轮按战队总分整队晋级。'}}</text>
+      <text class="muted">{{record.teamMode === 'random' ? '随机分队' : '自由组队'}} · 每队 {{record.teamSize}} 人。{{record.teammatesTogether == null ? '按原赛制晋级。' : (record.teammatesTogether ? '同队必须同桌' : '队友可分桌') + (record.advanceByTeamScore?'，常规轮按战队总分整队晋级。':'，常规轮按个人积分晋级。')}}</text>
       <view wx:for="{{teams}}" wx:key="id" class="score-line">
         <view class="row"><text>{{item.name}}</text><text class="tag">{{item.members.length}} / {{record.teamSize}} 人</text></view>
         <view wx:for="{{item.members}}" wx:for-item="member" wx:key="*this" class="muted">{{member}}</view>
@@ -197,17 +215,18 @@
     <view wx:if="{{roundWaiting}}" class="card muted">本轮尚未开赛，计划时间 {{currentRoundStart}}</view>
     <view wx:if="{{checkThreshold && desks.length && !results.length}}" class="card muted">BO5 听牌制 · 累计 {{checkThreshold}} 分后，下一局起拿第一可夺冠</view>
     <view wx:for="{{desks}}" wx:for-item="desk" wx:key="id" class="card stack">
-      <view class="row card-title-row"><text class="heading">第 {{desk.number}} 桌</text><text class="status-pill">{{desk.complete ? '已完成' : '第 ' + desk.nextGame + ' 局'}}</text></view>
+      <view class="row card-title-row"><text class="heading">第 {{desk.number}} 桌{{desk.myTable?' · 我的桌':''}}</text><text class="status-pill">{{desk.waitingForTables?'等待换桌':desk.complete ? '已完成' : '第 ' + desk.nextGame + ' 局'}}</text></view>
+      <view wx:if="{{desk.waitingForTables}}" class="muted">第 {{desk.nextGame-1}} 局已确认，等待其他桌完成后自动换桌。</view>
       <template wx:if="{{desk.open && desk.seats.length}}" is="scoreProgress" data="{{reported:desk.reported,total:desk.seats.length}}" />
-      <view wx:for="{{desk.seats}}" wx:for-item="seat" wx:key="id" class="score-line {{achievementThemes[seat.playerId]}}">
-        <view class="row"><view><text wx:if="{{seat.teamName}}" class="team-tag team-prefix">{{seat.teamName}}</text>{{seat.name}}<template is="belowMaoFeather" data="{{earned:achievementBadges[seat.playerId].belowMao}}" /> <text wx:if="{{seat.captain}}" class="tag">桌长</text><text wx:if="{{seat.onCheck}}" class="tag">已听牌</text><template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" /></view>
+      <view wx:for="{{desk.waitingForTables?[]:desk.seats}}" wx:for-item="seat" wx:key="id" class="score-line {{achievementThemes[seat.playerId]}}">
+        <view class="row"><view><text wx:if="{{seat.teamName}}" class="team-tag team-prefix">{{seat.teamName}}</text>{{seat.name}}<template is="belowMaoFeather" data="{{earned:achievementBadges[seat.playerId].belowMao}}" /> <text wx:if="{{seat.mine}}" class="tag event-advanced">我</text><text wx:if="{{seat.captain}}" class="tag">队长</text><text wx:if="{{seat.onCheck}}" class="tag">已听牌</text><template is="achievementBadges" data="{{badges:achievementBadges[seat.playerId]}}" /></view>
           <button wx:if="{{seat.editable}}" class="compact" data-row="{{desk.id}}-{{seat.id}}" bindtap="toggleRank" aria-expanded="{{selectedRow === desk.id + '-' + seat.id}}">{{seat.rank ? '第 ' + seat.rank + ' 名' : '选名次'}}</button>
           <text wx:else class="muted">{{seat.rank ? '第 ' + seat.rank + ' 名' : ''}}</text>
         </view>
         <button wx:if="{{desk.canReplace}}" class="compact danger" bindtap="replaceEventSeat" data-desk="{{desk.id}}" data-seat="{{seat.id}}" disabled="{{busy}}">{{desk.open ? '弃权并补位' : '移除选手'}}</button>
         <template wx:if="{{seat.editable && selectedRow === desk.id + '-' + seat.id}}" is="ranks" data="{{options:seat.options,desk:desk.id,game:desk.nextGame,player:seat.id,selectedRank:seat.rank,rankError:rankError,busy:busy}}" />
       </view>
-      <button wx:if="{{desk.canConfirm && desk.ready}}" class="primary" data-desk="{{desk.id}}" data-game="{{desk.nextGame}}" loading="{{pendingDesk === desk.id}}" disabled="{{busy}}" bindtap="confirmEvent">确认本桌本局</button>
+      <button wx:if="{{desk.canConfirm && desk.ready}}" class="primary" data-desk="{{desk.id}}" data-game="{{desk.nextGame}}" loading="{{pendingDesk === desk.id}}" disabled="{{busy}}" bindtap="confirmEvent">确认第 {{desk.nextGame}} 局成绩</button>
     </view>
     <view wx:if="{{!showFinalScores && scoreLoadError}}" class="card stack">
       <text class="error">成绩暂时无法更新</text>
@@ -218,13 +237,13 @@
       <text class="result-note">展开桌次查看已确认的逐局成绩。</text>
       <view wx:for="{{history}}" wx:for-item="table" wx:key="key" class="result-history-desk">
         <button class="history-toggle result-history-toggle" data-key="{{table.key}}" bindtap="toggleHistory" aria-expanded="{{openHistory === table.key}}">
-          <text class="result-history-title">第 {{table.stage}} 轮 · 第 {{table.table}} 桌</text>
-          <text class="result-note">{{table.standings.length}} 人</text>
+          <text class="result-history-title">{{table.title}}</text>
+          <text class="result-note">{{table.count}} 人</text>
           <text aria-hidden="true">{{openHistory === table.key ? '⌃' : '⌄'}}</text>
         </button>
         <view wx:if="{{openHistory === table.key}}" class="result-history-list">
-          <template is="resultColumns" data="{{ranked:true,label:'选手'}}" />
-          <template wx:for="{{table.standings}}" wx:for-item="standing" wx:key="place" is="resultRow"
+          <template is="resultColumns" data="{{ranked:table.ranked,label:'选手'}}" />
+          <template wx:for="{{activeScores}}" wx:for-item="standing" wx:key="name" is="resultRow"
             data="{{entry:standing, place:standing.place}}" />
         </view>
       </view>
@@ -238,7 +257,7 @@
       </button>
       <block wx:if="{{openDrawRound === round.number}}">
       <view wx:for="{{round.tables}}" wx:for-item="table" wx:key="number" class="event-draw-mini-table {{table.mine ? 'draw-my-table' : ''}}">
-        <view class="row card-title-row"><view><text>第 {{table.number}} 桌</text><text wx:if="{{table.mine}}" class="tag event-advanced">我的桌</text></view><text class="muted">{{table.seats.length}} 人 · {{table.advanceCount ? (record.advanceByTeamScore ? '团队积分晋级' : '前 ' + table.advanceCount + ' 晋级') : '决赛'}}</text></view>
+        <view class="row card-title-row"><view><text>第 {{table.number}} 桌</text><text wx:if="{{table.mine}}" class="tag event-advanced">我的桌</text></view><text class="muted">{{table.seats.length}} 人 · {{table.advanceLabel}}</text></view>
         <view wx:for="{{table.seats}}" wx:for-item="seat" wx:key="number" class="row event-draw-mini-seat {{seat.teamStart ? 'draw-team-start' : ''}} {{achievementThemes[seat.playerId]}}">
           <template is="achievementBackdrop" data="{{badges:achievementBadges[seat.playerId]}}" />
           <text class="event-draw-mini-number">{{seat.number}}</text>
@@ -250,7 +269,7 @@
             </view>
             <scroll-view class="result-badge-strip" scroll-x="{{true}}" show-scrollbar="{{false}}">
               <view class="result-badge-line">
-                <text wx:if="{{seat.captain}}" class="tag">桌长</text>
+                <text wx:if="{{seat.captain}}" class="tag">队长</text>
                 <text wx:if="{{seat.replacement}}" class="tag event-draw-mini-replacement">递补</text>
                 <text class="tag event-advanced" wx:if="{{seat.advanced === true}}">已晋级</text>
                 <text class="tag muted" wx:elif="{{seat.advanced === false}}">未晋级</text>

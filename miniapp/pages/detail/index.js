@@ -1,3 +1,4 @@
+const {historyGroups,liveRanking,tableLabel}=require("./standings");
 const registrationNotice = {
   "intro": "请在报名之前阅读以下须知，确认能按赛程参赛后再报名。",
   "sections": [
@@ -129,7 +130,14 @@ Page({
         return [id,badges.goldenDriver ? "achievement-driver" : ""];
       }));
       if(revision!==this.detailRevision || (background&&this.data.busy)) return false;
+      if(!scoreLoadError) this.scoreHistory=historyGroups(board?.history);
+      const nextStage=board?.stageNo||0;
+      const tableChanged=!isCar&&!!board&&this.data.desks.some(old=>{
+        const current=board.desks.find(d=>d.id===old.id);
+        return !current||current.nextGame!==old.nextGame||current.myTable!==old.myTable;
+      });
       this.setData({
+        ...(tableChanged?{selectedRow:"",rankError:""}:{}),
         achievementBadges, achievementThemes, carScores,carActions,round,carScoring:detail.scoringEnabled,
         automaticallyDisbanded:detail.automaticallyDisbanded,leaveBlocked,
         autoConfirmLabel:detail.autoConfirmAt?beijingTime(detail.autoConfirmAt).replace(" 开打",""):"",
@@ -158,19 +166,22 @@ Page({
           {title:"弃权",people:(detail.registrants||[]).filter(person=>person.status==="removed")}
         ],
         signupLabel:isCar?"":beijingTime(record.signupClosesAt).replace(" 开打",""),
-        openDrawRound:this.data.openDrawRound ?? detail.rounds?.[detail.rounds.length-1]?.number ?? null,
+        openDrawRound:nextStage&&nextStage!==this.data.scoreStage?nextStage:
+          (this.data.openDrawRound ?? detail.rounds?.[detail.rounds.length-1]?.number ?? null),
+        liveRanking:liveRanking(board),
         scoreLoadError, showFinalScores,
         ...(scoreLoadError ? {} : {
           results,
           finalTeamStandings:[...teamsByName.values()],
           unassignedResults:unassigned,
-          history:[...(board?.history||[])].sort((a,b)=>b.stage-a.stage||a.table-b.table)
-            .map(table=>({...table,key:table.stage+"-"+table.table}))
+          scoreStage:nextStage,
+          history:this.scoreHistory.map(({key,title,ranked,standings})=>({key,title,ranked,count:standings.length})),
+          activeScores:this.scoreHistory.find(t=>t.key===this.data.openHistory)?.standings||[]
         }),
         members:(detail.members || []).map(member=>({...member,captain:member.id===record.captainId,
           removable:activeCar&&captain&&!hasDepartures&&member.id!==me.id})), rounds:[...(detail.rounds || [])].reverse().map(round=>({...round,
           playerCount:round.tables.reduce((total,table)=>total+table.seats.length,0),
-          tables:round.tables.map(table=>({...table,mine:!!me&&table.seats.some(seat=>seat.playerId===me.id),
+          tables:round.tables.map(table=>({...table,advanceLabel:tableLabel(table,record),mine:!!me&&table.seats.some(seat=>seat.playerId===me.id),
             seats:table.seats.map((seat,index)=>({...seat,teamStart:!!seat.teamName&&index>0&&seat.teamName!==table.seats[index-1].teamName}))}))
             .sort((a,b)=>Number(b.mine)-Number(a.mine))
         })), drawIssue:detail.drawIssue || "",
@@ -179,8 +190,10 @@ Page({
         roundSchedule:Object.entries(detail.roundStartsAt || {}).map(([number, time]) => ({number, time:beijingTime(time)})),
         roundWaiting:!!board?.waitingForRound,
         currentRoundStart:board?.roundStartsAt ? beijingTime(board.roundStartsAt) : "",
-        desks:(board?.desks || []).filter(desk => desk.myTable || desk.canReplace || desk.seats.some(seat => seat.editable))
-          .map(desk => ({ ...desk, reported:desk.seats.filter(seat=>seat.rank).length, ready:desk.open && desk.seats.length>0 && desk.seats.every(seat=>seat.rank), seats:desk.seats.map(seat => ({ ...seat, options:rankButtons(seat.rank,seat.occupiedRanks)
+        desks:(board?.desks || []).filter(desk => desk.myTable || desk.canReplace || desk.seats.some(seat => seat.editable) ||
+            (board.organizer && desk.waitingForTables))
+          .sort((a,b)=>Number(b.myTable)-Number(a.myTable)||Number(b.open)-Number(a.open))
+          .map(desk => ({ ...desk, reported:desk.seats.filter(seat=>seat.rank).length, ready:desk.open && desk.seats.length>0 && desk.seats.every(seat=>seat.rank), seats:desk.seats.map(seat => ({ ...seat, options:seat.editable?rankButtons(seat.rank,seat.occupiedRanks||[]):[]
           })) })),
         button:canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
         joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":""
@@ -302,7 +315,8 @@ Page({
   },
   toggleHistory(event) {
     const {key}=event.currentTarget.dataset;
-    this.setData({openHistory:this.data.openHistory===key?"":key});
+    const openHistory=this.data.openHistory===key?"":key;
+    this.setData({openHistory,activeScores:this.scoreHistory?.find(t=>t.key===openHistory)?.standings||[]});
   },
   toggleRank(event) {
     const {row}=event.currentTarget.dataset;
@@ -313,7 +327,7 @@ Page({
     const {desk,game,round,player,rank,clear,version} = event.currentTarget.dataset;
     const table = this.data.desks.find(item => String(item.id)===String(desk));
     const isEvent = this.data.kind==="events";
-    const current = isEvent ? table?.open && String(table.nextGame)===String(game)
+    const current = isEvent ? table?.open && String(table.nextGame)===String(game) && table.seats.some(s=>s.editable&&String(s.id)===String(player))
       : this.data.canEditCar && String(this.data.round?.id)===String(round);
     if (!current) {
       await this.load();
