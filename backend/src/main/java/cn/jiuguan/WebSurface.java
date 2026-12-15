@@ -3,6 +3,8 @@ package cn.jiuguan;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Set;
+import cn.jiuguan.service.AccountService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
@@ -21,14 +23,23 @@ public class WebSurface implements WebMvcConfigurer {
         "/vendor/vue.js", "/vendor/element-ui.js", "/vendor/element-ui.css",
         "/vendor/fonts/element-icons.woff", "/vendor/fonts/element-icons.ttf",
         "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/me");
+    /** 登录类接口是唯一允许匿名调用的入口：注册、登录、登出、微信换票。 */
+    private static final String AUTH_PREFIX = "/api/v1/auth/";
     private final String name;
     private final AuthThrottle throttle;
+    /**
+     * 用 ObjectProvider 延迟取账号服务：AccountService 本身依赖 WebSurface，
+     * 构造期直接注入会形成循环依赖，请求到来时再解析就没有这个问题。
+     */
+    private final ObjectProvider<AccountService> accounts;
 
-    public WebSurface(@Value("${jiuguan.surface:player}") String name, AuthThrottle throttle) {
+    public WebSurface(@Value("${jiuguan.surface:player}") String name, AuthThrottle throttle,
+                      ObjectProvider<AccountService> accounts) {
         if (!Set.of("player","admin").contains(name))
             throw new IllegalArgumentException("JIUGUAN_SURFACE must be player or admin");
         this.name = name;
         this.throttle = throttle;
+        this.accounts = accounts;
     }
 
     public boolean admin() {
@@ -57,6 +68,18 @@ public class WebSurface implements WebMvcConfigurer {
                 return true;
             }
         });
+        // 统一登录校验：/api/v1 下除登录类接口外，一律要求当前端有有效会话。
+        // 放在 surface 拦截器之后，管理端路径在玩家端仍先返回 404，不会被 401 顶掉。
+        // 各业务 Service 里的 requirePlayer/requireAdministrator 保留，权限判断不受影响。
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                String path = request.getServletPath();
+                if (path.startsWith(AUTH_PREFIX)) return true;
+                accounts.getObject().requirePlayer(request.getHeader("Authorization"));
+                return true;
+            }
+        }).addPathPatterns("/api/v1/**");
         // 放在 surface 拦截器之后：先让管理端路径返回 404，再对登录接口计数。
         registry.addInterceptor(throttle).addPathPatterns("/api/v1/auth/**");
     }

@@ -116,7 +116,7 @@ async function run() {
   const subscribe = (id,token) => call(reminder(id),"POST",{},token,204);
   const disband = async id => {
     const detail = await call("/cars/"+id,"GET",undefined,host.token);
-    await call("/cars/"+id+"/rounds/"+detail.currentRound.id+"/disband","POST",{},host.token,204);
+    await call("/cars/"+id+"/rounds/"+detail.currentRound.id+"/disband?snapshot="+detail.scorecardVersion,"POST",{},host.token,204);
   };
 
   console.log("=== 1. 满员提醒：同车三人都绑微信，只有 subscriber 订阅 ===");

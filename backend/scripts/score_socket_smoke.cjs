@@ -28,7 +28,7 @@ async function until(check, description, timeout = 10000) {
   assert.fail(description);
 }
 
-async function subscribe(kind, id, origin = apiRoot.origin) {
+async function subscribe(token,kind, id, origin = apiRoot.origin) {
   const url = new URL(`/ws/${kind}/${id}/scores`, apiRoot);
   url.protocol = apiRoot.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url, { headers: { Origin: origin } });
@@ -37,6 +37,9 @@ async function subscribe(kind, id, origin = apiRoot.origin) {
   socket.addEventListener("message", event => messages.push(event.data));
   await until(() => socket.readyState !== WebSocket.CONNECTING, "Timed out opening " + url);
   assert.equal(socket.readyState, WebSocket.OPEN, "Could not open " + url);
+  socket.send(token);
+  await until(()=>messages.includes("ready"),"Socket authentication failed");
+  messages.splice(messages.indexOf("ready"),1);
   return messages;
 }
 
@@ -61,32 +64,39 @@ async function run() {
   })).event.id;
   const carPath = "/cars/" + car;
   const eventPath = "/events/" + event;
-  const carMessages = await subscribe("cars", car, "https://servicewechat.com");
-  const eventMessages = await subscribe("events", event);
-  const otherEventMessages = await subscribe("events", String(BigInt(event) + 1n));
-  const sameIdOtherKind = event === car ? eventMessages : await subscribe("events", car);
+  const rejected = new WebSocket(new URL("/ws/cars/"+car+"/scores",apiRoot.href.replace(/^http/,"ws")), {headers:{Origin:apiRoot.origin}});
+  rejected.addEventListener("open",()=>rejected.send("invalid"));
+  rejected.addEventListener("message",()=>assert.fail("Unauthenticated socket received a signal"));
+  await until(()=>rejected.readyState===WebSocket.CLOSED,"Invalid session not closed");
+  const carMessages = await subscribe(host,"cars", car, "https://servicewechat.com");
+  const eventMessages = await subscribe(host,"events", event);
+  const otherEventMessages = await subscribe(host,"events", String(BigInt(event) + 1n));
+  const sameIdOtherKind = event === car ? eventMessages : await subscribe(host,"events", car);
 
   const activeCars = token => request("/cars/mine/active", { token });
   assert.ok((await activeCars(host)).some(item=>item.id===car && item.status==="recruiting"));
   assert.ok(!(await activeCars(players[0])).some(item=>item.id===car));
-  const beforeJoin = await request(carPath + "/refresh-version");
+  const beforeJoin = await request(carPath + "/refresh-version", { token: host });
+  // 接口一律要求登录：没有令牌的请求必须被统一拦截器挡掉。
+  await request(carPath + "/refresh-version", { status: 401 });
   assert.equal(beforeJoin.status, "recruiting");
-  assert.deepEqual(await request(carPath + "/refresh-version"), beforeJoin);
+  assert.deepEqual(await request(carPath + "/refresh-version", { token: host }), beforeJoin);
   for (const token of players.slice(0, 7)) {
     await request(carPath + "/join", { token, method: "POST", status: 204 });
   }
   await until(() => carMessages.includes("scores-changed"), "Missing car roster notification");
-  assert.notEqual((await request(carPath + "/refresh-version")).revision, beforeJoin.revision);
+  assert.notEqual((await request(carPath + "/refresh-version", { token: host })).revision, beforeJoin.revision);
   assert.equal(sameIdOtherKind.length, 0, "Car update reached an event channel");
-  await request(carPath + "/recruitment", { token: host, method: "PUT", status: 204, body: { locked: true } });
+  const roster=await request(carPath,{token:host});
+  await request(carPath + "/recruitment", { token: host, method: "PUT", status: 204, body: { locked: true, roundId:roster.currentRound.id,carVersion:roster.carVersion } });
 
-  const beforeRank = await request(carPath + "/refresh-version");
+  const beforeRank = await request(carPath + "/refresh-version", { token: host });
   assert.equal(beforeRank.status, "locked");
   assert.ok((await activeCars(host)).some(item=>item.id===car && item.status==="locked"));
   const carDetail = await request(carPath, { token: host });
   const carSeat = `${carPath}/rounds/${carDetail.currentRound.id}/players/${carDetail.scores[0].playerId}`;
   await request(carSeat, { token: host, method: "PUT", status: 204, body: { rank: 1, version: carDetail.scores[0].version } });
-  assert.notEqual((await request(carPath + "/refresh-version")).revision, beforeRank.revision);
+  assert.notEqual((await request(carPath + "/refresh-version", { token: host })).revision, beforeRank.revision);
 
   for (const token of players) await request(eventPath + "/registration", { token, method: "POST" });
   const desk = await until(async () => {
@@ -128,23 +138,23 @@ async function run() {
   })).car.id;
   const duplicateJoin = await request(`/cars/${otherCar}/join`, { token: departingToken, method: "POST", status: 409 });
   assert.equal(duplicateJoin.carId, car);
-  await request(carPath + "/members/" + departing.id, {
+  await request(carPath + "/members/" + departing.id + "?membershipId="+currentCar.members.find(m=>m.id===departing.id).membershipId+"&roundId="+currentCar.currentRound.id+"&carVersion="+currentCar.carVersion, {
     token: departingToken, method: "DELETE", status: 204
   });
   await request("/cars", { token: departingToken, method: "POST", status: 201, body: {} });
-  await request(carRound + "/disband", { token: host, method: "POST", status: 409 });
+  await request(carRound + "/disband?snapshot=" + (await request(carPath,{token:host})).scorecardVersion, { token: host, method: "POST", status: 409 });
   for (const [index,score] of rankedSeats.entries()) {
     await request(carRound + "/players/" + score.playerId, {
       token: host, method: "PUT", status: 204, body: { rank: index+1, version: score.version }
     });
   }
-  await request(carRound + "/disband", { token: host, method: "POST", status: 204 });
-  await request(carRound + "/disband", { token: host, method: "POST", status: 204 });
+  await request(carRound + "/disband?snapshot=" + (await request(carPath,{token:host})).scorecardVersion, { token: host, method: "POST", status: 204 });
+  await request(carRound + "/disband?snapshot=" + (await request(carPath,{token:host})).scorecardVersion, { token: host, method: "POST", status: 204 });
   const closed = await request(carPath, { token: host });
   assert.equal(closed.car.status, "disbanded");
   assert.ok(!(await activeCars(host)).some(item=>item.id===car));
   assert.equal(closed.currentRound.status, "confirmed");
-  assert.equal((await request(carPath + "/history")).length, 8);
+  assert.equal((await request(carPath + "/history", { token: host })).length, 8);
   console.log("PASS: car and event seat notifications, committed ranks, conflict suppression and channel isolation");
 }
 

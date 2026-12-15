@@ -17,6 +17,15 @@ public interface EventRegistrationMapper extends BaseMapper<EventRegistration> {
         """)
     List<EventRegistration> selectForLobby(@Param("userId") long userId);
 
+    @org.apache.ibatis.annotations.Select("""
+        SELECT CONCAT_WS(':', r.id, r.user_id, r.status, r.applied_at, COALESCE(r.team_id, 0),
+            COALESCE((SELECT MAX(s.id) FROM event_stages s WHERE s.event_id = r.event_id), 0),
+            e.status, e.signup_closes_at, e.starts_at, e.signup_closes_at <= UTC_TIMESTAMP(6), e.starts_at <= UTC_TIMESTAMP(6))
+        FROM event_registrations r JOIN events e ON e.id = r.event_id
+        WHERE r.event_id = #{eventId} AND r.user_id = #{userId}
+        """)
+    String withdrawalState(@Param("eventId") long eventId, @Param("userId") long userId);
+
     String selectStatus(@Param("eventId") long eventId, @Param("userId") long userId);
 
     /** 随机分队时把报名挂到新建的战队上。 */

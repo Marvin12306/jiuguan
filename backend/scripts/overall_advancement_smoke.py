@@ -7,11 +7,14 @@ import uuid
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from action_snapshot import action_path
+
 base = os.getenv("JIUGUAN_API", "http://127.0.0.1:8080/api/v1")
 prefix = uuid.uuid4().hex[:10]
 
 
 def call(path, method="GET", body=None, token=None, expected=200):
+    path = action_path(path, method, lambda url: call(url, token=token))
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -34,6 +37,8 @@ def player(index):
 
 
 qualifiers = [player(i) for i in range(24)]
+# 只读旁观者：接口一律要求登录，原先的匿名读取改用这个账号。
+viewer = player("viewer")
 # 跨桌晋级：让第 1 桌有五人进入全场前八，确保不会按每桌四人截取。
 overall = dict(title="全场总积分晋级", singleTable=False, regularGames=2, advanceTotals="8",
                finalKind="fixed_games", finalGames=1)
@@ -73,12 +78,12 @@ for index, desk in enumerate(board["desks"]):
             call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
         call(game+"/confirm","POST",token=owner,expected=204)
     if not index:
-        assert all(row["advanced"] is None for row in call(path+"/scores")["history"][0]["standings"])
-        assert all(s["advanced"] is None for s in call(path)["rounds"][0]["tables"][0]["seats"])
-tables = call(path)["rounds"][0]["tables"]
+        assert all(row["advanced"] is None for row in call(path+"/scores", token=viewer)["history"][0]["standings"])
+        assert all(s["advanced"] is None for s in call(path, token=viewer)["rounds"][0]["tables"][0]["seats"])
+tables = call(path, token=viewer)["rounds"][0]["tables"]
 assert all(t["advanceTotal"] == 8 and t["advanceCount"] == 0 for t in tables)
 assert {s["displayName"] for t in tables for s in t["seats"] if s["advanced"]} == expected
-assert {row["name"] for t in call(path+"/scores")["history"] for row in t["standings"] if row["advanced"]} == expected
+assert {row["name"] for t in call(path+"/scores", token=viewer)["history"] for row in t["standings"] if row["advanced"]} == expected
 assert {s["name"] for s in call(path+"/scores",token=owner)["desks"][0]["seats"]} == expected
 print("PASS: overall points select 5+3 after all desks finish, mutually exclusive quotas")
 
@@ -101,7 +106,7 @@ for stage, quota in enumerate((16,8,None), 1):
         for rank, seat in enumerate(desk["seats"],1):
             call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
         call(game+"/confirm","POST",token=owner,expected=204)
-    result = call(path)
+    result = call(path, token=viewer)
     tables = result["rounds"][stage-1]["tables"]
     assert all(t["advanceTotal"] == quota for t in tables)
     if quota:
@@ -109,14 +114,14 @@ for stage, quota in enumerate((16,8,None), 1):
         assert len(selected) == quota and len({s["teamName"] for s in selected}) == quota//2
         points = [r for r in result["teamStandings"] if r["round"] == stage]
         assert min(r["points"] for r in points if r["advanced"]) >= max(r["points"] for r in points if not r["advanced"])
-assert len(call(path+"/scores")["results"]) == 8
+assert len(call(path+"/scores", token=viewer)["results"]) == 8
 print("PASS: team totals advance whole teams through 24 -> 16 -> 8 and settle the final")
 
 # 智能轮换：只在换桌节点等待全桌，确认后仍按报名选手累加。
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 
-builtins = {t["code"]: t for t in call("/event-rule-templates") if t["code"].startswith("rotation_")}
+builtins = {t["code"]: t for t in call("/event-rule-templates", token=viewer) if t["code"].startswith("rotation_")}
 assert len(builtins) == 4 and all(t["rotationEvery"] == 1 for t in builtins.values())
 save_rule(400, advanceTotals=None, advancePerTable=4, rotationEvery=1)
 save_rule(400, rotationEvery=2)

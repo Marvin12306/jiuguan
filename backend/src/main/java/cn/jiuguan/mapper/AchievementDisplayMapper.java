@@ -36,12 +36,7 @@ public interface AchievementDisplayMapper {
     List<SeasonPoints> archive(long user);
 
     @Select("""
-        SELECT donor.submitted_by AS user_id, ROW_NUMBER() OVER (
-            ORDER BY SUM(donor.amount_fen) DESC, donor.submitted_by) AS place
-        FROM community_pool_donations donor
-        JOIN app_users u ON u.id=donor.submitted_by AND u.status='active'
-        WHERE donor.confirmed_at IS NOT NULL AND donor.public_anonymous=FALSE
-        GROUP BY donor.submitted_by ORDER BY place LIMIT 3
+        SELECT user_id, place FROM community_sponsor_order WHERE place <= 3 ORDER BY place
         """)
     List<Sponsor> sponsors();
 

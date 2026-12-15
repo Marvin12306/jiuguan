@@ -113,13 +113,16 @@ public class CarService {
         return new CarRefreshVersion(row.revision(), row.status());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public CarDetail detail(long id, String authorization) {
         CarRow row = sessions.selectRow(id);
         if (row == null) throw notFound("车队不存在");
         List<CarMemberRow> memberRows = members.selectActiveMembers(id);
         CurrentRound current = current(id);
-        boolean canReadDraft = authorization != null && activeMember(id, accounts.requirePlayer(authorization).id());
+        Long viewer = authorization == null ? null : accounts.requirePlayer(authorization).id();
+        boolean canReadDraft = viewer != null && activeMember(id, viewer);
+        boolean leftThisRound = viewer != null && !canReadDraft && current.status().equals("open")
+            && players.existsRequestedLeave(current.id(), viewer);
         boolean scoringEnabled = row.status().equals("locked")
             && (memberRows.size() == SCORECARD_SIZE || pendingDepartures(current));
         boolean confirmed = current.status().equals("confirmed");
@@ -132,11 +135,14 @@ public class CarService {
             ? scorecardDeadline(current.id()) : null;
         boolean autoConfirmedAndDisbanded = row.status().equals("disbanded") && confirmed
             && rounds.selectAutomaticallyConfirmed(current.id());
+        String roster = sessions.rosterVersion(id);
         return new CarDetail(toView(row),
-            memberRows.stream().map(member -> new CarMemberView(member.id(), member.displayName())).toList(),
+            memberRows.stream().map(member -> new CarMemberView(member.id(), member.displayName(), member.membershipId())).toList(),
             toView(current), scores, scoringEnabled,
             achievements.badges(memberRows.stream().map(CarMemberRow::id).toList(), false),
-            automaticallyDisbanded, autoConfirmAt, autoConfirmedAndDisbanded);
+            automaticallyDisbanded, autoConfirmAt, autoConfirmedAndDisbanded, leftThisRound, roster,
+            current.status().equals("open") && sessions.hasScores(current.id()),
+            ActionSnapshot.car(current.id(), current.status(), roster, scores));
     }
 
     public List<CarHistoryView> history(long id) {
@@ -250,6 +256,11 @@ public class CarService {
         audit(invitation.carId(), actor.id(), "car.invitation_" + desired, Long.toString(inviteId));
     }
 
+    private void requireRoster(long id, CurrentRound current, Long roundId, String version) {
+        if (roundId == null || roundId != current.id() || !sessions.rosterVersion(id).equals(version))
+            throw conflict("车队或局次已变化，请刷新或更新客户端后重试");
+    }
+
     // ---------- 招募与成员 ----------
 
     @Transactional
@@ -257,8 +268,12 @@ public class CarService {
         var actor = accounts.requireGameId(authorization);
         var car = lock(id);
         requireCaptain(car, actor.id());
-        if (!input.locked() && pendingDepartures(current(id)))
-            throw conflict("有成员将在本局后下车，请先确认本局成绩");
+        var current = current(id);
+        requireRoster(id, current, input.roundId(), input.carVersion());
+        if (!input.locked() && current.status().equals("open") && sessions.hasScores(current.id()))
+            throw conflict("本局已报分，请先确认成绩");
+        if (!input.locked() && pendingDepartures(current))
+            throw conflict("已有成员下车，请先填齐并确认本局成绩");
         if (!input.locked() && car.status().equals("locked") && !canReopen(id))
             throw conflict("车队中有成员已在其他进行中的车队，请先协调退出后再开放招募");
         String status = input.locked() ? "locked" : "recruiting";
@@ -267,23 +282,29 @@ public class CarService {
     }
 
     @Transactional
-    public void remove(long id, long playerId, String authorization) {
+    public void remove(long id, long playerId, Long membershipId, Long roundId, String carVersion, String authorization) {
         var actor = accounts.requireGameId(authorization);
         var car = lock(id);
         if (actor.id() != playerId) requireCaptain(car, actor.id());
         boolean voluntary = actor.id() == playerId;
         boolean captainLeaving = voluntary && playerId == car.captainId();
         CurrentRound current = current(id);
-        if (captainLeaving && players.existsRequestedLeave(current.id(), playerId)) return;
+        Long activeId = members.selectActiveMembershipId(id, playerId);
+        if (activeId == null) return;
+        requireRoster(id, current, roundId, carVersion);
+        if (!voluntary && current.status().equals("open") && sessions.hasScores(current.id()))
+            throw conflict("本局已报分，请先确认成绩");
+        if (!activeId.equals(membershipId))
+            throw conflict("上车记录已变更，请刷新或更新客户端后重试");
         requireActive(car);
-        boolean scoringMember = current.status().equals("open") && scoringEnabled(id, car) && activeMember(id, playerId);
+        boolean scoringMember = current.status().equals("open") && scoringEnabled(id, car);
         if (playerId == car.captainId() && (!voluntary || !scoringMember || scorecardDeadline(current.id()) != null))
             throw conflict("队长请确认本局后解散车队");
         // 自己下车且本局正在报分：释放车位，但保留本局已登记的名次。
         boolean retainScore = voluntary && scoringMember;
         if (scoringMember) {
             if (!voluntary && pendingDepartures(current))
-                throw conflict("有成员将在本局后下车，请先确认本局成绩");
+                throw conflict("已有成员下车，请先填齐并确认本局成绩");
             if (retainScore) {
                 if (!players.existsReported(current.id(), playerId))
                     throw conflict("请先登记自己的本局名次再下车");
@@ -292,11 +313,19 @@ public class CarService {
                 players.requestLeave(current.id(), playerId);
             }
         }
-        if (members.leave(id, playerId, voluntary ? "voluntary" : "removed", actor.id()) == 0) return;
+        if (members.leave(id, playerId, activeId, voluntary ? "voluntary" : "removed", actor.id()) != 1)
+            throw conflict("上车记录已变更，请刷新后重试");
         sessions.touchRecruitmentActivity(id);
         if (current.status().equals("open") && !retainScore) players.exclude(current.id(), playerId);
         if (car.status().equals("locked") && !retainScore && canReopen(id))
             sessions.updateStatus(id, "recruiting");
+        if (captainLeaving) {
+            Long successor = members.selectSuccessor(id);
+            if (successor == null) throw conflict("暂无可接任的成员，请先确认本局");
+            if (sessions.transferCaptain(id, playerId, successor) != 1)
+                throw conflict("队长已变更，请刷新后重试");
+            audits.insertCarAction(playerId, "car.captain_transferred", successor.toString(), id);
+        }
         audit(id, actor.id(), voluntary ? "car.left" : "car.member_removed", Long.toString(playerId));
     }
 
@@ -346,7 +375,7 @@ public class CarService {
     }
 
     @Transactional
-    public CarRoundView confirm(long id, long roundId, String authorization) {
+    public CarRoundView confirm(long id, long roundId, String authorization, String snapshot) {
         var actor = accounts.requireGameId(authorization);
         var car = lock(id);
         requireCaptain(car, actor.id());
@@ -355,6 +384,7 @@ public class CarService {
         if (current.status().equals("confirmed")) return toView(current);
         if (!scoringEnabled(id, car)) throw conflict("满 8 人并锁车后可确认成绩");
         if (scorecardDeadline(roundId) == null) throw conflict("请先登记全员名次，并处理重复名次");
+        checkSnapshot(id, car, current, snapshot);
         achievements.confirmCar(roundId, car.captainId(), actor.id());
         members.applyRoundDepartures(roundId);
         if (pendingDepartures(current)) {
@@ -386,7 +416,7 @@ public class CarService {
     }
 
     @Transactional
-    public void disband(long id, long roundId, String authorization) {
+    public void disband(long id, long roundId, String authorization, String snapshot) {
         var actor = accounts.requireGameId(authorization);
         var car = lock(id);
         if (car.captainId() != actor.id()) throw forbidden("仅队长可执行");
@@ -394,6 +424,7 @@ public class CarService {
         if (current.id() != roundId) throw conflict("该局已推进");
         if (car.status().equals("disbanded")) return;
         requireActive(car);
+        checkSnapshot(id, car, current, snapshot);
         if (current.status().equals("open") && scoringEnabled(id, car)) {
             if (scorecardDeadline(roundId) == null) throw conflict("请先登记全员名次，并处理重复名次");
             achievements.confirmCar(roundId, car.captainId(), actor.id());
@@ -497,6 +528,15 @@ public class CarService {
 
     private CurrentRound current(long id) {
         return rounds.selectCurrent(id);
+    }
+
+    private void checkSnapshot(long id, LockedCar car, CurrentRound current, String snapshot) {
+        if (snapshot == null || snapshot.isBlank()) throw conflict("请更新小程序或刷新网页后再操作");
+        boolean confirmed = current.status().equals("confirmed");
+        List<CarScoreView> scores = confirmed || scoringEnabled(id, car)
+            ? players.selectScores(current.id()).stream().map(s -> toView(s, confirmed)).toList() : List.of();
+        if (!ActionSnapshot.car(current.id(), current.status(), sessions.rosterVersion(id), scores).equals(snapshot))
+            throw conflict("成绩或车队状态已变化，请刷新后重新核对");
     }
 
     private Instant scorecardDeadline(long roundId) {

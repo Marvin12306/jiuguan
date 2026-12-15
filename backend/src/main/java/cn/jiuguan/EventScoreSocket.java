@@ -25,7 +25,12 @@ public class EventScoreSocket implements ServletContextListener {
 
     private record ScoreChannel(String kind,long id) {}
 
-    EventScoreSocket(WebSurface surface) {
+    private final cn.jiuguan.mapper.UserSessionMapper sessions;
+    private final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(2048);
+    private final ConcurrentHashMap<Long, Integer> counts = new ConcurrentHashMap<>();
+
+    EventScoreSocket(WebSurface surface, cn.jiuguan.mapper.UserSessionMapper sessions) {
+        this.sessions = sessions;
         this.surface = surface;
     }
 
@@ -69,7 +74,7 @@ public class EventScoreSocket implements ServletContextListener {
         }
     }
 
-    // Only an invalidation signal is public. The HTTP endpoint still authorizes score access.
+    // 登录后的连接只传递刷新信号。
     void changedAfterCommit(long eventId) {
         changedAfterCommit("events",eventId);
     }
@@ -113,27 +118,67 @@ public class EventScoreSocket implements ServletContextListener {
                 close(session);
                 return;
             }
+            if (!slots.tryAcquire()) { close(session); return; }
+            reserved.set(true);
+            session.setMaxIdleTimeout(8000);
+            session.setMaxTextMessageBufferSize(128);
             session.getAsyncRemote().setSendTimeout(5000);
-            session.setMaxIdleTimeout(120000);
             var channel = new ScoreChannel(kind,Long.parseLong(id));
-            var member = new Subscriber(channel,session);
-            subscriber = member;
+            session.addMessageHandler(String.class, message -> authenticate(session, channel, message));
+        }
+
+        private final AtomicBoolean reserved = new AtomicBoolean();
+
+        private synchronized void authenticate(Session session, ScoreChannel channel, String message) {
+            if (!reserved.get() || subscriber != null || !message.matches("[A-Za-z0-9_-]{43}")) {
+                close(session);
+                return;
+            }
+            byte[] digest;
+            try {
+                digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(message.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.security.NoSuchAlgorithmException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+            var user = sessions.selectPlayer(digest, surface.name());
+            if (user == null) { close(session); return; }
+            if (counts.merge(user.id(),1,Integer::sum) > 8) {
+                releaseUser(user.id());
+                close(session);
+                return;
+            }
+            subscriber = new Subscriber(channel,session,user.id(),digest);
+            session.setMaxIdleTimeout(120000);
             channels.compute(channel,(key,members) -> {
-                if (!session.isOpen()) return members;
                 if (members==null) members = new ConcurrentHashMap<>();
-                members.put(session,member);
+                members.put(session,subscriber);
                 return members;
             });
+            session.getAsyncRemote().sendText("ready");
+        }
+
+        private synchronized void cleanup() {
+            if (!reserved.getAndSet(false)) return;
+            slots.release();
+            if (subscriber!=null) {
+                subscriber.remove();
+                releaseUser(subscriber.user);
+            }
+        }
+
+        private void releaseUser(long user) {
+            counts.computeIfPresent(user,(id,n)->n==1 ? null : n-1);
         }
 
         @Override
         public void onClose(Session session, CloseReason reason) {
-            if (subscriber!=null) subscriber.remove();
+            cleanup();
         }
 
         @Override
         public void onError(Session session, Throwable error) {
-            if (subscriber!=null) subscriber.remove();
+            cleanup();
             close(session);
         }
     }
@@ -148,7 +193,12 @@ public class EventScoreSocket implements ServletContextListener {
         private final AtomicBoolean pending = new AtomicBoolean();
         private final AtomicBoolean sending = new AtomicBoolean();
 
-        Subscriber(ScoreChannel channel,Session session) {
+        private final long user;
+        private final byte[] digest;
+
+        Subscriber(ScoreChannel channel,Session session,long user,byte[] digest) {
+            this.user = user;
+            this.digest = digest;
             this.channel = channel;
             this.session = session;
         }
@@ -167,8 +217,9 @@ public class EventScoreSocket implements ServletContextListener {
 
         void heartbeat() {
             try {
+                if (sessions.selectPlayer(digest, surface.name()) == null) { disconnect(); return; }
                 session.getAsyncRemote().sendPing(ByteBuffer.allocate(0));
-            } catch (IOException | IllegalStateException disconnected) {
+            } catch (IOException | RuntimeException disconnected) {
                 disconnect();
             }
         }

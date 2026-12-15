@@ -21,11 +21,9 @@
                     FROM season_hosted_rounds WHERE season_id = #{season} GROUP BY captain_id
                 </when>
                 <when test="mode == 'hosting'">
-                    SELECT car.captain_id AS user_id, 0 AS points, COUNT(*) AS games
-                    FROM car_sessions car
-                    JOIN (SELECT car_id, round_no FROM confirmed_car_history GROUP BY car_id, round_no
-                          HAVING COUNT(DISTINCT `rank`) = 8) completed ON completed.car_id = car.id
-                    GROUP BY car.captain_id
+                    SELECT captain_id AS user_id, 0 AS points, COUNT(*) AS games
+                    FROM (<include refid="cn.jiuguan.mapper.PlayerStatisticsMapper.HostedRounds"/>) hosted
+                    GROUP BY captain_id
                 </when>
                 <otherwise>
                     SELECT user_id, SUM(points) AS points, COUNT(*) AS games

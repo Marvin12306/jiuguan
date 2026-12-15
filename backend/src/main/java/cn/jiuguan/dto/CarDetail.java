@@ -14,4 +14,5 @@ public record CarDetail(
     Map<String, PlayerBadges> achievementBadges,
     boolean automaticallyDisbanded,
     Instant autoConfirmAt,
-    boolean autoConfirmedAndDisbanded) {}
+    boolean autoConfirmedAndDisbanded,
+    boolean leftThisRound, String carVersion, boolean reportingStarted, String scorecardVersion) {}

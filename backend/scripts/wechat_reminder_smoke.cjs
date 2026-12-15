@@ -82,7 +82,7 @@ async function run() {
   const option=id=>call(reminder(id),"GET",undefined,host.token);
   const disband=async id=>{
     const detail=await call("/cars/"+id,"GET",undefined,host.token);
-    await call("/cars/"+id+"/rounds/"+detail.currentRound.id+"/disband","POST",{},host.token,204);
+    await call("/cars/"+id+"/rounds/"+detail.currentRound.id+"/disband?snapshot="+detail.scorecardVersion,"POST",{},host.token,204);
   };
   const unscheduled=await car("满员测试");
   assert.equal((await call(reminder(unscheduled),"GET",undefined,guest.token)).templateId,null);

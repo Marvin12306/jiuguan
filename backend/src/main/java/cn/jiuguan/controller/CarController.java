@@ -122,8 +122,10 @@ public class CarController {
     @DeleteMapping("/{id}/members/{playerId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remove(@PathVariable long id, @PathVariable long playerId,
+                       @RequestParam(required = false) Long membershipId,
+                       @RequestParam(required=false) Long roundId, @RequestParam(required=false) String carVersion,
                        @RequestHeader(value = "Authorization", required = false) String authorization) {
-        cars.remove(id, playerId, authorization);
+        cars.remove(id, playerId, membershipId, roundId, carVersion, authorization);
     }
 
     @PutMapping("/{id}/rounds/{roundId}/players/{playerId}")
@@ -144,8 +146,9 @@ public class CarController {
 
     @PostMapping("/{id}/rounds/{roundId}/confirm")
     public CarRoundView confirm(@PathVariable long id, @PathVariable long roundId,
+                                @RequestParam(value = "snapshot", required = false) String snapshot,
                                 @RequestHeader(value = "Authorization", required = false) String authorization) {
-        return cars.confirm(id, roundId, authorization);
+        return cars.confirm(id, roundId, authorization, snapshot);
     }
 
     @PostMapping("/{id}/rounds/{roundId}/next")
@@ -157,7 +160,8 @@ public class CarController {
     @PostMapping("/{id}/rounds/{roundId}/disband")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disband(@PathVariable long id, @PathVariable long roundId,
+                        @RequestParam(value = "snapshot", required = false) String snapshot,
                         @RequestHeader(value = "Authorization", required = false) String authorization) {
-        cars.disband(id, roundId, authorization);
+        cars.disband(id, roundId, authorization, snapshot);
     }
 }

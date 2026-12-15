@@ -243,10 +243,19 @@ public class AccountService {
 
     // ---- 鉴权入口 ----
 
+    private record Authenticated(byte[] digest, Player player) {}
+
     public Player requirePlayer(String authorization) {
-        SessionPlayer row = sessions.selectPlayer(tokenHash(authorization), surface.name());
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        String key = AccountService.class.getName() + ".player";
+        byte[] digest = tokenHash(authorization);
+        if (attributes != null && attributes.getAttribute(key, 0) instanceof Authenticated cached
+            && java.util.Arrays.equals(cached.digest(), digest)) return cached.player();
+        SessionPlayer row = sessions.selectPlayer(digest, surface.name());
         if (row == null) throw Problems.of(HttpStatus.UNAUTHORIZED, "请先登录");
-        return new Player(row.id(), row.displayName(), row.gameId(), row.platformAdmin());
+        var player = new Player(row.id(), row.displayName(), row.gameId(), row.platformAdmin());
+        if (attributes != null) attributes.setAttribute(key, new Authenticated(digest, player), 0);
+        return player;
     }
 
     /** 是否能管理某个赛事：主办方本人，或正常状态的平台管理员。 */

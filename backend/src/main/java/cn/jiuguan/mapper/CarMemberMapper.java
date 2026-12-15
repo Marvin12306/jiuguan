@@ -18,9 +18,14 @@ public interface CarMemberMapper extends BaseMapper<CarMember> {
     /** 在车成员的用户 ID，按 ID 升序，保证加锁顺序稳定。 */
     List<Long> selectActiveUserIds(@Param("carId") long carId);
 
+    Long selectActiveMembershipId(@Param("carId") long carId, @Param("userId") long userId);
+
+    Long selectSuccessor(@Param("carId") long carId);
+
     /** 下车或被移除；只影响仍在车的记录，返回影响行数。 */
     int leave(@Param("carId") long carId,
               @Param("userId") long userId,
+              @Param("membershipId") long membershipId,
               @Param("removalKind") String removalKind,
               @Param("removedBy") long removedBy);
 

@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from action_snapshot import action_path
+
 player_api = os.environ["JIUGUAN_API"]
 admin_api = os.environ["JIUGUAN_ADMIN_API"]
 schema = os.environ["JIUGUAN_TEST_DB_NAME"]
@@ -25,6 +27,11 @@ def run_sql_file(path):
         subprocess.run(command, stdin=source, check=True, text=True)
 
 def request(path, method="GET", token=None, body=None, expected=200, *, admin=False):
+    path = action_path(path, method, lambda url: request(url, token=token))
+    if path.endswith("/recruitment") and method=="PUT" and "carVersion" not in body:
+        snapshot = request(path.split("/recruitment")[0], token=token)
+        body = {**body,"roundId":snapshot["currentRound"]["id"],"carVersion":snapshot["carVersion"]}
+
     headers = {"Content-Type":"application/json"}
     if token:
         headers["Authorization"] = "Bearer "+token
@@ -47,10 +54,14 @@ def register(index):
     return user["id"],request("/auth/login","POST",body=credentials)["token"]
 
 users = [register(index) for index in range(8)]
+# 只读旁观者：接口一律要求登录，原先的匿名读取改用这个账号。
+# 不放进 users，避免影响按名次排布的八人车队和赞助排行。
+_, viewer = register(8)
 captain, token = users[0]
 sql(f"UPDATE app_users SET is_platform_admin=1 WHERE id={int(captain)}")
 admin_token = request("/auth/login","POST",body={"username":"season_player_0","password":password},admin=True)["token"]
-assert request("/seasons") == []
+assert request("/seasons", token=viewer) == []
+request("/seasons", expected=401)
 assert request("/me/stats/seasons",token=token)==[]
 request("/admin/seasons","GET",token,expected=(401,403),admin=True)
 
@@ -73,7 +84,7 @@ def advance(round_path):
     request(round_path+"/next","POST",token)
 
 def count(season=None):
-    rows = request("/leaderboards?mode=hosting"+("&season="+season if season else ""))
+    rows = request("/leaderboards?mode=hosting"+("&season="+season if season else ""), token=viewer)
     return rows[0]["games"] if rows else 0
 
 history,_ = report_round()
@@ -84,7 +95,7 @@ assert count("all")==1 and count()==1
 initializer = os.path.join(os.path.dirname(__file__), "initial_season_s1.sql")
 run_sql_file(initializer)
 run_sql_file(initializer)
-s1 = request("/seasons")[0]
+s1 = request("/seasons", token=viewer)[0]
 assert s1["name"]=="S1" and s1["endsAt"] is None
 assert request("/me/stats/seasons",token=token)==[{"id":s1["id"],"name":"S1","current":True}]
 assert sql("SELECT COUNT(*) FROM community_seasons")=="1"
@@ -97,7 +108,7 @@ def switch(name, current, expected=204):
     return request("/admin/seasons","POST",admin_token,{"name":name,"expectedSeasonId":current},expected,admin=True)
 
 switch("第二赛季",s1["id"])
-a = request("/seasons")[0]["id"]
+a = request("/seasons", token=viewer)[0]["id"]
 assert count()==count(a)==count("all")==0
 assert request("/me/stats?season=current",token=token)["casual"]["games"]==0
 request("/me/stats?season=invalid",token=token,expected=400)
@@ -118,13 +129,13 @@ def achievements(token):
 eighth, eighth_token = users[-1]
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
 assert achievements(eighth_token)["streaks"]["eighths"]["unlockedAt"]==2
-assert request(car_path)["achievementBadges"][captain]["wins"]==2
+assert request(car_path, token=viewer)["achievementBadges"][captain]["wins"]==2
 request("/me/achievements/visibility","PUT",token,["wins","wins"],204)
 assert achievements(token)["hidden"]==[]
 request("/me/achievements/display","PUT",token,{"primary":"eighths","hidden":["wins","wins"]},204)
 assert achievements(token)["hidden"]==["wins"]
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
-assert request(car_path)["achievementBadges"].get(captain,{}).get("wins",0)==0
+assert request(car_path, token=viewer)["achievementBadges"].get(captain,{}).get("wins",0)==0
 request("/me/achievements/visibility","PUT",token,["unknown"],400)
 request("/me/achievements/visibility","PUT",token,[],204)
 
@@ -134,9 +145,9 @@ for index,(pid,_) in enumerate(users[:5]):
     sql(f"""INSERT INTO community_pool_donations(submitted_by,amount_fen,public_anonymous,request_key,confirmed_at)
          VALUES({int(pid)},{amount},{int(index==3)},'season-regression',{confirmed})""")
 assert [achievements(session)["sponsorPlace"] for _,session in users[:5]]==[1,2,3,None,None]
-assert request(car_path)["achievementBadges"][captain]["sponsorPlace"]==1
+assert request(car_path, token=viewer)["achievementBadges"][captain]["sponsorPlace"]==1
 request("/me/achievements/visibility","PUT",token,["sponsor"],204)
-assert "sponsorPlace" not in request(car_path)["achievementBadges"][captain]
+assert "sponsorPlace" not in request(car_path, token=viewer)["achievementBadges"][captain]
 
 advance(second)
 interrupt,_ = report_round(list(reversed(users)))
@@ -148,13 +159,13 @@ third,round_id = report_round()
 with ThreadPoolExecutor(max_workers=2) as executor:
     outcomes = list(executor.map(lambda _:switch("第三赛季",a,(204,409)),range(2)))
 assert sorted(outcomes)==[204,409]
-active,previous = request("/seasons")[:2]
+active,previous = request("/seasons", token=viewer)[:2]
 b = active["id"]
 assert previous["id"]==a and previous["endsAt"]==active["startsAt"]
 assert count()==count(b)==count(a)==count("all")==0
 assert achievements(token)["history"]==[{"id":a,"name":"第二赛季","wins":2,"eighths":0}]
 assert request("/me/stats",token=token)["achievements"]["history"]==[]
-assert request(car_path).get("achievementBadges",{}).get(captain,{}).get("wins",0)==0
+assert request(car_path, token=viewer).get("achievementBadges",{}).get(captain,{}).get("wins",0)==0
 
 # Use the real scheduled confirmation path for a scorecard entered before the switch.
 sql(f"UPDATE car_round_players SET reported_at=UTC_TIMESTAMP(6)-INTERVAL 16 MINUTE WHERE round_id={int(round_id)}")
@@ -167,7 +178,7 @@ request(third+"/confirm","POST",token,expected=(200,409))
 assert count(b)==1
 assert sql("SELECT COUNT(*) FROM season_hosted_rounds")=="5"
 request("/me/leaderboard-privacy","PUT",token,{"anonymous":True})
-row = request("/leaderboards?mode=hosting&season="+a)[0]
+row = request("/leaderboards?mode=hosting&season="+a, token=viewer)[0]
 assert row["anonymous"] and row["name"]=="匿名玩家"
 print("PASS: hosting leaderboard always uses current season, same car counts each confirmed round, manual/automatic confirmation and season cutover retain counts",flush=True)
 
@@ -192,9 +203,23 @@ seats = sorted(desk["seats"],key=lambda seat: 0 if seat["playerId"]==captain els
 game = event_path+"/scores/desks/"+desk["id"]+"/games/1"
 for rank,seat in enumerate(seats,1):
     request(game+"/seats/"+seat["id"],"PUT",token,{"rank":rank,"version":0},204)
+# 后台先看到完整成绩。玩家端取消又重新填回同一名次，旧后台确认必须失败。
+admin_card=request("/admin"+event_path,token=admin_token,admin=True)["scoreboard"]["desks"][0]
+old_snapshot=admin_card["scorecardVersion"]
+seat=next(row for row in admin_card["seats"] if row["rank"]==1)
+seat_url=game+"/seats/"+seat["id"]
+request(seat_url+"?rank=1&version="+str(seat["version"]),"DELETE",token,expected=204)
+request(seat_url,"PUT",token,{"rank":1,"version":seat["version"]+1},204)
+request("/admin"+game+"/confirm?snapshot="+old_snapshot,"POST",admin_token,expected=409,admin=True)
+fresh=request(event_path+"/scores",token=token)["desks"][0]["scorecardVersion"]
+assert fresh and fresh != old_snapshot
+def confirm_current(as_admin):
+    return request(("/admin" if as_admin else "")+game+"/confirm?snapshot="+fresh,
+                   "POST",admin_token if as_admin else token,expected=(204,409),admin=as_admin)
 with ThreadPoolExecutor(max_workers=2) as executor:
-    confirms = list(executor.map(lambda _:request(game+"/confirm","POST",token,expected=(204,409)), range(2)))
-assert 204 in confirms
+    confirms = list(executor.map(confirm_current, (False,True)))
+assert sorted(confirms)==[204,409]
+print("PASS: stale admin confirmation rejected, current admin/player race settles once")
 options=request("/me/stats/seasons",token=token)
 assert [item["id"] for item in options]==[b,a,s1["id"]]
 assert [item["current"] for item in options]==[True,False,False]
@@ -210,3 +235,16 @@ assert achievements(token)["streaks"]["wins"]["current"]==2
 assert achievements(eighth_token)["streaks"]["eighths"]["current"]==2
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
 print("PASS: real S1 initialization is idempotent; both modes share progress and seasonal archives remain correct",flush=True)
+
+# 第 5 局由定时任务确认并解散，另一辆车连打 5 局也应在累计第 10 局获奖。
+car=request("/cars","POST",token,{"title":"车夫累计验收","capacity":8},201)
+car_path="/cars/"+car["car"]["id"]
+for _,teammate in users[1:]:
+    request(car_path+"/join","POST",teammate,expected=204)
+request(car_path+"/recruitment","PUT",token,{"locked":True},204)
+for total in range(6,11):
+    game,_=report_round()
+    request(game+"/confirm","POST",token)
+    assert bool(achievements(token).get("goldenDriver")) == (total==10)
+    if total<10: advance(game)
+print("PASS: golden driver awarded at ten confirmed rounds across two cars")

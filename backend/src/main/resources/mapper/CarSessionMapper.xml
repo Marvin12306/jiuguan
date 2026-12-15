@@ -134,6 +134,12 @@
         UPDATE car_sessions SET status = #{status} WHERE id = #{id}
     </update>
 
+    <!-- 队长下车后把权限交给仍在车上的最早成员。带旧队长条件，避免并发下改错。 -->
+    <update id="transferCaptain">
+        UPDATE car_sessions SET captain_id = #{newCaptain}
+        WHERE id = #{id} AND captain_id = #{oldCaptain}
+    </update>
+
     <update id="touchRecruitmentActivity">
         UPDATE car_sessions SET recruitment_activity_at = UTC_TIMESTAMP(6) WHERE id = #{id}
     </update>

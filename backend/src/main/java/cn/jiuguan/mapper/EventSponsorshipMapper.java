@@ -24,7 +24,9 @@ public interface EventSponsorshipMapper extends BaseMapper<EventSponsorship> {
                                      @Param("organizer") boolean organizer,
                                      @Param("actor") long actor);
 
-    int insertInitial(@Param("eventId") long eventId, @Param("actor") long actor, @Param("amountFen") long amountFen);
+    /** 初始奖金。赞助商名称只在「标注赞助商」来源时填写。 */
+    int insertInitial(@Param("eventId") long eventId, @Param("actor") long actor, @Param("amountFen") long amountFen,
+                      @Param("sponsorLabel") String sponsorLabel);
 
     int confirm(@Param("id") long id, @Param("eventId") long eventId, @Param("actor") long actor);
 

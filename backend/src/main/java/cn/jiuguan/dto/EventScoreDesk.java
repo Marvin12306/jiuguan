@@ -13,4 +13,4 @@ public record EventScoreDesk(
     boolean myTable,
     boolean canReplace,
     boolean canConfirm,
-    List<EventScoreSeat> seats) {}
+    List<EventScoreSeat> seats, String scorecardVersion) {}

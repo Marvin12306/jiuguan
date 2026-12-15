@@ -104,6 +104,10 @@ const auditActions={
   "event.game_confirmed":"确认比赛成绩",
   "event.absent_replaced":"安排候补补位",
   "event.organizer_changed":"更换主办方",
+  "event.community_pool_requested":"申请公共池划拨",
+  "event.community_pool_request_confirmed":"确认公共池划拨申请",
+  "event.community_pool_request_rejected":"驳回公共池划拨申请",
+  "event.community_pool_allocated":"公共池划拨到账",
   "moderation.case_updated":"处理反馈"
 };
 
@@ -176,6 +180,21 @@ async function prizePoolPage(query) {
   const page = poolPage(query);
   const pool = await api("/admin/prize-pool?page="+page);
   const options = pool.events.map(event => `<option value="${escape(event.id)}">${escape(event.title)} · #${escape(event.id)}</option>`).join("");
+  const requests = pool.requests.map(item => `<li class="pool-donation">
+    <div class="pool-donation-heading">
+      <div><strong>${escape(item.eventTitle)}</strong>
+        <div class="pool-entry-meta"><span>申请 #${escape(item.id)}</span>
+          <span>${escape(item.requester)} · ${date(item.createdAt)}</span></div>
+      </div>
+      <strong class="pool-entry-amount">${poolYuan(item.amountFen)}</strong>
+    </div>
+    <div class="actions">
+      <button class="primary" data-action="pool-request-approve" data-id="${escape(item.id)}"
+        data-title="${escape(item.eventTitle)}" data-amount="${poolYuan(item.amountFen)}">确认划拨</button>
+      <button class="quiet" data-action="pool-request-reject" data-id="${escape(item.id)}"
+        data-title="${escape(item.eventTitle)}">驳回</button>
+    </div>
+  </li>`).join("");
   const donations = pool.donations.map(item => `<li class="pool-donation">
     <div class="pool-donation-heading">
       <div><strong>${escape(item.name)}</strong> ${item.anonymous ? badge("对外匿名","dim") : ""}
@@ -199,10 +218,13 @@ async function prizePoolPage(query) {
   </li>`).join("");
   return adminShell("pool",`<section class="panel pool-overview">${poolTotals(pool.availableFen,pool.confirmedFen)}</section>
     ${poolStatistics(pool.statistics)}
+    <section class="panel pool-admin-donations"><h2>赛事划拨申请</h2>
+      <p>主办方创建赛事时申请从公共池划拨的初始奖金。确认后才从奖金池扣款并计入赛事。</p>
+      ${requests ? `<ul class="pool-donations">${requests}</ul>` : "<p class='pool-empty'>暂无待处理的划拨申请。</p>"}</section>
     <section class="panel pool-admin-donations"><h2>赞助处理</h2>
       ${donations ? `<ul class="pool-donations">${donations}</ul>` : "<p class='pool-empty'>本页暂无待处理赞助。</p>"}</section>
     <section class="panel pool-ledger-panel"><h2>奖金池流水</h2>${poolLedger(pool.entries,"admin/events")}
-      ${poolPaging("admin/pool",page,pool.entries.length===50||pool.donations.length===50)}</section>`);
+      ${poolPaging("admin/pool",page,pool.entries.length===50||pool.donations.length===50||pool.requests.length===50)}</section>`);
 }
 
 async function seasonPage() {
@@ -325,7 +347,7 @@ function eventEditForm(event,editVersion,open=false) {
 function eventOperations(id,board) {
   if (!board?.desks.length && !board?.history.length) return "";
   const form = (operation,desk,seat="") => `data-form="event-${operation}" data-id="${id}"
-    data-desk="${desk.id}" data-game="${desk.nextGame}" data-seat="${seat}"`;
+    data-card-version="${desk.scorecardVersion||""}" data-table-number="${desk.number}" data-desk="${desk.id}" data-game="${desk.nextGame}" data-seat="${seat}"`;
   return `<section class="panel stack" aria-labelledby="event-operations-title">
     <div class="score-title"><h2 id="event-operations-title">赛事处置</h2>${action("retry","刷新成绩","quiet")}</div>
     ${board.waitingForRound?`<p>本轮尚未开赛，计划时间 ${date(board.roundStartsAt)}（北京时间）</p>`:""}
@@ -336,7 +358,7 @@ function eventOperations(id,board) {
       return `<details class="event-draw-round" data-admin-desk="${id}:${desk.id}" ${index===0?"open":""}>
         <summary>第 ${desk.number} 桌 · ${status}</summary>
         <ul class="event-game-results">${desk.seats.map(seat=>`<li class="admin-score-seat">
-          <div><strong>${escape(seat.name)}</strong> ${seat.captain?badge("桌长","good"):""}</div>
+          <div><strong>${escape(seat.name)}</strong> ${seat.captain?badge("队长","good"):""}</div>
           ${seat.editable?`<form class="actions" ${form("rank",desk,seat.id)} data-version="${seat.version}" data-previous-rank="${seat.rank??""}">
             <select name="rank" aria-label="${escape(seat.name)}的名次" required>
               <option value="" ${seat.rank?"":"selected"} disabled>选择名次</option>
@@ -419,7 +441,7 @@ async function adminRecord(section,id,params) {
     <h3>各轮分桌</h3>${rounds.length?[...rounds].reverse().map((round,index)=>`<details class="event-draw-round" ${index===0?"open":""}>
       <summary>第 ${round.number} 轮 · ${round.complete?"已结算":"已分桌"}</summary>
       <div class="event-draw-grid">${round.tables.map(table=>`<section class="event-draw-table"><h3>第 ${table.number} 桌</h3>
-        <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.captain?badge("桌长","good"):""}${seat.replacement?badge("递补","dim"):""}${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
+        <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.captain?badge("队长","good"):""}${seat.replacement?badge("递补","dim"):""}${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
     ${eventOperations(id,scoreboard)}
@@ -486,7 +508,7 @@ async function render() {
   try {
     if(token&&!me) me=await api("/me");
     const route=location.hash.slice(1);
-    const valid=/^admin(?:\/(?:cases|audit|pool|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
+    const valid=/^admin(?:\/(?:cases|audit|pool|seasons|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
     const content=me?(route==="admin/password"?passwordPage():await adminPage(valid?route:"admin")):loginForm();
     if(version===renderVersion) {
       const openDesks=new Map(Array.from(root.querySelectorAll("[data-admin-desk]"),desk=>[desk.dataset.adminDesk,desk.open]));
@@ -576,13 +598,29 @@ root.addEventListener("submit",async event=>{
           if(data.rank==="clear") await api(seatPath+"?rank="+previousRank+"&version="+version,"DELETE");
           else await api(seatPath,"PUT",{rank:Number(data.rank),version});
         } catch(error) {
+          const top=form.getBoundingClientRect().top;
           await render();
-          throw error;
+          const fresh=[...root.querySelectorAll('form[data-form="event-rank"]')].find(row=>
+            ["id","desk","game","seat"].every(key=>row.dataset[key]===form.dataset[key]));
+          if(!fresh) return showNotice(error.message);
+          const alert=fresh.querySelector("[role=alert]");
+          alert.textContent=error.message+"。请核对最新名次后再操作。";
+          alert.hidden=false;
+          fresh.querySelector("select").focus({preventScroll:true});
+          window.scrollBy(0,fresh.getBoundingClientRect().top-top);
+          return;
         }
         showNotice(data.rank==="clear"?"已取消名次":"已保存名次");
       } else if(form.dataset.form==="event-confirm") {
-        if(!await confirmAction(`确认第 ${game} 局成绩并计分？`,{desktopOnly:true})) return;
-        await api(`${path}/games/${game}/confirm`,"POST");
+        if(!await confirmAction(`第 ${form.dataset.tableNumber} 桌 · 第 ${game} 局，计分后无法修改，可能触发换桌或晋级。`,{desktopOnly:true,title:"确认本桌成绩",confirmText:"确认并计分",cancelText:"返回核对"})) return;
+        try {
+          if(!form.dataset.cardVersion) throw new Error("成绩版本缺失，请刷新后核对");
+          await api(`${path}/games/${game}/confirm?snapshot=${encodeURIComponent(form.dataset.cardVersion)}`,"POST");
+        } catch(error) {
+          await render();
+          showNotice(error.message,true);
+          return;
+        }
         showNotice("本局成绩已确认");
       } else {
         if(!await confirmAction(`确认 ${name} 无法参赛并尝试安排递补？`,{desktopOnly:true})) return;
@@ -655,6 +693,27 @@ root.addEventListener("click",async event=>{
     return;
   }
   if(command==="retry") await render();
+  if(command==="pool-request-approve"||command==="pool-request-reject") {
+    const button=event.target.closest("[data-action]");
+    const approve=command==="pool-request-approve";
+    if(loading) return;
+    loading=true;
+    try {
+      const message=approve
+        ? `将从公共奖金池划拨 ${button.dataset.amount} 到「${button.dataset.title}」，确认后不可撤销。`
+        : `驳回「${button.dataset.title}」的划拨申请，赛事奖金池不变。`;
+      if(!await confirmAction(message,{title:approve?"确认划拨":"驳回申请",confirmText:approve?"确认划拨":"驳回",danger:!approve})) return;
+      await api(`/admin/prize-pool/requests/${button.dataset.id}/${approve?"approve":"reject"}`,"POST");
+      showNotice(approve?"已划拨到赛事":"已驳回申请");
+      await render();
+    } catch(error) {
+      showNotice(error.message,true);
+      await render();
+    } finally {
+      loading=false;
+    }
+    return;
+  }
   if(command==="logout") {
     try {
       await api("/auth/logout","POST");

@@ -50,6 +50,8 @@ public class AdminService {
         "car.idle_disbanded", "event.absent_removed", "event.absent_replaced", "event.game_confirmed",
         "event.cancelled", "event.organizer_changed", "event.details_updated", "event.reserve_invited",
         "event.reserve_accepted", "event.reserve_declined", "moderation.case_updated",
+        "event.community_pool_requested", "event.community_pool_request_confirmed",
+        "event.community_pool_request_rejected", "event.community_pool_allocated",
         "admin.password_reset", "admin.password_changed");
 
     private static final List<String> AUDIT_KINDS = List.of("", "player", "car", "event", "moderation_case");
@@ -114,9 +116,9 @@ public class AdminService {
         scores.clearRank(id, desk, number, seat, rank, version, authorization);
     }
 
-    public void confirmEventGame(long id, long desk, int number, String authorization) {
+    public void confirmEventGame(long id, long desk, int number, String authorization, String snapshot) {
         accounts.requireAdministrator(authorization);
-        scores.confirm(id, desk, number, authorization);
+        scores.confirm(id, desk, number, authorization, snapshot);
     }
 
     public EventSeatReplacement replaceEventSeat(long id, long desk, long seat, String authorization) {

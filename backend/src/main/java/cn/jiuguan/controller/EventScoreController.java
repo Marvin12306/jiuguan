@@ -52,7 +52,7 @@ public class EventScoreController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void clearRank(@PathVariable long id, @PathVariable long desk, @PathVariable int number,
                           @PathVariable long seat, @RequestParam int rank,
-                          @RequestParam(required = false) Long version,
+                          @RequestParam Long version,
                           @RequestHeader(value = "Authorization", required = false) String authorization) {
         scores.clearRank(id, desk, number, seat, rank, version, authorization);
     }
@@ -60,7 +60,8 @@ public class EventScoreController {
     @PostMapping("/desks/{desk}/games/{number}/confirm")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void confirm(@PathVariable long id, @PathVariable long desk, @PathVariable int number,
+                        @RequestParam(value = "snapshot", required = false) String snapshot,
                         @RequestHeader(value = "Authorization", required = false) String authorization) {
-        scores.confirm(id, desk, number, authorization);
+        scores.confirm(id, desk, number, authorization, snapshot);
     }
 }

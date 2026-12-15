@@ -63,6 +63,16 @@
         ) competition
     </select>
 
+    <!-- 手动确认由当局队长执行，自动确认时车队随即解散。按局归属，交接后不改写历史。 -->
+    <sql id="HostedRounds">
+        SELECT r.car_id, COALESCE(r.confirmed_by, c.captain_id) AS captain_id
+        FROM car_rounds r JOIN car_sessions c ON c.id = r.car_id
+        WHERE r.status = 'confirmed' AND (
+            SELECT COUNT(DISTINCT p.`rank`) FROM car_round_players p
+            WHERE p.round_id = r.id AND p.excluded_at IS NULL
+        ) = 8
+    </sql>
+
     <select id="countHostedRounds" resultType="long">
         <choose>
             <when test="season != null">
@@ -70,27 +80,17 @@
                 WHERE season_id = #{season.id} AND captain_id = #{player}
             </when>
             <otherwise>
-                SELECT COUNT(*) FROM (
-                    SELECT history.car_id, history.round_no
-                    FROM car_sessions car JOIN confirmed_car_history history ON history.car_id = car.id
-                    WHERE car.captain_id = #{player}
-                    GROUP BY history.car_id, history.round_no HAVING COUNT(DISTINCT history.`rank`) = 8
-                ) completed
+                SELECT COUNT(*) FROM (<include refid="HostedRounds"/>) hosted WHERE captain_id = #{player}
             </otherwise>
         </choose>
     </select>
 
     <!-- 「完整车」= 至少有一局登记齐了 8 个不同名次。 -->
     <select id="selectCompletedCarsByCaptain" resultMap="CaptainCarsRow">
-        SELECT car.captain_id, COUNT(*) AS total
-        FROM car_sessions car
-        WHERE car.captain_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
-          AND EXISTS (
-            SELECT 1 FROM confirmed_car_history history
-            WHERE history.car_id = car.id
-            GROUP BY history.round_no HAVING COUNT(DISTINCT history.`rank`) = 8
-        )
-        GROUP BY car.captain_id
+        SELECT captain_id, COUNT(*) AS total
+        FROM (<include refid="HostedRounds"/>) hosted
+        WHERE captain_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY captain_id
     </select>
 
 </mapper>

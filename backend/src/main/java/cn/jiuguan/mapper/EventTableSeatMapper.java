@@ -28,6 +28,7 @@ public interface EventTableSeatMapper {
     /** 候补名单第一位。加了行锁，避免两个补位请求抢同一个人。 */
     EventCandidateRow selectInvitedCandidate(long eventId);
 
+    boolean hasWaitlistedCandidate(@Param("eventId") long eventId);
     EventCandidateRow selectWaitlistedCandidate(@Param("eventId") long eventId);
 
     /** 个人赛且缩减后仍够 2 人、晋级名额仍有余量时，允许只移除不补位。 */

@@ -55,4 +55,18 @@ public class CommunityPrizePoolController {
                          @RequestHeader(value = "Authorization", required = false) String auth) {
         pool.allocate(id, input, auth);
     }
+
+    @PostMapping("/admin/prize-pool/requests/{id}/approve")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void approveRequest(@PathVariable long id,
+                               @RequestHeader(value = "Authorization", required = false) String auth) {
+        pool.resolveRequest(id, true, auth);
+    }
+
+    @PostMapping("/admin/prize-pool/requests/{id}/reject")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void rejectRequest(@PathVariable long id,
+                              @RequestHeader(value = "Authorization", required = false) String auth) {
+        pool.resolveRequest(id, false, auth);
+    }
 }

@@ -71,6 +71,10 @@ jobs:
             }
           }
           assert.notEqual(shareLobby("cars").imageUrl, shareLobby("events").imageUrl);
+          // 满员时不能再出现「差 0 人」这类自相矛盾的文案。
+          const fullCar = { id: 3, title: "满员车队", capacity: 8, memberCount: 8 };
+          assert.ok(!shareDetail("cars", fullCar, true).title.includes("差 0 人"));
+          assert.ok(!shareDetail("events", event, true).title.includes("还剩 0 席"));
           JS
       - name: Build backend
         run: mvn -B -f backend/pom.xml package
@@ -98,9 +102,11 @@ jobs:
           admin_pid=$!
           trap 'kill "$server_pid" "$admin_pid" 2>/dev/null || true' EXIT
           for attempt in {1..60}; do
-            if curl --fail --silent http://127.0.0.1:8080/api/v1/events > /dev/null \
+            # 接口一律要求登录：匿名探测返回 401 说明玩家端已经起来。
+            if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/v1/events)" = "401" ] \
                && curl --fail --silent http://127.0.0.1:8082/ > /dev/null; then
               python3 backend/scripts/smoke.py
+              JIUGUAN_API=http://127.0.0.1:8080/api/v1 JIUGUAN_ADMIN_API=http://127.0.0.1:8082/api/v1 python3 backend/scripts/initial_prize_source_smoke.py
               python3 backend/scripts/event_smoke.py
               JIUGUAN_ADMIN_API=http://127.0.0.1:8082/api/v1 python3 backend/scripts/moderation_smoke.py
               node backend/scripts/score_socket_smoke.cjs
@@ -171,7 +177,7 @@ jobs:
           nginx_root="$RUNNER_TEMP/nginx"
           trap 'kill "$server_pid" 2>/dev/null || true; sudo nginx -s stop -c "$nginx_root/nginx.conf" 2>/dev/null || true' EXIT
           for attempt in {1..60}; do
-            if curl --fail --silent http://127.0.0.1:8081/api/v1/leaderboards > /dev/null; then break; fi
+            if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8081/api/v1/leaderboards)" = "401" ]; then break; fi
             kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan.log"; exit 1; }
             sleep 1
           done
@@ -250,7 +256,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in {1..60}; do
-            if curl --fail --silent http://127.0.0.1:8083/api/v1/leaderboards > /dev/null; then break; fi
+            if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8083/api/v1/leaderboards)" = "401" ]; then break; fi
             kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan.log"; exit 1; }
             sleep 1
           done
@@ -276,7 +282,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in {1..60}; do
-            if curl --fail --silent http://127.0.0.1:8084/api/v1/leaderboards > /dev/null; then break; fi
+            if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8084/api/v1/leaderboards)" = "401" ]; then break; fi
             kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan-failure.log"; exit 1; }
             sleep 1
           done
@@ -301,7 +307,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in {1..60}; do
-            if curl --fail --silent http://127.0.0.1:8085/api/v1/leaderboards > /dev/null; then break; fi
+            if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8085/api/v1/leaderboards)" = "401" ]; then break; fi
             kill -0 "$server_pid" || { cat "$RUNNER_TEMP/jiuguan-unsub.log"; exit 1; }
             sleep 1
           done

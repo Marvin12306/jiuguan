@@ -52,9 +52,14 @@ nginx -t -c "$work/nginx.conf"
 nginx -c "$work/nginx.conf"
 
 for attempt in {1..30}; do
-  if curl --fail --silent --insecure --noproxy '*' \
+  # 接口一律要求登录，匿名读接口返回 401 也说明请求已经转发到后端。
+  # 命令替换末尾的 || true 不能省：本脚本带 set -e，nginx 还没起来时 curl 连接失败，
+  # 不兜住的话整条赋值会让脚本直接退出，等待重试的循环永远不会执行。
+  code=$(curl --silent --insecure --noproxy '*' \
       --resolve jiuguan.astocklab.com:8443:127.0.0.1 \
-      "$origin/api/v1/leaderboards" > /dev/null; then
+      --output /dev/null --write-out '%{http_code}' \
+      "$origin/api/v1/leaderboards" || true)
+  if [ "$code" = "200" ] || [ "$code" = "401" ]; then
     echo "nginx is proxying $origin"
     exit 0
   fi

@@ -901,6 +901,13 @@ body:not(.admin-view) .live-shell .hall-hero {
 .event-create-form label { min-width:0; align-self:start; }
 .event-create-form :is(input,select,textarea) { min-width:0; }
 .event-create-form label small { color:var(--muted); line-height:1.4; }
+.event-create-form .prize-source-choice { display:grid; gap:8px; }
+.prize-source-choice > div { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.prize-source-choice p { margin:0; font-size:.875rem; line-height:1.55; }
+.event-create-form label[hidden], .prize-source-choice p[hidden] { display:none; }
+@media (max-width:480px) {
+  .prize-source-choice > div { grid-template-columns:minmax(0,1fr); }
+}
 .event-create-form textarea { resize:vertical; }
 .event-create-sidebar .event-template-preview {
   background:#251c2c;
@@ -2191,3 +2198,13 @@ body:not(.admin-view) .live-shell .hall-hero {
   }
   @keyframes relic-polish { 0%,65% { background-position:100% 0; } 95%,100% { background-position:0 0; } }
 }
+
+.event-create-form [data-prize-source][hidden] { display:none !important; }
+.event-create-form .prize-source-choice > div > label,
+[data-form="leaderboard-privacy"] > label,
+.player-shell :is(.pass-owner,.desktop-profile-copy) button.copy-player-name {
+  display:inline-flex; align-items:center; min-height:44px; box-sizing:border-box;
+}
+[data-form="leaderboard-privacy"] > label { cursor:pointer; }
+.player-shell :is(.pass-owner,.desktop-profile-copy) button.copy-player-name { height:auto; }
+.rank-picker[aria-busy="true"] button { cursor:progress; }

@@ -100,11 +100,16 @@
     </select>
 
     <!-- 加行锁，避免两个补位请求抢到同一位候补。 -->
-    <select id="selectWaitlistedCandidate" resultMap="EventCandidateRow">
-        SELECT r.id, u.game_id, u.display_name
+    <sql id="eligibleWaitlist">
         FROM event_registrations r
         JOIN app_users u ON u.id = r.user_id
         WHERE r.event_id = #{eventId} AND r.status = 'waitlisted' AND u.status = 'active' AND u.game_id IS NOT NULL
+    </sql>
+    <select id="hasWaitlistedCandidate" resultType="boolean">
+        SELECT EXISTS(SELECT 1 <include refid="eligibleWaitlist"/>)
+    </select>
+    <select id="selectWaitlistedCandidate" resultMap="EventCandidateRow">
+        SELECT r.id, u.game_id, u.display_name <include refid="eligibleWaitlist"/>
         ORDER BY r.applied_at, r.id
         LIMIT 1
         FOR UPDATE

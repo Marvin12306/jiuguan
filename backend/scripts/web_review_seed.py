@@ -7,12 +7,19 @@ from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from action_snapshot import action_path
+
 base = os.getenv("JIUGUAN_API", "http://127.0.0.1:48363/api/v1")
 prefix = "review" + uuid.uuid4().hex[:6]
 password = "local-review-password"
 
 
 def call(path, method="GET", body=None, token=None, expected=200):
+    path = action_path(path, method, lambda url: call(url, token=token))
+    if path.endswith("/recruitment") and method=="PUT" and "carVersion" not in body:
+        snapshot = call(path.split("/recruitment")[0], token=token)
+        body = {**body,"roundId":snapshot["currentRound"]["id"],"carVersion":snapshot["carVersion"]}
+
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token

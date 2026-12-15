@@ -92,9 +92,9 @@ location ^~ /ws/ {
 | PUT | `/cars/{id}/recruitment` | 队长锁定或重新开放招募，字段为 `locked` |
 | DELETE | `/cars/{id}/members/{playerId}` | 成员退出或队长移除，释放招募名额 |
 | PUT | `/cars/{id}/rounds/{roundId}/players/{playerId}` | 仅在满 8 人且锁车时为本局任意有效成员登记名次，字段为 `rank` |
-| POST | `/cars/{id}/rounds/{roundId}/confirm` | 队长确认整局成绩 |
+| POST | `/cars/{id}/rounds/{roundId}/confirm?snapshot={scorecardVersion}` | 队长确认整局成绩 |
 | POST | `/cars/{id}/rounds/{roundId}/next` | 队长开始下一局 |
-| POST | `/cars/{id}/rounds/{roundId}/disband` | 队长解散并保留名次历史。锁车时不满 8 人的车队无需报分，可直接解散 |
+| POST | `/cars/{id}/rounds/{roundId}/disband?snapshot={scorecardVersion}` | 队长解散并保留名次历史。锁车时不满 8 人的车队无需报分，可直接解散 |
 | GET | `/cars/{id}/history` | 查看已确认战绩 |
 | GET | `/event-rule-templates` | 读取内置单排赛制模板及当前账号的自定义模板 |
 
@@ -102,16 +102,26 @@ location ^~ /ws/ {
 
 | 方法 | 路径 | 功能 |
 |---|---|---|
-| GET / POST | `/events` | 赛事大厅、创建并发布赛事 |
+| GET / POST | `/events` | 赛事大厅、创建并发布赛事。`initialFen` 是初始奖金，`initialPrizeSource` 是来源：`organizer`（默认）、`sponsor`（须带 `initialSponsor`）、`pool` |
 | GET | `/events/{id}` | 比赛说明、报名状态、截至后抽签结果 |
 | GET | `/events/{id}/scores` | 查看当前报分、各轮各桌已确认的单局战绩与累计积分、已结算晋级状态及最终排名 |
-| POST / DELETE | `/events/{id}/registration` | 报名、候补、撤回。正式名额空出时递补最早候补 |
+| POST | `/events/{id}/registration` | 报名、候补 |
+| DELETE | `/events/{id}/registration?snapshot={withdrawalVersion}` | 撤回或弃权，使用赛事详情返回的本人退出版本 |
+| POST | `/events/{id}/scores/desks/{desk}/games/{number}/confirm?snapshot={scorecardVersion}` | 使用成绩页当前桌的版本。后台路径在前面加 `/admin`，版本取自 `scoreboard.desks` |
 | GET / POST | `/events/{id}/sponsors` | 查看可见的赞助记录、登记追加金额 |
 | POST | `/events/{id}/sponsors/{sponsorId}/confirm` | 由主办方确认到账 |
 | POST | `/events/{id}/cancel` | 主办方取消尚未开始报分的赛事，记录公开原因 |
 | POST | `/events/{id}/sponsors/{sponsorId}/refund` | 主办方登记已线下全额退回的追加赞助 |
+| GET | `/events/{id}/prize-sources` | 奖金来源拆分：主办方承诺或赞助商、追加赞助、公共池划拨，以及待运营确认的公共池申请 |
+| GET | `/prize-pool` | 公共奖金池概览、流水和赞助排行 |
+| POST | `/prize-pool/sponsors` | 登记一笔公共池赞助，等待运营确认线下到账 |
+| POST | `/admin/prize-pool/sponsors/{id}/confirm` | 运营确认赞助到账 |
+| POST | `/admin/prize-pool/sponsors/{id}/allocations` | 运营把已到账赞助划拨到指定赛事 |
+| POST | `/admin/prize-pool/requests/{id}/approve`、`/reject` | 运营确认或驳回主办方的公共池划拨申请 |
 
 抽签任务默认每 5 秒扫描一次到期赛事，可通过 `JIUGUAN_DRAW_INTERVAL_MS` 调整。名单冻结、随机分桌和结果发布使用同一事务。人数不足时保存名单并显示待处理。本次已接入逐局录分、主办方整局确认、同分晋级、后续轮次抽签和决赛公示。已支持奖金和实物方案、开赛前锁定与赛后发放登记。支持取消尚未开始报分的赛事和登记线下全额退款。已接入平台举报和成绩异议处理。成绩更正、截图上传及其他平台模块待接入。
+
+初始奖金来源有三种：主办方承诺和标注赞助商在发布时直接计入奖池，区别只在是否展示赞助商名称；公共奖金池是社群资金，主办方发布时只记一笔申请，运营确认后才从奖金池扣款并计入赛事，余额不足时确认失败、申请保持待处理。运营自己创建赛事时直接从公共池划拨，余额不足则整个发布回滚。赛事取消时，待处理的申请自动关闭，已划拨的金额退回公共池。系统只做登记，不收款。
 
 ### 奖励接口
 
@@ -150,3 +160,9 @@ python3 scripts/event_smoke.py
 `scripts/` 下还有这些脚本：`moderation_smoke.py` 验证举报与成绩异议，需要用 `JIUGUAN_ADMIN_API` 指向管理端；`score_socket_smoke.cjs` 验证 WebSocket 推送；`nginx_e2e_smoke.cjs` 验证 nginx 反代行为，需要先用 `nginx_e2e.sh` 起一个用仓库 `deploy/nginx` 配置的反代；`wechat_reminder_smoke.cjs`、`wechat_reminder_failure_smoke.cjs` 与 `wechat_reminder_unsubscribed_smoke.cjs` 分别验证微信订阅提醒的成功路径、失败路径（token 失效、授权保留、失败后可重订）和未订阅者不收到提醒，需要另起一个把 `JIUGUAN_WECHAT_API_ORIGIN` 指向本地 mock 的玩家端实例，并提供 `JIUGUAN_TEST_MYSQL`、`WECHAT_MOCK_PORT`，以及 `JIUGUAN_TEST_SOCKET`（本地）或 `JIUGUAN_TEST_MYSQL_HOST` 等 TCP 参数（CI）。
 
 CI 在 `.github/workflows/event-regression.yml` 里分三个 job 跑：`event-regression` 跑前四个脚本，`nginx-proxy` 跑 nginx 反代验证，`wechat-reminder` 跑三个微信脚本。三个微信脚本都要把 `JIUGUAN_DRAW_INTERVAL_MS` 调小，默认 5s 超过脚本的等待窗口会假失败。
+
+### 操作版本与并发确认
+
+车队详情返回整局的 `scorecardVersion`，赛事按桌返回同名字段。单名次编辑仍使用原来的 `version`。点击确认、解散或退出时，先保存页面当前展示的操作版本，再弹出确认框。提交时将该值作为 `snapshot` 查询参数，禁止在用户确认后临时获取最新版本覆盖旧值。服务端锁定车队或赛事后再次比对。发生 409 时刷新详情，由用户重新核对，禁止自动重放写请求。已完成的幂等操作不重复结算。
+
+发布时需要协调网页、小程序与接口版本。缺少操作版本的旧客户端无法执行受保护的写操作，需更新客户端。定时确认仍在数据库锁内根据最新成绩和截止时间判断。

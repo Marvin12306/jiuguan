@@ -51,7 +51,8 @@ def create_event(title):
 _, _, donor = create_user("donor")
 admin_user, credentials, owner = create_user("operator")
 subprocess.run(["mysql","--no-defaults","-uroot","--socket="+os.environ["JIUGUAN_TEST_SOCKET"],
-                "jiuguan","-e",f"UPDATE app_users SET is_platform_admin=1 WHERE id={int(admin_user['id'])}"],check=True)
+                os.environ.get("JIUGUAN_TEST_DB_NAME","jiuguan"),
+                "-e",f"UPDATE app_users SET is_platform_admin=1 WHERE id={int(admin_user['id'])}"],check=True)
 operator = call("/auth/login", "POST", credentials, api=admin)["token"]
 admin_path = "/admin/prize-pool"
 call(admin_path, token=owner, status=401, api=admin)
@@ -61,23 +62,23 @@ call("/prize-pool/sponsors","POST",donation,status=401)
 for _ in range(2):
     call("/prize-pool/sponsors","POST",donation,donor,204)
 call("/prize-pool/sponsors","POST",{**donation,"amountFen":50001},donor,409)
-assert call("/prize-pool")["entries"] == []
+assert call("/prize-pool",token=owner)["entries"] == []
 assert call("/prize-pool",token=donor)["entries"][0]["kind"] == "registered"
 initial = call(admin_path,token=operator,api=admin)
 assert len(initial["donations"]) == 1 and initial["availableFen"] == 0
 assert initial["statistics"]["pending"] == {"amountFen":50000,"count":1}
-assert call("/prize-pool")["statistics"]["pending"] is None
+assert call("/prize-pool",token=owner)["statistics"]["pending"] is None
 donation_id = initial["donations"][0]["id"]
 donation_path = admin_path+"/sponsors/"+donation_id
 event = create_event("公共池拨款赛事")
 other = create_event("公共池并发赛事")
 assert {row["id"] for row in call("/prize-pool",token=donor)["events"]} == {event, other}
-assert call("/prize-pool")["events"] == []
+call("/prize-pool",status=401)
 alloc = {"eventId":event,"amountFen":30000,"requestKey":"initial"}
 call(donation_path+"/allocations","POST",alloc,operator,409,admin)
 for _ in range(2):
     call(donation_path+"/confirm","POST",token=operator,status=204,api=admin)
-public = call("/prize-pool")
+public = call("/prize-pool",token=owner)
 assert public["availableFen"] == 50000 and public["entries"][0]["name"] == "匿名赞助"
 assert public["entries"][0]["note"] is None and public["entries"][0]["operator"] is None
 
@@ -89,31 +90,32 @@ winner = event if results[0] == 204 else other
 winning_request = alloc if results[0] == 204 else {**alloc,"eventId":other,"requestKey":"concurrent"}
 call(donation_path+"/allocations","POST",winning_request,operator,204,admin)
 call(donation_path+"/allocations","POST",{**winning_request,"amountFen":29999},operator,409,admin)
-assert call("/prize-pool")["availableFen"] == 20000
-assert call("/prize-pool")["statistics"] == {
+assert call("/prize-pool",token=owner)["availableFen"] == 20000
+assert call("/prize-pool",token=owner)["statistics"] == {
     "confirmedCount":1,"allocatedFen":30000,"supportedEvents":1,"returnedFen":0,"pending":None}
 event_path = "/events/"+winner
 sponsor = {"requestKey":"event-sponsor","amountFen":500,"anonymous":False}
 call(event_path+"/sponsors","POST",sponsor,donor,204)
-assert call("/prize-pool")["availableFen"] == 20000
+assert call("/prize-pool",token=owner)["availableFen"] == 20000
 sponsor_id = next(item["id"] for item in call(event_path+"/sponsors",token=owner) if item["status"]=="pending")
 call(event_path+"/sponsors/"+sponsor_id+"/confirm","POST",token=owner,status=204)
-assert call(event_path+"/prize-sources") == {"initialFen":1000,"additionalFen":500,"communityFen":30000}
-assert call(event_path)["event"]["poolFen"] == 31500
+assert call(event_path+"/prize-sources",token=owner) == {"initialFen":1000,"additionalFen":500,"communityFen":30000,
+                                            "initialSponsor":None,"pendingFen":0}
+assert call(event_path,token=owner)["event"]["poolFen"] == 31500
 call(event_path+"/rewards","POST",{"rank":1,"kind":"cash","amountFen":31500},owner,204)
 call(event_path+"/rewards/lock","POST",token=owner,status=204)
 assert {row["id"] for row in call("/prize-pool",token=donor)["events"]} == ({event, other} - {winner})
 call(donation_path+"/allocations","POST",{**winning_request,"requestKey":"locked","amountFen":1},operator,409,admin)
 for _ in range(2):
     call("/admin/events/"+winner+"/cancel","POST",{"reason":"测试取消退回"},operator,204,admin)
-assert call("/prize-pool")["availableFen"] == 50000
-assert call(event_path+"/prize-sources")["communityFen"] == 0
-assert call(event_path)["event"]["poolFen"] == 1500
+assert call("/prize-pool",token=owner)["availableFen"] == 50000
+assert call(event_path+"/prize-sources",token=owner)["communityFen"] == 0
+assert call(event_path,token=owner)["event"]["poolFen"] == 1500
 
 remaining = other if winner == event else event
 call(donation_path+"/allocations","POST",{"eventId":remaining,"amountFen":10000,"requestKey":"reuse"},operator,204,admin)
 call("/events/"+remaining+"/cancel","POST",{"reason":"主办方取消"},owner,204)
-public = call("/prize-pool")
+public = call("/prize-pool",token=owner)
 assert public["availableFen"] == 50000
 assert public["statistics"] == {
     "confirmedCount":1,"allocatedFen":0,"supportedEvents":0,"returnedFen":40000,"pending":None}

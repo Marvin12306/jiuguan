@@ -85,6 +85,7 @@ export function bindRankPicker(root, { canPick, onPick }) {
         errorMessage.hidden = true;
         errorMessage.textContent = "";
         picker.dataset.saving = "true";
+        picker.setAttribute("aria-busy","true");
         feedback.textContent = clear ? "正在取消名次…" : `正在保存第 ${rank} 名…`;
         try {
           await write();
@@ -95,6 +96,7 @@ export function bindRankPicker(root, { canPick, onPick }) {
           throw error;
         } finally {
           delete picker.dataset.saving;
+          picker.removeAttribute("aria-busy");
           feedback.textContent = idleFeedback;
         }
       }

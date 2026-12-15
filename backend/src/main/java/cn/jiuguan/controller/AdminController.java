@@ -65,8 +65,9 @@ public class AdminController {
     @PostMapping("/events/{id}/scores/desks/{desk}/games/{number}/confirm")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void confirmEventGame(@PathVariable long id, @PathVariable long desk, @PathVariable int number,
+                                 @RequestParam(value = "snapshot", required = false) String snapshot,
                                  @RequestHeader(value = "Authorization", required = false) String auth) {
-        admin.confirmEventGame(id, desk, number, auth);
+        admin.confirmEventGame(id, desk, number, auth, snapshot);
     }
 
     @PostMapping("/events/{id}/scores/desks/{desk}/seats/{seat}/replace")

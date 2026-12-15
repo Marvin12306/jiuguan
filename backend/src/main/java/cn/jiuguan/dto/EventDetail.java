@@ -21,4 +21,7 @@ public record EventDetail(
     Map<Integer, Instant> roundStartsAt,
     boolean canEditRoundSchedule,
     EventSeating seating,
-    boolean reserveInvitationsOpen) {}
+    boolean reserveInvitationsOpen,
+    Withdrawal withdrawal, String withdrawalVersion) {
+    public record Withdrawal(boolean allowed, String label, String message) {}
+}

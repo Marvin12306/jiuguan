@@ -36,6 +36,21 @@ public interface CarSessionMapper extends BaseMapper<CarSession> {
     /** 只锁行、不取字段，用于和上下车、锁车串行化。 */
     Long lockById(@Param("id") long id);
 
+    @org.apache.ibatis.annotations.Select("""
+        SELECT COALESCE(MAX(id),0) FROM audit_events
+        WHERE car_id=#{id} AND action NOT IN ('car.rank_reported','car.rank_cleared')
+        """)
+    String rosterVersion(long id);
+
+    @org.apache.ibatis.annotations.Select("""
+        SELECT EXISTS(SELECT 1 FROM audit_events
+          WHERE object_type='car_round_player' AND action='car.rank_reported'
+            AND object_key LIKE CONCAT(#{round},':%'))
+          OR EXISTS(SELECT 1 FROM car_round_players
+            WHERE round_id=#{round} AND excluded_at IS NULL AND reported_at IS NOT NULL)
+        """)
+    boolean hasScores(long round);
+
     CarRefreshRow selectRefreshVersion(@Param("id") long id);
 
     /** 招募未满且连续 30 分钟没有成员变动的车队。 */
@@ -47,6 +62,11 @@ public interface CarSessionMapper extends BaseMapper<CarSession> {
     int updateRecruitment(@Param("id") long id, @Param("status") String status);
 
     int updateStatus(@Param("id") long id, @Param("status") String status);
+
+    /** 队长下车后转移权限；旧队长条件不匹配时返回 0，调用方回滚本次下车。 */
+    int transferCaptain(@Param("id") long id,
+                        @Param("oldCaptain") long oldCaptain,
+                        @Param("newCaptain") long newCaptain);
 
     int touchRecruitmentActivity(@Param("id") long id);
 

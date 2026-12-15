@@ -11,6 +11,8 @@ from threading import Barrier
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from action_snapshot import action_path
+
 schema = os.environ["JIUGUAN_TEST_DB_NAME"]
 assert schema.startswith("jg_achievement_")
 socket = os.environ["JIUGUAN_TEST_SOCKET"]
@@ -25,6 +27,11 @@ def sql(statement):
 
 
 def request(path, method="GET", token=None, data=None, expected=200, *, port=player_port):
+    path = action_path(path, method, lambda url: request(url, token=token, port=port))
+    if path.endswith("/recruitment") and method=="PUT" and "carVersion" not in data:
+        snapshot = request(path.split("/recruitment")[0], token=token)
+        data = {**data,"roundId":snapshot["currentRound"]["id"],"carVersion":snapshot["carVersion"]}
+
     headers = {"Content-Type":"application/json"}
     if token:
         headers["Authorization"] = "Bearer "+token
@@ -52,9 +59,11 @@ def eventually(fn, timeout=12):
     raise AssertionError("condition timed out")
 
 
-def wait_ready(port, path="/cars", ready_status=200):
+def wait_ready(port, path="/cars", ready_status=(200, 401)):
+    """旧版实例没有统一登录校验，匿名读 /cars 返回 200；新版一律返回 401。两种都算服务已就绪。"""
+    ready = ready_status if isinstance(ready_status, tuple) else (ready_status,)
     try:
-        return request(path,expected=(ready_status,502,503),port=port)==ready_status
+        return request(path,expected=ready+(502,503),port=port) in ready
     except (URLError, TimeoutError):
         return False
 
@@ -267,7 +276,7 @@ with tempfile.TemporaryDirectory(prefix="jg-ach-regression-") as output:
                 holder.stdin.close()
                 holder.wait(timeout=6)
             eventually(lambda: streak(0,"wins")==6 and streak(7,"eighths")==6)
-            view=request(car_path)
+            view=request(car_path,token=tokens[0])
             assert view["currentRound"]["status"]=="confirmed"
             if view["car"]["status"]!="disbanded":
                 request(round_path+"/disband","POST",tokens[0],expected=204)

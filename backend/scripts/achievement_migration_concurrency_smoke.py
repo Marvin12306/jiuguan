@@ -7,6 +7,7 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 source = (Path(__file__).resolve().parents[1]
@@ -23,13 +24,18 @@ def sql(schema, statement):
 
 
 def ready(port, app):
+    """服务就绪探测。接口一律要求登录，所以匿名读 /cars 返回 401 也算已经起来。"""
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         assert app.poll() is None, f"server on port {port} exited"
         try:
             with urlopen(f"http://127.0.0.1:{port}/api/v1/cars", timeout=1) as response:
-                if response.status == 200:
+                if response.status in (200, 401):
                     return
+        except HTTPError as error:
+            if error.code == 401:
+                return
+            time.sleep(.1)
         except OSError:
             pass
         time.sleep(.1)

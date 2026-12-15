@@ -27,7 +27,7 @@
     </select>
 
     <select id="selectRows" resultMap="EventSponsorRow">
-        SELECT s.id, IF(s.public_anonymous, '匿名赞助人', u.display_name) AS name,
+        SELECT s.id, COALESCE(NULLIF(TRIM(s.sponsor_label), ''), IF(s.public_anonymous, '匿名赞助人', u.display_name)) AS name,
                s.amount_fen, s.status, s.kind
         FROM event_sponsorships s
         JOIN app_users u ON u.id = s.submitted_by
@@ -37,8 +37,8 @@
     </select>
 
     <insert id="insertInitial">
-        INSERT INTO event_sponsorships(event_id, kind, submitted_by, amount_fen, status, request_key, confirmed_by, confirmed_at)
-        VALUES (#{eventId}, 'initial', #{actor}, #{amountFen}, 'confirmed', 'initial', #{actor}, UTC_TIMESTAMP(6))
+        INSERT INTO event_sponsorships(event_id, kind, submitted_by, sponsor_label, amount_fen, status, request_key, confirmed_by, confirmed_at)
+        VALUES (#{eventId}, 'initial', #{actor}, #{sponsorLabel,jdbcType=VARCHAR}, #{amountFen}, 'confirmed', 'initial', #{actor}, UTC_TIMESTAMP(6))
     </insert>
 
     <update id="confirm">

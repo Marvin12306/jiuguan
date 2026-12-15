@@ -86,6 +86,7 @@ public class EventService {
     private final EventRuleVersionMapper ruleVersions;
     private final EventSponsorshipMapper sponsorships;
     private final CommunityPrizePoolMapper communityPool;
+    private final CommunityPrizePoolService communityPoolService;
     private final EventReserveInvitationMapper reserveInvitations;
     private final EventDrawViewMapper drawViews;
     private final AuditEventMapper audits;
@@ -102,6 +103,7 @@ public class EventService {
     public EventService(EventMapper events, EventRegistrationMapper registrations,
                         EventRuleVersionMapper ruleVersions, EventSponsorshipMapper sponsorships,
                         CommunityPrizePoolMapper communityPool,
+                        CommunityPrizePoolService communityPoolService,
                         EventReserveInvitationMapper reserveInvitations, EventDrawViewMapper drawViews,
                         AuditEventMapper audits, AppUserMapper users, AccountService accounts,
                         EventTemplateService templates, EventTeamService teams, EventScoreService scores,
@@ -112,6 +114,7 @@ public class EventService {
         this.ruleVersions = ruleVersions;
         this.sponsorships = sponsorships;
         this.communityPool = communityPool;
+        this.communityPoolService = communityPoolService;
         this.reserveInvitations = reserveInvitations;
         this.drawViews = drawViews;
         this.audits = audits;
@@ -152,7 +155,7 @@ public class EventService {
         return new EventRefreshVersion(row.revision(), row.status(), row.signupOpen(), row.started(), row.roundReady());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public EventDetail detail(long id, String authorization) {
         EventView event = requireSummary(id);
         Long actor = authorization == null ? null : accounts.requirePlayer(authorization).id();
@@ -164,6 +167,7 @@ public class EventService {
         List<EventTable> tables = rounds.isEmpty() ? List.of() : rounds.getFirst().tables();
         String cancellation = event.status().equals("cancelled") ? events.selectCancellationReason(id) : null;
         List<EventRegistrantRow> registrantRows = registrations.selectRegistrants(id);
+        var policy = withdrawal(id, event, actor, mine);
         return new EventDetail(event, mine, issue, cancellation, tables, rounds,
             registrantRows.stream()
                 .map(row -> new EventRegistrant(row.displayName(), row.status(), row.playerId())).toList(),
@@ -172,7 +176,22 @@ public class EventService {
             event.teamSize() == null ? List.of() : teamStandings(id),
             canEdit, editVersion(event), roundSchedule.times(id),
             roundSchedule.canEdit(actor, event.status(), Long.parseLong(event.organizerId())), seating.view(id, actor),
-            events.isReserveWindowOpen(id));
+            events.isReserveWindowOpen(id), policy, policy == null ? null : withdrawalVersion(id, actor, policy));
+    }
+
+    private String withdrawalVersion(long id, long actor, EventDetail.Withdrawal policy) {
+        return ActionSnapshot.digest(registrations.withdrawalState(id, actor) + "|" + policy);
+    }
+
+    private EventDetail.Withdrawal withdrawal(long id, EventView event, Long actor, String mine) {
+        if (actor == null || !WITHDRAWABLE_STATUS.contains(event.status())) return null;
+        if ("waitlisted".equals(mine))
+            return new EventDetail.Withdrawal(true, "取消候补", "退出后将失去当前候补顺位。");
+        if (!"confirmed".equals(mine)) return null;
+        if (List.of("drawn", "running").contains(event.status())) return scores.withdrawalPolicy(id, actor);
+        if ("registration_open".equals(event.status()) && event.signupClosesAt().isAfter(java.time.Instant.now()))
+            return new EventDetail.Withdrawal(true, "取消报名", "名额将释放，如有候补将按顺序补位。");
+        return new EventDetail.Withdrawal(true, "弃权", "退出后将失去本场参赛资格，报名已截止。");
     }
 
     private List<EventTeamStanding> teamStandings(long id) {
@@ -217,7 +236,8 @@ public class EventService {
 
     @Transactional
     public EventDetail create(EventCreate input, String authorization) {
-        long actor = accounts.requireGameId(authorization).id();
+        Player creator = accounts.requireGameId(authorization);
+        long actor = creator.id();
         boolean instant = Boolean.TRUE.equals(input.instantEvent()) || input.startsAt() == null;
         Instant now = Instant.now();
         Instant opens = input.signupOpensAt();
@@ -278,13 +298,34 @@ public class EventService {
         ruleVersions.insertFromTemplate(version);
         events.activateRuleVersion(event.getId(), version.getId());
 
-        if (input.initialFen() != null && input.initialFen() > 0) {
-            sponsorships.insertInitial(event.getId(), actor, input.initialFen());
-        }
+        recordInitialPrize(event.getId(), creator, input);
         if (input.roundStartsAt() != null && !input.roundStartsAt().isEmpty())
             roundSchedule.replace(event.getId(), actor, input.roundStartsAt());
         audit(event.getId(), actor, "event.published", event.getId());
         return detail(event.getId(), authorization);
+    }
+
+    /**
+     * 登记初始奖金及其来源。
+     *
+     * <p>主办方承诺和标注赞助商都直接记为已确认，区别只在是否写赞助商名称；
+     * 公共奖金池涉及社群资金，交给 {@link CommunityPrizePoolService} 按操作者权限
+     * 直接划拨或记为待运营确认的申请。金额为零时不记任何来源。
+     */
+    private void recordInitialPrize(long eventId, Player creator, EventCreate input) {
+        long amount = input.initialFen() == null ? 0 : input.initialFen();
+        if (amount <= 0) return;
+        String source = input.initialPrizeSource() == null ? "organizer" : input.initialPrizeSource();
+        switch (source) {
+            case "organizer" -> sponsorships.insertInitial(eventId, creator.id(), amount, null);
+            case "sponsor" -> {
+                String label = input.initialSponsor() == null ? "" : input.initialSponsor().strip();
+                if (label.isEmpty()) throw badRequest("选择标注赞助商时须填写赞助商名称");
+                sponsorships.insertInitial(eventId, creator.id(), amount, label);
+            }
+            case "pool" -> communityPoolService.fundInitial(eventId, amount, creator);
+            default -> throw badRequest("初始奖金来源无效");
+        }
     }
 
     @Transactional
@@ -408,12 +449,17 @@ public class EventService {
     }
 
     @Transactional
-    public void withdraw(long id, String authorization) {
+    public void withdraw(long id, String authorization, String snapshot) {
         long actor = accounts.requirePlayer(authorization).id();
         LockedEvent event = lock(id);
         if (!WITHDRAWABLE_STATUS.contains(event.status())) throw conflict("当前赛事状态不可弃权");
         String previous = registration(id, actor);
         if (!"confirmed".equals(previous) && !"waitlisted".equals(previous)) return;
+        if (snapshot == null || snapshot.isBlank()) throw conflict("请更新小程序或刷新网页后再操作");
+        var policy = withdrawal(id, requireSummary(id), actor, previous);
+        if (policy == null || !withdrawalVersion(id, actor, policy).equals(snapshot))
+            throw conflict("报名状态或赛程已变化，未执行退出，请重新核对");
+        if (!policy.allowed()) throw conflict(policy.message());
         if ("confirmed".equals(previous) && List.of("drawn", "running").contains(event.status())) {
             // 已分桌的确认选手走座位弃权，座位和成绩由成绩模块处理。
             scores.withdrawFromDraw(id, actor);
@@ -515,6 +561,8 @@ public class EventService {
         if (!CANCELLABLE_STATUS.contains(event.status()))
             throw conflict("已有正式成绩的赛事无法直接取消");
         int closed = sponsorships.rejectPendingAdditional(id);
+        communityPool.rejectPendingRequests(id, actor);
+        communityPool.lockPool();
         communityPool.returnForCancellation(id, actor, reason.strip());
         events.updateStatus(id, "cancelled");
         audits.insertEventCancelled(actor, id, Long.toString(id), reason.strip(), closed);

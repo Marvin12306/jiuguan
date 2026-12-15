@@ -4,6 +4,7 @@ import cn.jiuguan.common.Player;
 import cn.jiuguan.common.DrawEntry;
 import cn.jiuguan.EventScoreSocket;
 import cn.jiuguan.common.Problems;
+import cn.jiuguan.dto.EventDetail.Withdrawal;
 import cn.jiuguan.dto.EventScoreDesk;
 import cn.jiuguan.dto.EventScoreGameResult;
 import cn.jiuguan.dto.EventScoreReport;
@@ -171,11 +172,12 @@ public class EventScoreService {
                         editing && canEdit, raw.userId() == actor,
                         onCheck.contains(raw.registration()), occupied, raw.teamName(), raw.captain());
                 }).toList();
-                boolean canReplace = organizer && !awaitingSeats && REPORTABLE_STATE.contains(event.state()) && !complete
+                boolean canReplace = organizer && REPORTABLE_STATE.contains(event.state()) && !complete
                     && roundReplacement && !games.hasStartedReporting(desk);
                 boolean canConfirm = editing && managesTable;
                 return new EventScoreDesk(Long.toString(desk), table.number(), next, complete, waiting, editing,
-                    atTable, canReplace, canConfirm, seatViews);
+                    atTable, canReplace, canConfirm, seatViews,
+                    canConfirm ? ActionSnapshot.desk(desk, next, tableSeats) : null);
             }).toList();
         }
         List<EventScoreResult> results = stages.selectFinalResults(id).stream()
@@ -193,7 +195,7 @@ public class EventScoreService {
     /** 读取当前成绩；带版本号的客户端在版本落后时直接拒绝。 */
     private Integer currentRank(long game, long seat, Long expected) {
         var state = games.scoreState(game, seat);
-        if (expected != null && (state == null ? 0L : state.version()) != expected)
+        if (expected == null || (state == null ? 0L : state.version()) != expected)
             throw conflict("成绩已变动，请刷新后重新选择");
         return state == null ? null : state.rank();
     }
@@ -292,7 +294,7 @@ public class EventScoreService {
     }
 
     @Transactional
-    public void confirm(long id, long desk, int number, String authorization) {
+    public void confirm(long id, long desk, int number, String authorization, String snapshot) {
         long actor = accounts.requirePlayer(authorization).id();
         EventStateRow event = event(id, true);
         if (!accounts.canManageEvent(actor, event.organizer()) && !seats.isCaptain(desk, id, actor))
@@ -301,6 +303,9 @@ public class EventScoreService {
         Long game = games.selectOpenGame(desk, number);
         if (game == null) throw conflict("本局尚未报分");
         if (!games.isScorecardComplete(game, desk)) throw conflict("全员名次齐全且没有重复后才能确认");
+        if (snapshot == null || snapshot.isBlank()) throw conflict("请更新小程序或刷新网页后再操作");
+        if (!ActionSnapshot.desk(desk, number, seats.selectSeats(List.of(desk))).equals(snapshot))
+            throw conflict("本桌成绩已变化，请刷新后重新核对");
         achievements.confirmEvent(game, actor);
         audits.insertGameConfirmedAudit(id, actor, Long.toString(game));
         socket.changedAfterCommit("events", id);
@@ -392,12 +397,53 @@ public class EventScoreService {
         return vacateSeat(id, desk, seat, actor, event, false);
     }
 
+    // 详情读取不锁候补队列。提交时仍在事务内重新校验桌位、报分和实际递补人。
+    Withdrawal withdrawalPolicy(long id, long actor) {
+        var current = stage(id).orElse(null);
+        var assignment = seats.selectCurrentAssignment(id, actor);
+        if (current == null) return new Withdrawal(false, "弃权", "当前没有可退出的轮次。");
+        if (assignment == null) {
+            Long draw = current.number() == 1 && seating.awaitingSeats(current.id())
+                ? seating.publishedDraw(current.id()) : null;
+            if (draw == null || seating.registration(draw, actor) == null || seating.reportingStarted(draw))
+                return new Withdrawal(false, "弃权", "当前轮次没有可退出的席位。");
+        } else if (games.hasStartedReporting(assignment.desk())) {
+            return new Withdrawal(false, "弃权", "本桌已开始报分，无法自行弃权。如有突发情况请联系主办方。");
+        }
+        if (current.number() > 1) {
+            if (events.isTeamAdvancement(id))
+                return new Withdrawal(false, "弃权", "按团队总分晋级后需整队递补，请联系主办方。");
+            return new Withdrawal(true, "弃权", "按上一轮全场淘汰选手总积分及同分规则顺延，再使用受邀候补。无人可补时保留席位。");
+        }
+        if (seats.hasWaitlistedCandidate(id))
+            return new Withdrawal(true, "弃权", "退出后由首轮候补按顺序补位，你将失去本场参赛资格。");
+        if (assignment == null || event(id, false).started() || current.advanceTotal() != null
+            || !seats.canVacateWithoutCandidate(assignment.desk(), id))
+            return new Withdrawal(false, "弃权", "暂无有效候补，请联系主办方安排补位。");
+        return new Withdrawal(true, "弃权", "暂无候补，退出后本桌人数将减少。");
+    }
+
     /** 已分桌的选手自行弃权：找最新一轮的桌位，再走同一套补位逻辑。 */
     @Transactional
     public void withdrawFromDraw(long id, long actor) {
         EventStateRow state = event(id, true);
         var assignment = seats.selectCurrentAssignment(id, actor);
-        if (assignment == null) throw conflict("未找到当前轮可弃权的桌位");
+        if (assignment == null) {
+            var current = stage(id).orElseThrow(() -> conflict("未找到当前轮次"));
+            if (current.number()!=1 || !REPORTABLE_STATE.contains(state.state()) || !seating.awaitingSeats(current.id()))
+                throw conflict("未找到当前轮可弃权的桌位");
+            Long draw = seating.publishedDraw(current.id());
+            Long registration = draw == null ? null : seating.registration(draw, actor);
+            if (registration == null || seating.reportingStarted(draw)) throw conflict("当前无法弃权");
+            var replacement = seats.selectWaitlistedCandidate(id);
+            if (replacement == null) throw conflict("暂无有效候补，请联系主办方邀请补位");
+            seats.removeRegistration(registration);
+            seats.confirmCandidate(registration, replacement.id());
+            seats.insertDrawEntry(draw, id, replacement.id(), replacement.gameId());
+            audits.insertEventAction(actor, id, "event.registration_withdrawn", Long.toString(registration));
+            socket.changedAfterCommit("events", id);
+            return;
+        }
         vacateSeat(id, assignment.desk(), assignment.seat(), actor, state, true);
     }
 
@@ -472,7 +518,7 @@ public class EventScoreService {
         if ((requireStarted && !state.started()) || !REPORTABLE_STATE.contains(state.state()))
             throw conflict("当前赛事不能报分");
         EventStageRow current = stage(event).orElseThrow(() -> conflict("赛事尚未分桌"));
-        if (seating.awaitingSeats(current.id())) throw conflict("本轮还有选手未入座");
+        if (requireStarted && seating.awaitingSeats(current.id())) throw conflict("本轮还有选手未入座");
         if (requireStarted && current.scheduledStart() != null
             && current.scheduledStart().toInstant(ZoneOffset.UTC).isAfter(Instant.now()))
             throw conflict("本轮尚未到开赛时间");

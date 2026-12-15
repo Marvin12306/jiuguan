@@ -113,7 +113,7 @@ async function run() {
   const subscribe = id => call(reminder(id),"POST",{},host.token,204);
   const disband = async id => {
     const detail = await call("/cars/"+id,"GET",undefined,host.token);
-    await call("/cars/"+id+"/rounds/"+detail.currentRound.id+"/disband","POST",{},host.token,204);
+    await call("/cars/"+id+"/rounds/"+detail.currentRound.id+"/disband?snapshot="+detail.scorecardVersion,"POST",{},host.token,204);
   };
 
   console.log("=== 1. token 接口失败时是否消耗订阅授权 ===");
