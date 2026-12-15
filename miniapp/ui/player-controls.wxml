@@ -1,20 +1,28 @@
 <template name="belowMaoFeather">
   <view wx:if="{{earned}}" class="below-mao-feather" role="img" aria-label="毛之下成就"></view>
 </template>
-<template name="driverEmblem"><view class="achievement-emblem" aria-hidden="true"><view class="driver-wheel"></view></view></template>
+<template name="driverEmblem">
+  <image class="driver-art" src="/assets/tavern-driver.svg" mode="aspectFit" aria-hidden="true" />
+</template>
+<template name="sponsorArt">
+  <image wx:if="{{place === 1 || place === 2 || place === 3}}" class="sponsor-art"
+    src="/assets/tavern-{{place === 1 ? 'sycee' : place === 2 ? 'silver' : 'copper'}}.svg" mode="aspectFit"
+    aria-label="赞助商 · {{place === 1 ? '金元宝' : place === 2 ? '银锭' : '铜板'}}" />
+</template>
+<template name="nameOrnaments">
+  <template is="belowMaoFeather" data="{{earned:badges.belowMao}}" />
+  <template is="sponsorArt" data="{{place:badges.sponsorPlace}}" />
+</template>
 <template name="streakEmblem">
   <view class="achievement-emblem" aria-hidden="true">
     <image wx:if="{{kind === 'eighths'}}" class="eighths-rays" src="/assets/eighths-rays-{{tier}}.png" mode="aspectFit" aria-hidden="true" />
-    <image wx:elif="{{kind === 'wins'}}" class="solar-rays" src="/assets/crown-rays-{{tier}}.png" aria-hidden="true" />
-  </view>
-</template>
-<template name="sponsorAchievement">
-  <view wx:if="{{place}}" class="achievement-badge sponsor sponsor-place-{{place}}">
-    <text>赞助商 · {{place === 1 ? '金元宝' : place === 2 ? '银锭' : '铜板'}}</text>
+    <block wx:elif="{{kind === 'wins'}}">
+      <image class="solar-rays" src="/assets/tavern-sun-{{tier === 5 ? 'corona' : tier}}.svg" mode="aspectFit" aria-hidden="true" />
+      <image wx:if="{{tier === 5}}" class="solar-front" src="/assets/tavern-sun-5.svg" mode="aspectFit" aria-hidden="true" />
+    </block>
   </view>
 </template>
 <template name="achievementBadges">
-  <template wx:if="{{badges.sponsorPlace}}" is="sponsorAchievement" data="{{place:badges.sponsorPlace}}" />
   <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><template is="streakEmblem" data="{{kind:'wins',tier:badges.wins}}" /><text>{{badges.wins}}连冠</text></view>
   <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><template is="streakEmblem" data="{{kind:'eighths',tier:badges.eighths}}" /><text>{{badges.eighths}}连八</text></view>
   <template wx:if="{{!compact}}" is="achievementBackdrop" data="{{badges:badges}}" />
@@ -42,6 +50,7 @@
     <button wx:for="{{options}}" wx:key="rank" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || busy}}"
       data-desk="{{desk}}" data-game="{{game}}" data-round="{{roundId}}" data-version="{{version}}" data-player="{{player}}" data-rank="{{item.rank}}" data-clear="{{item.selected ? 'yes' : 'no'}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名 {{item.owner || ''}}{{item.selected ? '，再次点击取消' : item.blocked ? '，已占用' : ''}}">{{item.rank}}<text wx:if="{{item.selected}}" class="rank-selection-mark" aria-hidden="true">✓</text><text wx:if="{{item.blocked}}" class="rank-owner">{{item.owner || '已占用'}}</text></button>
   </view>
+  <text wx:if="{{rankPending}}" class="muted">{{rankPending}}</text>
   <text wx:if="{{rankError}}" class="error" role="alert">{{rankError}}</text>
 </template>
 <template name="copyablePlayerName">

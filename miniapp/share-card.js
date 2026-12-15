@@ -19,7 +19,7 @@ function shareDetail(kind, record, canInvite) {
   if (canInvite) {
     line = isEvent
       ? (remaining ? `还剩 ${remaining} 席，想吃鸡先报名` : "正席坐满了，候补席还有戏")
-      : `差 ${remaining} 人，鲍勃在擦桌子`;
+      : (remaining ? `差 ${remaining} 人，鲍勃在擦桌子` : "车满员了，鲍勃已经开席");
   }
   const title = Array.from(record.title);
   const name = title.length>22 ? title.slice(0,21).join("")+"…" : title.join("");

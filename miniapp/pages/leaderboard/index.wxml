@@ -33,7 +33,7 @@
           <template is="achievementBackdrop" data="{{badges:item.badges}}" />
           <text>{{item.rank}}</text>
           <view class="board-player">
-            <view>{{item.name}}<template is="belowMaoFeather" data="{{earned:item.badges.belowMao}}" /><text wx:if="{{item.mine}}" class="tag"> · 我</text></view>
+            <view>{{item.name}}<template is="nameOrnaments" data="{{badges:item.badges}}" /><text wx:if="{{item.mine}}" class="tag"> · 我</text></view>
             <text wx:if="{{mode !== 'hosting'}}" class="muted">{{item.games}} 局</text>
             <template is="achievementBadges" data="{{badges:item.badges,compact:true}}" />
           </view>

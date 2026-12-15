@@ -65,7 +65,7 @@
       <view class="heading">我的酒馆</view>
       <view class="profile-identity">
       <view class="profile-mark">{{profileMark}}</view>
-      <view class="profile-name"><view class="heading"><template is="copyablePlayerName" data="{{name:profile.displayName,gameId:profile.gameId}}" /><template is="belowMaoFeather" data="{{earned:belowMao}}" /></view><text class="muted">国服战网 ID · 点击名称复制</text></view>
+      <view class="profile-name"><view class="heading"><template is="copyablePlayerName" data="{{name:profile.displayName,gameId:profile.gameId}}" /><template is="nameOrnaments" data="{{badges:profileOrnaments}}" /></view><text class="muted">国服战网 ID · 点击名称复制</text></view>
       <view class="profile-id-actions"><button class="compact" bindtap="toggleEditId">{{editingId ? '取消' : '修改'}}</button></view>
     </view>
     </view>

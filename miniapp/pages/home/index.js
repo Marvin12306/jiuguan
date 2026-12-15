@@ -129,7 +129,10 @@ Page({
       if (seasonIndex<0) throw new Error("赛季已变化，请重试");
       this.setData({seasons, seasonIndex,
         statsError:"",
-        ...(refreshOptions ? {belowMao:!!stats.achievements?.belowMao && !stats.achievements?.hidden?.includes("belowMao")} : {}),
+        profileOrnaments:{
+          belowMao:!!stats.achievements?.belowMao && !stats.achievements?.hidden?.includes("belowMao"),
+          sponsorPlace:stats.achievements?.hidden?.includes("sponsor") ? null : stats.achievements?.sponsorPlace ?? null
+        },
         stats:[
           {title:"日常车队",games:stats.casual.games,metrics:metrics(stats.casual,"发车次数",stats.carsHosted,"对局次数")},
           {title:"赛事战绩",games:stats.competition.games,metrics:metrics(stats.competition,"参赛场次",stats.eventsPlayed)}

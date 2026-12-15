@@ -15,7 +15,7 @@
 .achievement-primary-option.wins { --choice-crest:#ffda91; --choice-bg:#4a3026; }
 .achievement-primary-option.eighths { --choice-crest:#e7c1ff; --choice-bg:#3b2952; }
 .achievement-primary-option.is-selected {
-  border-color:var(--choice-crest); background:color-mix(in srgb,var(--choice-bg) 72%,#1c1522);
+  border-color:var(--choice-crest); background:var(--choice-bg);
 }
 .achievement-primary-option .achievement-tile { box-sizing:border-box; }
 .achievement-primary-check {
@@ -26,7 +26,7 @@
 .achievement-primary-option.is-selected .achievement-primary-check {
   color:#2a1c10; border-color:var(--choice-crest); background:var(--choice-crest);
 }
-.achievement-primary-option.is-selected .achievement-head { padding-right:58rpx; }
+.achievement-primary-option .achievement-head { padding-right:58rpx; }
 .achievement-display-heading { margin-top:14rpx; }
 .achievement-display-list { display:flex; flex-direction:column; }
 .achievement-display-item {
@@ -36,19 +36,27 @@
 .achievement-display-item:first-child { border-top:0; }
 .achievement-display-art {
   display:flex; align-items:center; justify-content:center; width:104rpx; height:104rpx;
-  box-sizing:border-box; border:1rpx solid #5d4a5f; border-radius:24rpx; background:#241b2b;
+  box-sizing:border-box; border:1rpx solid #5d4a5f; position:relative; overflow:hidden; border-radius:50%; background:#241b2b;
 }
 .achievement-display-item.is-unlocked .achievement-display-art { border-color:#8a6a4a; background:#3a2a25; }
-.achievement-display-art .achievement-emblem { width:68rpx; height:68rpx; border-radius:18rpx; }
-.achievement-display-art .below-mao-feather { width:56rpx; height:72rpx; }
-.achievement-sponsor-art {
-  display:flex; align-items:center; justify-content:center; width:64rpx; height:64rpx;
-  border:2rpx solid currentColor; border-radius:50%; font-size:30rpx; font-weight:800;
+.achievement-display-art .driver-art,.achievement-display-art .sponsor-art { width:76%; height:76%; margin:0; }
+.achievement-display-art .below-mao-feather { width:32%; height:53%; margin:0 19% 0 0; }
+.achievement-display-item:not(.is-unlocked) .achievement-display-art { filter:grayscale(1); opacity:.62; }
+.achievement-display-item:not(.is-unlocked) .below-mao-feather { animation:none; }
+.wear-preview { min-height:116rpx; padding:18rpx; border-radius:18rpx; background-color:#21182a; }
+.wear-preview .achievement-badge { margin-right:10rpx; }
+.screen button.award-guide {
+  display:flex; align-items:center; justify-content:space-between; width:100%; min-height:44px;
+  padding:0 16rpx; border-radius:16rpx; background:#332633; color:#ffdfa4; font-size:26rpx;
 }
-.achievement-sponsor-art.sponsor-place-1 { color:#ffdc87; background:#4d3217; }
-.achievement-sponsor-art.sponsor-place-2 { color:#d8e8fa; background:#293647; }
-.achievement-sponsor-art.sponsor-place-3 { color:#f3c297; background:#442619; }
-.achievement-locked-mark { color:#a996aa; font-size:44rpx; font-weight:800; }
+.award-guide text,.mine-label { font-size:22rpx; color:#ffdb92; }
+.sponsor-tiers { display:flex; gap:12rpx; }
+.sponsor-tier {
+  flex:1; display:flex; flex-direction:column; align-items:center; gap:6rpx;
+  border:1px solid #574055; border-radius:20rpx; padding:16rpx 0; font-size:26rpx;
+}
+.sponsor-tier.mine { border-color:#e2ac61; background:#412e23; }
+.sponsor-tier .sponsor-art { width:84rpx; height:84rpx; margin:0; }
 .achievement-display-copy { min-width:0; }
 .achievement-display-title { display:block; font-size:30rpx; font-weight:700; }
 .achievement-display-status {
@@ -65,8 +73,8 @@
 .achievement-switch-state { margin-top:2rpx; color:#ffe3ae; font-size:22rpx; font-weight:700; line-height:1.2; }
 @media (max-width:360px) {
   .achievement-section-head { flex-direction:column; gap:10rpx; }
-  .achievement-display-item { grid-template-columns:minmax(0,1fr) auto; gap:14rpx; }
-  .achievement-display-art { display:none; }
+  .achievement-display-item { grid-template-columns:80rpx minmax(0,1fr) auto; gap:12rpx; }
+  .achievement-display-art { width:80rpx; height:80rpx; }
 }
 
 .achievement-head { overflow-wrap:anywhere; }

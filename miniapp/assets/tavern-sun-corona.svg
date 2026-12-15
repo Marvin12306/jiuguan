@@ -1,0 +1,26 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <defs>
+    <radialGradient id="halo">
+      <stop offset=".38" stop-color="#ffb224"/>
+      <stop offset=".64" stop-color="#ff5428" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#ed174f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rose" x2=".3" y2="1">
+      <stop stop-color="#ffdda0"/><stop offset=".32" stop-color="#ff7252"/>
+      <stop offset=".77" stop-color="#c72547"/><stop offset="1" stop-color="#751839"/>
+    </linearGradient>
+    <g id="fan">
+      <path d="M45 38Q57 30 65 8Q69 24 61 38Z" fill="url(#rose)"/>
+      <path d="M45 38Q57 30 65 8Q62 31 45 38" fill="#ffb171"/>
+      <path d="M63 35L77 16L68 38Z" fill="#ff883d"/>
+      <path d="M48 16L50 11L52 16L50 20Z" fill="#ffe199"/>
+    </g>
+  </defs>
+  <circle cx="60" cy="60" r="60" fill="url(#halo)"/>
+  <circle cx="60" cy="60" r="45" fill="none" stroke="#fba870" stroke-width="1.3" opacity=".68"/>
+  <use xlink:href="#fan"/><use xlink:href="#fan" transform="rotate(36 60 60)"/>
+  <use xlink:href="#fan" transform="rotate(72 60 60)"/><use xlink:href="#fan" transform="rotate(108 60 60)"/>
+  <use xlink:href="#fan" transform="rotate(144 60 60)"/><use xlink:href="#fan" transform="rotate(180 60 60)"/>
+  <use xlink:href="#fan" transform="rotate(216 60 60)"/><use xlink:href="#fan" transform="rotate(252 60 60)"/>
+  <use xlink:href="#fan" transform="rotate(288 60 60)"/><use xlink:href="#fan" transform="rotate(324 60 60)"/>
+</svg>

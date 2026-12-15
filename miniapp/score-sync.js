@@ -1,3 +1,4 @@
+const {sessionKey}=require("./api");
 const {apiOrigin} = require("./config");
 
 function watchScores(path, refresh) {
@@ -41,13 +42,14 @@ function watchScores(path, refresh) {
       handshakeTimer=setTimeout(disconnect,6000);
       socket.onOpen(() => {
         if (task !== socket || stopped) return;
-        clearTimeout(handshakeTimer);
-        connected = true;
-        dirty = true;
-        queueRefresh();
+        socket.send({data:wx.getStorageSync(sessionKey),fail:()=>socket.close()});
       });
       socket.onMessage(({data}) => {
-        if (task !== socket || data !== "scores-changed") return;
+        if (task !== socket || stopped) return;
+        if(data==="ready") {
+          clearTimeout(handshakeTimer);
+          connected=true;
+        } else if (!connected || data!=="scores-changed") return;
         failures = 0;
         dirty = true;
         queueRefresh();

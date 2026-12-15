@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="96" viewBox="0 0 112 96">
+  <defs>
+    <linearGradient id="rim" x2="1" y2=".3">
+      <stop stop-color="#f19720"/><stop offset=".24" stop-color="#ffef92"/><stop offset=".46" stop-color="#ffc33d"/><stop offset=".74" stop-color="#c0560e"/><stop offset="1" stop-color="#fff088"/>
+    </linearGradient>
+    <radialGradient id="orb" cx=".38" cy=".23" r=".76">
+      <stop stop-color="#fffde0"/><stop offset=".47" stop-color="#ffdb51"/><stop offset="1" stop-color="#cf6005"/>
+    </radialGradient>
+  </defs>
+  <path d="M5 21Q55 43 107 21L85 76Q57 92 27 76Z" fill="url(#rim)" stroke="#ffc351" stroke-width="3"/>
+  <path d="M5 21Q10 14 30 24Q57 35 82 24Q102 14 107 21Q98 56 56 56Q15 56 5 21Z" fill="#9f4011" stroke="#ffec8b" stroke-width="4"/>
+  <path d="M24 46C26 2 86 2 88 46Q55 61 24 46Z" fill="url(#orb)" stroke="#ffcb50" stroke-width="2"/>
+  <path d="M9 28Q48 82 102 30Q97 51 73 58Q50 66 23 50Z" fill="#fff5aa"/>
+  <path d="M27 73Q55 86 85 73L80 81Q56 93 32 81Z" fill="#a8460d" stroke="#ffd44c" stroke-width="2"/>
+  <path d="M34 4Q36 22 50 23Q35 25 34 42Q32 25 18 23Q32 21 34 4" fill="#fff"/>
+</svg>

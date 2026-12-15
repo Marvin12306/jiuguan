@@ -22,11 +22,11 @@ const center = {
 const request = async (...args) => {
   calls.push(JSON.parse(JSON.stringify(args)));
   if (args[0] === "/me/achievements") return JSON.parse(JSON.stringify(center));
-  if (args[0] === "/me/achievements/display") Object.assign(center, args[2]);
   if (rejectNext) {
     rejectNext = false;
     throw new Error("保存失败");
   }
+  if (args[0] === "/me/achievements/display") Object.assign(center, args[2]);
 };
 vm.runInNewContext(fs.readFileSync(path.join(centerPath, "index.js"), "utf8"), {
   require: name => name.endsWith("/api") ? {request, sessionKey: "session"} : {},
@@ -40,6 +40,13 @@ page.setData = patch => Object.assign(page.data, patch);
 (async () => {
   await page.loadAchievementCenter();
   assert.equal(page.data.achievementCenter.primary, "wins");
+  assert.equal(page.data.achievementCenter.earnedCount,3);
+  assert.equal(page.data.achievementCenter.preview.sponsorPlace,null);
+  assert.equal(page.data.achievementCenter.displays[1].status,"第 2 名 · 银锭");
+  page.toggleGuide({currentTarget:{dataset:{key:"sponsor"}}});
+  assert.equal(page.data.openGuide,"sponsor");
+  page.toggleGuide({currentTarget:{dataset:{key:"sponsor"}}});
+  assert.equal(page.data.openGuide,"");
   assert.equal(page.data.achievementCenter.cards.filter(card => card.selected).length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(page.data.achievementCenter.displays.map(item => [item.key, item.unlocked, item.visible]))), [
     ["goldenDriver", true, true], ["sponsor", true, false], ["belowMao", true, true]
@@ -65,6 +72,27 @@ page.setData = patch => Object.assign(page.data, patch);
   await page.selectPrimaryAchievement({currentTarget: {dataset: {key: "wins"}}});
   assert.equal(page.data.achievementSaving, false);
 
+  for (const [place,art] of [[1,"金元宝"],[2,"银锭"],[3,"铜板"],[null,null],[4,null]]) {
+    center.sponsorPlace=place;
+    await page.loadAchievementCenter();
+    const data=page.data.achievementCenter;
+    assert.equal(data.preview.sponsorPlace,art ? place : null);
+    assert.equal(data.displays[1].status,art ? `第 ${place} 名 · ${art}` : "未解锁");
+    assert.equal(data.earnedCount,art ? 3 : 2);
+  }
+  let board;
+  vm.runInNewContext(fs.readFileSync(path.join(centerPath,"../leaderboard/index.js"),"utf8"),{
+    Page:def=>{board=def;},require:()=>({request:async()=>[true,false].map(anonymous=>({anonymous,badges:{sponsorPlace:1,wins:3}}))})
+  });
+  board.setData=patch=>Object.assign(board.data,patch);
+  await board.load();
+  assert.equal(board.data.rows[0].badges,null);
+  assert.equal(board.data.rows[0].theme,"");
+  assert.equal(board.data.rows[1].badges.sponsorPlace,1);
+  for(const asset of ["driver","sycee","silver","copper","sun-2","sun-3","sun-5","sun-corona"]) {
+    assert.ok(fs.existsSync(path.join(centerPath,"../../assets/tavern-"+asset+".svg")));
+  }
+  console.log("PASS: sponsor tiers, hidden preview, anonymous rankings and artwork");
   const wxml = fs.readFileSync(path.join(centerPath, "index.wxml"), "utf8");
   assert.match(wxml, /role="radiogroup"/);
   assert.match(wxml, /aria-checked="\{\{item\.selected\}\}"/);
