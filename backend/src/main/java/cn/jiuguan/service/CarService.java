@@ -257,7 +257,7 @@ public class CarService {
     }
 
     private void requireRoster(long id, CurrentRound current, Long roundId, String version) {
-        if (roundId == null || roundId != current.id() || !sessions.rosterVersion(id).equals(version))
+        if (roundId == null || !roundId.equals(current.id()) || !sessions.rosterVersion(id).equals(version))
             throw conflict("车队或局次已变化，请刷新或更新客户端后重试");
     }
 

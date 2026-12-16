@@ -107,7 +107,10 @@ assert not bo5["custom"] and bo5["finalKind"]=="check_bo5" and bo5["finalGames"]
 assert bo5["regularGames"]==3 and bo5["advancePerTable"]==4
 create = {"title": prefix, "startsAt": "2027-01-01T12:00:00Z"}
 call("/cars", "POST", create, expected=401)
+# 在一次性测试库中覆盖超过 Long 缓存范围的局次，包括线上曾失败的 185。
+subprocess.run(mysql_command("ALTER TABLE car_rounds AUTO_INCREMENT=185"), check=True)
 car = call("/cars", "POST", create, captain_token, expected=201)
+assert int(car["currentRound"]["id"]) >= 185
 path = "/cars/" + car["car"]["id"]
 first = path + "/rounds/" + car["currentRound"]["id"]
 
@@ -135,7 +138,15 @@ member, member_token = results[0][1]
 outsider, outsider_token = results[1][1]
 assert not call(path,token=captain_token)["scoringEnabled"]
 call(first+"/players/"+captain,"PUT",{"rank":1},captain_token,409)
+before_lock = call(path,token=captain_token)
+lock_request = {"locked":True, "roundId":before_lock["currentRound"]["id"], "carVersion":before_lock["carVersion"]}
+call(path+"/recruitment","PUT",{**lock_request,"roundId":int(lock_request["roundId"])-1},captain_token,409)
+call(path+"/recruitment","PUT",lock_request,captain_token,204)
+call(path+"/recruitment","PUT",{"locked":False},captain_token,204)
+call(path+"/recruitment","PUT",lock_request,captain_token,409)
+assert call(path,token=captain_token)["car"]["status"]=="recruiting"
 call(path+"/recruitment","PUT",{"locked":True},captain_token,204)
+print("PASS: large round ID locks, reopens and relocks while stale round and roster are rejected")
 assert "登记自己的本局名次" in call(path+"/members/"+member,"DELETE",token=member_token,expected=409)["message"]
 assert call(path, token=viewer_token)["car"]["memberCount"]==8
 assert call(path,token=captain_token)["scoringEnabled"]
