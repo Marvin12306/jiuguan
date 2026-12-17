@@ -92,9 +92,19 @@ function scoreDesk(desk, limit) {
   }));
   return {...desk,reported,seats,games,ready:desk.open && reported > 0 && reported === seats.length};
 }
-function confirmAction({title,content,confirmText="确认",cancelText="取消",danger=false}) {
+const rememberHint = "如微信弹窗提供「总是保持以上选择，不再询问」，可勾选后点「允许」。以后每次仍需点击订阅。";
+async function readReminderPreference(templateId) {
+  if (!templateId || !wx.getSetting) return "";
+  try {
+    const {subscriptionsSetting: settings}=await wx.getSetting({withSubscriptions:true});
+    if (settings?.mainSwitch===false) return "off";
+    const choice=settings?.itemSettings?.[templateId];
+    return ["accept","reject","ban"].includes(choice) ? choice : "";
+  } catch { return ""; }
+}
+function confirmAction({title,content,confirmText="确认",cancelText="取消",danger=false,beforeClose=null}) {
   return Dialog.confirm({
-    title,message:content,confirmButtonText:confirmText,cancelButtonText:cancelText,
+    title,message:content,beforeClose,confirmButtonText:confirmText,cancelButtonText:cancelText,
     confirmButtonColor:danger?"#ffc3ba":"#ffdb9d",cancelButtonColor:"#ebdbe5",
     messageAlign:"left",closeOnClickOverlay:false,
     customStyle:"color:#fff1df;--dialog-border-radius:18px;--dialog-background-color:#292031;"
@@ -104,7 +114,7 @@ function confirmAction({title,content,confirmText="确认",cancelText="取消",d
 }
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],carHistory:[],scoreLoadError:"",showFinalScores:false,openHistory:"",registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false,
+  data:{ rememberHint,reminderPreference:"",registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],carHistory:[],scoreLoadError:"",showFinalScores:false,openHistory:"",registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false,
     sections:[],sectionTabs:[],activeSection:"",poolFen:null,poolLabel:"",poolTitle:"人民币奖金池",sponsors:[],rewardPlan:null,prizeLoadError:"" },
   onLoad(options) {
     if (!requireLogin()) return;
@@ -402,8 +412,12 @@ Page({
     try {
       const reminder = await request(this.path+"/wechat-reminder");
       if (!current()) return;
+      const reminderPreference=await readReminderPreference(reminder?.templateId);
+      if (!current()) return;
       const reminderAuthorized = Boolean(reminder?.templateId && this.authorizedReminderTemplate===reminder.templateId);
-      this.setData({reminder,reminderError:"",reminderAuthorized,
+      const sameTemplate = reminder?.templateId && reminder.templateId===this.data.reminder?.templateId;
+      if(!sameTemplate) this.subscriptionError="";
+      this.setData({reminder,reminderPreference,reminderError:this.subscriptionError || "",reminderAuthorized,
         reminderHint:this.reminderBlockedHint(reminder?.reason)});
     } catch {
       if (current()) this.setData({reminderError:"暂时无法读取提醒状态",reminderHint:""});
@@ -587,22 +601,42 @@ Page({
   // force=true：建车后或刚加入成功，用户刚做完动作，此刻建议是顺理成章的。
   // force=false：普通进入页面，主动建议一次；同一个车队/赛事只提示一次，
   // 用户拒绝或已订阅后不再打扰。
+  async openReminderSettings() {
+    try {
+      await wx.openSetting({withSubscriptions:true});
+      this.subscriptionError="";
+      await this.loadReminder(this.detailRevision);
+    } catch {
+      this.setData({reminderError:"请从右上角菜单进入设置，查看订阅消息。"});
+    }
+  },
   async suggestReminder(force) {
+    // 已记住的偏好不是本次发送额度，只省略自定义提示，仍由用户点击申请。
+    if (this.data.reminderPreference) return;
     const {reminder, error, reminderBusy} = this.data;
     if (error || reminderBusy || this.reminderDialogOpen || !reminder?.templateId || reminder.subscribed) return;
     const key = `jiuguan-reminder-suggested-${this.data.kind}-${this.path.split("/").pop()}`;
     if (!force && wx.getStorageSync(key)) return;
     this.reminderDialogOpen = true;
+    let attempt;
     try {
       const approved = await confirmAction({
         title:"订阅微信提醒",
-        content:reminder.kind === "full" ? "车队人满时，微信会通知你。"
-          : reminder.kind === "event" ? "赛事开赛时，微信会通知你。" : "约局开打前，微信会提醒你。",
-        confirmText:"去订阅",cancelText:"暂不"
+        content:this.data.reminderAuthorized ? "微信已授权，请重试登记本次提醒。" :
+          (reminder.kind === "full" ? "车队人满时，微信会通知你。"
+          : reminder.kind === "event" ? "赛事开赛时，微信会通知你。" : "约局开打前，微信会提醒你。")+"\n\n"+rememberHint,
+        confirmText:this.data.reminderAuthorized?"重试登记":"去订阅",cancelText:"暂不",
+        // Vant 的 Promise 在动画结束后才返回，微信授权必须在确认点击时发起。
+        beforeClose:action=>{
+          if(action==="confirm" && !attempt && this.data.reminder?.templateId===reminder.templateId) {
+            attempt=this.subscribeReminder();
+          }
+          return true;
+        }
       });
-      // 无论选哪个都记下来：拒绝过就不再反复弹窗。
-      wx.setStorageSync(key, true);
-      if (approved) await this.subscribeReminder();
+      // 只记住明确的选择，技术失败后允许下次重新提示。
+      if (!approved || await attempt) wx.setStorageSync(key,true);
+      else wx.removeStorageSync(key);
     } finally {
       this.reminderDialogOpen = false;
     }
@@ -612,13 +646,18 @@ Page({
     const templateId=reminder?.templateId;
     if(!templateId||busy||reminderBusy) return;
     this.reminderWriteRevision = (this.reminderWriteRevision || 0)+1;
+    this.subscriptionError="";
     this.setData({reminderBusy:true,reminderError:""});
     try {
       if(this.authorizedReminderTemplate!==templateId) {
         const choices=await wx.requestSubscribeMessage({tmplIds:[templateId]});
         if(choices[templateId]!=="accept") {
-          this.setData({reminderError:choices[templateId]==="ban"?"微信已关闭这类提醒，请检查小程序的订阅消息设置。":"未授权本次提醒，可重新订阅。"});
-          return;
+          const result=choices[templateId];
+          this.subscriptionError=result==="ban"?"微信已停用该模板，请联系管理员。":
+            result==="reject"?"本次提醒未授权。如已选择不再询问，可在小程序设置中修改。":"微信未确认此次订阅，请重试。";
+          const reminderPreference=await readReminderPreference(templateId);
+          this.setData({reminderError:this.subscriptionError,reminderPreference});
+          return result==="reject" || result==="ban";
         }
         this.authorizedReminderTemplate=templateId;
         this.setData({reminderAuthorized:true});
@@ -627,11 +666,21 @@ Page({
       this.authorizedReminderTemplate=null;
       this.setData({reminder:{subscribed:true,kind:reminder.kind},reminderAuthorized:false,reminderHint:""});
       wx.showToast({title:"提醒已订阅"});
+      return true;
     } catch(error) {
       const approved=this.authorizedReminderTemplate===templateId;
-      this.setData({reminderError:approved
-        ? "微信已授权，提醒尚未登记。"+(error.message||"请重试登记。")
-        : "未能完成微信授权，请稍后重试。"});
+      const code=error?.errCode ?? error?.errno;
+      const hint={
+        20004:"请在小程序设置中开启订阅消息。",
+        10003:"微信订阅请求未送达，请检查网络后重试。",
+        10005:"无法显示授权窗口，请返回详情页点击订阅。"
+      }[code] || "未能完成微信授权，请点击订阅按钮重试。";
+      this.subscriptionError=approved
+        ? "微信已授权，提醒尚未登记。"+(error?.message||"请重试登记。")
+        : hint+(code==null?"":"（微信错误码 "+code+"）");
+      this.setData({reminderError:this.subscriptionError,
+        reminderPreference:!approved && Number(code)===20004?"off":this.data.reminderPreference});
+      return false;
     } finally {this.setData({reminderBusy:false});}
   },
   toggleInvite() { this.setData({showInvite:!this.data.showInvite,error:""}); },

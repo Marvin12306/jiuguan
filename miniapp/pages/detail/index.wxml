@@ -75,8 +75,15 @@
       <text wx:elif="{{reminder.templateId}}" class="muted">{{reminder.kind === 'full' ? '车队人满时通过微信通知你。' : reminder.kind === 'event' ? '赛事开赛时通过微信通知你。' : '开始前通过微信通知你。'}}</text>
       <text wx:elif="{{reminderHint}}" class="muted">{{reminderHint}}</text>
       <text wx:else class="muted">当前无法订阅。</text>
-      <button wx:if="{{reminder.templateId && !reminder.subscribed}}" class="reminder-action" bindtap="subscribeReminder"
-        loading="{{reminderBusy}}" disabled="{{busy || reminderBusy}}">{{reminderAuthorized ? '重试登记' : '订阅微信提醒'}}</button>
+      <block wx:if="{{reminder.templateId && !reminder.subscribed && !reminderAuthorized}}">
+        <text wx:if="{{reminderPreference === 'accept'}}" class="muted">微信已记住「允许」，点击下方按钮订阅本次提醒。</text>
+        <text wx:elif="{{reminderPreference === 'off' || reminderPreference === 'reject'}}" class="muted">微信提醒已关闭。请在设置中允许订阅消息，返回后再订阅本次提醒。</text>
+        <text wx:elif="{{reminderPreference === 'ban'}}" class="muted">该模板已停用，请联系管理员。</text>
+        <text wx:else class="muted">{{rememberHint}}</text>
+      </block>
+      <button wx:if="{{reminder.templateId && !reminderAuthorized && (reminderPreference === 'off' || reminderPreference === 'reject')}}" class="reminder-action" bindtap="openReminderSettings" disabled="{{busy || reminderBusy}}">打开微信订阅设置</button>
+      <button wx:elif="{{reminder.templateId && !reminder.subscribed && (reminderAuthorized || reminderPreference !== 'ban')}}" class="reminder-action" bindtap="subscribeReminder"
+        loading="{{reminderBusy}}" disabled="{{busy || reminderBusy}}">{{reminderAuthorized ? '重试登记' : reminderPreference === 'accept' ? '一键订阅本次提醒' : '订阅微信提醒'}}</button>
       <button wx:elif="{{reminderError && !reminder}}" class="reminder-action" bindtap="load" disabled="{{busy}}">重新读取</button>
     </view>
     <text wx:if="{{rosterLocked}}" class="muted">本局已开始报分，名单已锁定。确认成绩后可调整成员。</text>

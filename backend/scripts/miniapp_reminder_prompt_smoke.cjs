@@ -14,6 +14,7 @@ const requests = [];
 const dialogs = [];
 let requestHandler = () => ({});
 let dialogResult = false;
+let inTap = false;
 
 global.wx = {
   getStorageSync: key => storage.get(key),
@@ -43,7 +44,16 @@ const mockApi = {
 const mockSync = { watchScores: () => () => {}, versionedRefresh: () => () => {} };
 const mockShare = { shareLobby: () => ({}), shareDetail: () => ({}) };
 const mockDialog = {
-  confirm: async options => { dialogs.push(options); return dialogResult; }
+  confirm: async options => {
+    dialogs.push(options);
+    // Vant 在点击时调用 beforeClose，退场后才 resolve / reject。
+    inTap = true;
+    try { options.beforeClose?.(dialogResult ? "confirm" : "cancel"); }
+    finally { inTap = false; }
+    await Promise.resolve();
+    if (!dialogResult) throw new Error("cancel");
+    return {};
+  }
 };
 
 const originalLoad = Module._load;
@@ -176,9 +186,109 @@ async function main() {
   await eventPage.suggestReminder(false);
   assert.equal(dialogs.length, 1);
   // confirmAction 把文案放在 message 字段。
-  assert.equal(dialogs[0].message, "赛事开赛时，微信会通知你。");
+  assert.match(dialogs[0].message, /^赛事开赛时，微信会通知你。/);
+  assert.match(dialogs[0].message,/总是保持以上选择，不再询问/);
   note("赛事用开赛文案，不是开打文案");
 
+  dialogResult = true;
+  for (const kind of ["cars","events"]) {
+    const p = newPage(kind, 23);
+    const key = "jiuguan-reminder-suggested-"+kind+"-23";
+    const option = {templateId:"tpl",subscribed:false,kind:kind==="cars"?"full":"event"};
+    p.data.reminder=option;
+    const taps=[];
+    let posts=0;
+    wx.requestSubscribeMessage=async ({tmplIds})=>{
+      taps.push(inTap);
+      assert.deepEqual(tmplIds,["tpl"]);
+      return {tpl:"accept"};
+    };
+    requestHandler=(url,method)=>{
+      if(method!=="POST") return option;
+      assert.equal(url,"/"+kind+"/23/wechat-reminder");
+      posts++;
+    };
+    await p.suggestReminder(true);
+    assert.deepEqual(taps,[true]);
+    assert.equal(posts,1);
+    assert.equal(p.data.reminder.subscribed,true);
+    assert.equal(storage.get(key),true);
+    note(kind+" 首次点击同步授权并登记一次");
+
+    const retry=newPage(kind,23);
+    retry.data.reminder=option;
+    const accept=wx.requestSubscribeMessage;
+    wx.requestSubscribeMessage=async()=>{throw {errCode:10003}};
+    await retry.suggestReminder(true);
+    assert.match(retry.data.reminderError,/10003/);
+    assert.equal(storage.has(key),false);
+    assert.equal(posts,1);
+    await retry.loadReminder(0);
+    assert.match(retry.data.reminderError,/10003/);
+    wx.requestSubscribeMessage=accept;
+    const send=requestHandler;
+    requestHandler=()=>{throw new Error("登记超时")};
+    await retry.suggestReminder(false);
+    assert.equal(retry.data.reminderAuthorized,true);
+    assert.match(retry.data.reminderError,/登记超时/);
+    await retry.loadReminder(0);
+    requestHandler=send;
+    await retry.subscribeReminder();
+    assert.deepEqual(taps,[true,true]);
+    assert.equal(posts,2);
+    assert.equal(retry.data.reminder.subscribed,true);
+    note(kind+" 授权失败可再次提示，登记失败无需重复授权");
+
+    const reject=newPage(kind,24);
+    reject.data.reminder=option;
+    let calls=0;
+    wx.requestSubscribeMessage=async()=>{calls++;return {tpl:"reject"}};
+    await reject.suggestReminder(false);
+    await reject.suggestReminder(false);
+    assert.equal(calls,1);
+    assert.equal(posts,2);
+    note(kind+" 拒绝后不重复提示，不发登记请求");
+  }
+  for(const [settings,expected] of [
+    [{mainSwitch:false,itemSettings:{tpl:"accept"}},"off"],
+    [{itemSettings:{tpl:"reject"}},"reject"],
+    [{itemSettings:{tpl:"ban"}},"ban"],
+    [{itemSettings:{tpl:"accept"}},"accept"],
+    [{itemSettings:{other:"accept"}},""],
+    [null,""]
+  ]) {
+    const pref=newPage("cars",31);
+    let sends=0,auth=0;
+    dialogResult=false;
+    wx.getSetting=async opts=>{
+      assert.equal(opts.withSubscriptions,true);
+      if(!settings) throw Error("unsupported");
+      return {subscriptionsSetting:settings};
+    };
+    wx.requestSubscribeMessage=async()=>{auth++;return {tpl:"accept"}};
+    requestHandler=(url,method)=>{
+      if(method==="POST") sends++;
+      return {templateId:"tpl",kind:"full",subscribed:false};
+    };
+    dialogs.length=0;
+    await pref.loadReminder(0);
+    assert.equal(pref.data.reminderPreference,expected);
+    await pref.suggestReminder(true);
+    assert.equal(dialogs.length,expected?0:1);
+    assert.equal(auth+sends,0);
+    if(expected==="reject" || expected==="off"){
+      wx.openSetting=async()=>{wx.getSetting=async()=>({subscriptionsSetting:{itemSettings:{tpl:"accept"}}})};
+      await pref.openReminderSettings();
+      assert.equal(pref.data.reminderPreference,"accept");
+      assert.equal(auth+sends,0);
+    }
+    if(pref.data.reminderPreference==="accept"){
+      await pref.subscribeReminder();
+      assert.equal(auth,1);
+      assert.equal(sends,1);
+    }
+  }
+  note("记住选择、主开关、设置返回、模板隔离及读取失败降级");
   console.log("\n=== 结论 ===");
   console.log("PASS: 未订阅用户能拿到准确提示，主动建议有频次控制，赛事与车队文案区分正确");
 }
