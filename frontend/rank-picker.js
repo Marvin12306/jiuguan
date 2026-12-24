@@ -8,7 +8,7 @@ export function renderRankPicker({key, group, displayName, rank: selectedRank, o
     </summary>
     <div class="rank-picker-panel">
     <div class="rank-sheet-head"><strong>${escape(displayName)}</strong><button type="button" class="quiet" data-close-picker>关闭</button></div>
-    <div class="rank-picker-caption"><strong>选择名次</strong><small role="status" data-rank-feedback>${selectedRank?"再次点击已选名次可取消":`剩余 ${available} 个名次 · 点击即保存`}</small></div>
+    <div class="rank-picker-caption"><strong>${selectedRank?`当前第 ${selectedRank} 名`:"选择名次"}</strong><small role="status" data-rank-feedback>${selectedRank?(available===1?"已填满，点当前名次取消":"点其他名次更改，点当前名次取消"):`还剩 ${available} 个可选，点击即保存`}</small></div>
     <div class="rank-choices" role="group" aria-label="${escape(displayName)}的可选名次">
       ${Array.from({length:8},(_,index)=>{
         const rank=index+1;
@@ -17,7 +17,7 @@ export function renderRankPicker({key, group, displayName, rank: selectedRank, o
         const owner=taken && players.find(player=>player.rank===rank);
         const label=escape(owner?.name || owner?.displayName || "已占用");
         return `<button type="button" class="rank-choice" data-pick-rank="${rank}" aria-label="第 ${rank} 名${taken?"，已占用 "+label:selected?"，再次点击取消":""}" aria-pressed="${selected}" ${taken?"disabled":""}>
-          <span class="rank-choice-value">${rank}</span><span class="rank-choice-state" aria-hidden="true">${taken?label:selected?"已选":""}</span>
+          <span class="rank-choice-value">${rank}</span><span class="rank-choice-state" aria-hidden="true"${taken?` title="${label}"`:""}>${taken?label:selected?"点此取消":"可选"}</span>
         </button>`;
       }).join("")}
     </div>

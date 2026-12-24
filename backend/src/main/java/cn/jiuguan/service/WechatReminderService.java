@@ -175,7 +175,15 @@ public class WechatReminderService {
     // ---------- 定时投递 ----------
 
     /** 扫一遍到点的提醒并投递。由定时任务调用。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate reminderDb;
+
     public void sendDue() {
+        // 发送已开始但进程中断时，无法判定授权是否消费，禁止自动重发。
+        if (reminderDb != null) {
+            for (String table : java.util.List.of("car_wechat_reminders","event_wechat_reminders"))
+                reminderDb.update("UPDATE "+table+" SET state='failed',uncertain=1 WHERE state='sending' AND updated_at < UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE");
+        }
         if (enabled(scheduled)) {
             scan(scheduled);
             scanEvents();
@@ -206,6 +214,7 @@ public class WechatReminderService {
                 unavailable.getMessage());
             outcome = "pending";
         } catch (RuntimeException error) {
+            outcome = "unknown";
             // 请求已发出但结果不明，保持终态，避免同一次订阅被发两次。
             log.warn("车队 {} 用户 {} 的提醒投递结果不明，按失败处理：{}", entry.carId(), entry.userId(),
                 error.toString());
@@ -236,6 +245,7 @@ public class WechatReminderService {
                     unavailable.getMessage());
                 outcome = "pending";
             } catch (RuntimeException error) {
+                outcome = "unknown";
                 // 结果不明的投递不能消耗掉另一次订阅授权。
                 log.warn("赛事 {} 用户 {} 的提醒投递结果不明，按失败处理：{}", entry.eventId(), entry.userId(),
                     error.toString());

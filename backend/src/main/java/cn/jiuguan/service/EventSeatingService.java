@@ -113,7 +113,10 @@ public class EventSeatingService {
             if (EventSeatAllocation.allocate(entries, sizes, fixed, limit).isEmpty())
                 throw conflict("该桌已满、达到同队上限，或选桌后其他选手无法入座");
             if (previous != null) occupied.stream().filter(seat -> seat.registration() == registration)
-                .findFirst().ifPresent(seat -> seats.vacate(seat.id()));
+                .findFirst().ifPresent(seat -> {
+                    if (seats.vacate(seat.id()) != 1)
+                        throw conflict("座位已变更或入座时间异常，请刷新后重试，仍失败请联系管理员");
+                });
             assignSeat(draw, tables.get(index).id(), registration, occupied);
         } else {
             if (entries.size() == occupied.size()) return;

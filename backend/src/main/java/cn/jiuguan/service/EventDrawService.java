@@ -123,8 +123,8 @@ public class EventDrawService {
         boolean finalStage = rule.single() || tableCount == 1;
         Integer total = rule.advanceTotals() == null || finalStage ? null
             : Integer.valueOf(rule.advanceTotals().split(",")[stageNo - 1]);
-        if (total != null && (count % TABLE_SIZE != 0 || count <= total))
-            teamIssue = "全场总积分晋级须满 8 人桌，且人数须多于本轮晋级名额";
+        if (total != null && (count <= total || (count % TABLE_SIZE != 0 && (team.size() != null || draws.rotating(rule.version())))))
+            teamIssue = "人数须多于晋级名额，团队赛与轮换赛还须满 8 人桌";
         int teamLimit = seatSettings != null && stageNo == 1 && seatSettings.firstRoundTeamLimit() != null
             ? seatSettings.firstRoundTeamLimit() : TABLE_SIZE;
         if (seatSettings != null && count > 0 && teamLimit * tableCount < team.size())

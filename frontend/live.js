@@ -1,3 +1,4 @@
+import { operations, bindOperations } from "./operations.js";
 import { changeRoster } from "./car-roster.js";
 import { previewBadges, achievementCenter, achievementTags, nameOrnaments } from "./achievements.js";
 import { poolAmount, poolDetail, poolDetailLabels, poolLeaderboard, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals } from "./prize-pool-ui.js";
@@ -126,6 +127,7 @@ function updateReminderCount(unread) {
 }
 
 function reminderText({kind,title}) {
+  if(kind==="events"&&title.startsWith("【分桌变更】")) return title+"，请核对最新座位";
   return title + (kind === "cars" ? " 已满员" : " 已开赛");
 }
 
@@ -471,7 +473,7 @@ async function profile() {
       <button type="button" class="quiet" data-action="edit-profile-id" aria-expanded="${needsGameId}" aria-controls="profile-edit">${needsGameId?"取消":"修改"}</button>
     </div></section>` +
     `<div class="stack profile-layout">
-      <nav class="profile-shortcuts" aria-label="个人快捷入口">
+      ${operations("consent")}<nav class="profile-shortcuts" aria-label="个人快捷入口">
         ${nav("me/cars","进行中车队","quiet")}${nav("me/invitations","我的邀请","quiet")}${nav("me/cases","我的反馈","quiet")}
       </nav>
       <section class="profile-report"><div class="profile-season">
@@ -744,8 +746,8 @@ function templateStages(rule,capacity) {
   if(Number.isInteger(count)&&count>=8&&count<=256&&!rule.singleTable) {
     if(rule.advanceTotals) {
       for(const next of rule.advanceTotals.split(",").map(Number)) {
-        if(count%8 || next>=count || next<8 || next%8) return [];
-        stages.push({count,tables:count/8,next});
+        if((count%8 && (rule.teamSize || rule.rotationEvery)) || next>=count || next<8 || next%8) return [];
+        stages.push({count,tables:Math.ceil(count/8),next});
         count=next;
       }
     } else while(count>8) {
@@ -779,7 +781,7 @@ function eventTemplatePreview(rule,capacity) {
   const teamReady=validTeamCapacity(rule,capacity);
   const ready=teamReady&&stages.length;
 
-  const hint=rule.advanceTotals?`人数须为 8 的倍数且大于首轮名额，可选 ${templateDefaultCapacity(rule)} 人。`:rule.singleTable?"单桌赛固定 8 人。":`适合的参赛人数示例：${rule.advancePerTable===1?64:rule.advancePerTable===2?32:"16、32"} 人。`;
+  const hint=rule.advanceTotals?`人数须大于首轮名额，团队赛与轮换赛须满桌。可选 ${templateDefaultCapacity(rule)} 人。`:rule.singleTable?"单桌赛固定 8 人。":`适合的参赛人数示例：${rule.advancePerTable===1?64:rule.advancePerTable===2?32:"16、32"} 人。`;
   return `<div class="score-title"><h2>赛制预览</h2>${badge(rule.custom?"我的模板":"内置模板",rule.custom?"good":"dim")}</div>
     <dl class="event-template-facts">
       <div><dt>赛事类型</dt><dd>${rule.singleTable?"8 人单桌赛":"多轮晋级赛"}</dd></div>
@@ -1304,6 +1306,7 @@ async function eventDetail(id) {
     `<div class="grid event-detail-grid detail-switcher" data-event="${id}" data-share-title="${escape(event.title)}" data-share-start="${escape(eventStartLabel(event))}" data-share-slots="${Math.max(0,event.capacity-event.confirmed)}" data-registration="${escape(detail.myRegistration||"")}" data-event-status="${event.status}" data-withdrawal-version="${detail.withdrawalVersion||""}" data-withdrawal="${escape(JSON.stringify(detail.withdrawal??null))}" data-stage="${board.stageNo||1}" data-signup-open="${open}" data-reward-phase="${eventRewardPhase(event)}">
       <div class="stack event-main-column">
         ${cancelled?cancellation:""}
+        ${["running","drawn"].includes(event.status)?((me?.platformAdmin||event.organizerId===me?.id?operations("event",id):"")+(joined&&board.stageNo>1&&event.teamMode==="individual"?operations("reserve",id):"")):""}
         <nav id="match-links" class="section-links" aria-label="赛事快捷导航"></nav>
         ${open&&!joined&&event.teamMode==="free"?freeTeamSignup(detail):""}
         <div class="stack" data-score-sync>${eventScoreSections(detail,board)}</div>
@@ -2420,7 +2423,7 @@ function updateEventTemplatePreview(form) {
   teamSeating.hidden=!rule.teamSize;
   for (const input of teamSeating.querySelectorAll("select,input")) input.disabled=!rule.teamSize;
   form.elements.firstRoundTeamLimit.max=rule.teamSize||8;
-  capacity.setCustomValidity(rule.advanceTotals&&!templateStages(rule,capacity.valueAsNumber).length?"全场积分赛人数须为 8 的倍数且大于首轮晋级人数":validTeamCapacity(rule,capacity.valueAsNumber)?"":rule.teammatesTogether?"参赛人数须为 8 的倍数且至少有两队":"参赛人数须按每队人数整分且至少有两队");
+  capacity.setCustomValidity(rule.advanceTotals&&!templateStages(rule,capacity.valueAsNumber).length?"人数须大于首轮晋级人数，团队赛与轮换赛须满桌":validTeamCapacity(rule,capacity.valueAsNumber)?"":rule.teammatesTogether?"参赛人数须为 8 的倍数且至少有两队":"参赛人数须按每队人数整分且至少有两队");
   form.querySelector("[data-template-preview]").innerHTML=eventTemplatePreview(rule,capacity.valueAsNumber);
 }
 
@@ -2512,3 +2515,5 @@ window.addEventListener("storage", event=>{
 });
 window.addEventListener("hashchange", render);
 render();
+
+bindOperations(root,api,showNotice,render,false);

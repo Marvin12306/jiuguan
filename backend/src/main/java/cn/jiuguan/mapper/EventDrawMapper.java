@@ -23,6 +23,9 @@ public interface EventDrawMapper extends BaseMapper<EventDraw> {
     /** 报名已截止、等待抽签的赛事，按截止时间排序，每次最多 100 个。 */
     List<Long> selectDueEvents();
 
+    @org.apache.ibatis.annotations.Select("SELECT JSON_VALUE(rules,'$.rotationEvery') IS NOT NULL FROM event_rule_versions WHERE id=#{version}")
+    boolean rotating(@Param("version") long version);
+
     /**
      * 赛事是否仍处于「报名中且已过截止时间」，加行锁。
      * 返回包装类型：赛事不存在时没有行，MyBatis 会给 null。

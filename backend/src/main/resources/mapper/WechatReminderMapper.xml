@@ -95,7 +95,7 @@
             send_at = IF(state IN ('failed', 'expired'),
                 GREATEST(UTC_TIMESTAMP(6), COALESCE((SELECT starts_at FROM car_sessions WHERE id = #{carId})
                     - INTERVAL 10 MINUTE, UTC_TIMESTAMP(6))), send_at),
-            state = IF(state IN ('failed', 'expired'), 'pending', state)
+            uncertain=IF(state IN ('failed','expired'),0,uncertain), state = IF(state IN ('failed', 'expired'), 'pending', state)
     </insert>
 
     <select id="selectCarEligibility" resultMap="CarEligibilityRow">
@@ -160,7 +160,7 @@
     </select>
 
     <update id="updateCarReminderState">
-        UPDATE car_wechat_reminders SET state = #{next}
+        UPDATE car_wechat_reminders SET state = IF(#{next}='unknown','failed',#{next}), uncertain=(#{next}='unknown'), attempts=attempts+IF(#{next}='sending',1,0)
         WHERE car_id = #{carId} AND user_id = #{userId} AND app_id = #{appId} AND template_id = #{templateId}
           AND state = #{previous}
     </update>
@@ -181,7 +181,7 @@
     <insert id="insertEventSubscription">
         INSERT INTO event_wechat_reminders(event_id, user_id, app_id, template_id)
         VALUES (#{eventId}, #{userId}, #{appId}, #{templateId})
-        ON DUPLICATE KEY UPDATE state = IF(state IN ('failed', 'expired'), 'pending', state)
+        ON DUPLICATE KEY UPDATE uncertain=IF(state IN ('failed','expired'),0,uncertain), state = IF(state IN ('failed', 'expired'), 'pending', state)
     </insert>
 
     <select id="canSubscribeToEvent" resultType="boolean">
@@ -214,13 +214,13 @@
     <update id="claimEventReminder">
         UPDATE event_wechat_reminders n JOIN events e ON e.id = n.event_id
         JOIN event_registrations r ON r.event_id = e.id AND r.user_id = n.user_id
-        SET n.state = 'sending'
+        SET n.state = 'sending', n.uncertain=0, n.attempts=n.attempts+1
         WHERE n.event_id = #{eventId} AND n.user_id = #{userId} AND n.app_id = #{appId} AND n.template_id = #{templateId}
           AND n.state = 'pending' AND r.status = 'confirmed' AND e.status IN ('drawn', 'running')
     </update>
 
     <update id="finishEventReminder">
-        UPDATE event_wechat_reminders SET state = #{state}
+        UPDATE event_wechat_reminders SET state = IF(#{state}='unknown','failed',#{state}), uncertain=(#{state}='unknown')
         WHERE event_id = #{eventId} AND user_id = #{userId} AND app_id = #{appId} AND template_id = #{templateId}
           AND state = 'sending'
     </update>

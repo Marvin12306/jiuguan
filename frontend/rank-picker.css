@@ -31,19 +31,6 @@
   gap: 6px;
   margin-top: 5px;
 }
-.rank-choice {
-  min-height: 44px;
-  padding: 0;
-  border: 1px solid #846676;
-  border-radius: 8px;
-  background: #332735;
-  color: #fff0df;
-  font-size: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-.rank-choice:hover:enabled { border-color: #ffc888; background: #523848; }
-.rank-choice[aria-pressed="true"] { background: #f4bb70; color: #302015; border-color: #ffdaa0; }
-.rank-choice:disabled { opacity: .65; text-decoration: line-through; }
 .rank-picker :is(summary,button):focus-visible { outline: 2px solid #ffd594; outline-offset: 2px; }
 
 .rank-picker > summary {
@@ -67,42 +54,52 @@
   border-radius:11px;
   background:#271e31;
 }
-.rank-picker-caption { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:3px 8px; margin:0 0 6px; }
-.rank-picker-caption strong { font-size:.82rem; }
-.rank-picker-caption small { color:#dcbeda; font-size:.73rem; }
+.rank-picker-caption { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 8px; margin:3px 0 10px; }
+.rank-picker-caption strong { font-size:.94rem; color:#ffe5ae; }
+.rank-picker-caption small { color:#d8cde4; font-size:.81rem; }
 .rank-picker-panel .rank-choices { margin-top:0; }
 .rank-picker button.rank-choice {
   display:grid;
+  grid-template-columns:minmax(0,1fr);
+  box-sizing:border-box;
+  width:100%;
   place-content:center;
   justify-items:center;
-  gap:1px;
+  gap:4px;
   min-width:0;
-  min-height:48px;
-  padding:4px 0;
-  border-radius:8px;
-  background:#3d3048;
-  color:#f7e8fa;
-  line-height:1.12;
+  min-height:66px;
+  padding:7px 3px;
+  border:1px solid #967858;
+  border-radius:13px;
+  background:linear-gradient(160deg,#483545,#302639);
+  color:#ffe3b2;
+  line-height:1.2;
+  box-shadow:inset 0 1px #fff3cd19;
+  font-variant-numeric:tabular-nums;
 }
-.rank-choice-value { font-weight:750; font-size:1rem; }
-.rank-choice-state { font-size:.65rem; white-space:nowrap; }
-.rank-picker button.rank-choice:hover:enabled { background:#59415d; border-color:#f3bd84; }
+.rank-choice-value { font-weight:750; font-size:1.32rem; }
+.rank-choice-state { font-size:.75rem; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; font-weight:500; }
+@media (hover:hover) {
+  .rank-picker button.rank-choice:hover:enabled[aria-pressed=false] { background:#59415d; border-color:#f3bd84; }
+}
 .rank-picker button.rank-choice[aria-pressed="true"] {
-  background:#f3ca8f;
-  border-color:#ffe0af;
-  color:#39251e;
+  background:linear-gradient(150deg,#ffe8b1,#eeb164);
+  border-color:#fff2cd;
+  color:#382217;
+  box-shadow:0 3px 12px #f6ae4826;
 }
 .rank-picker button.rank-choice:disabled {
-  background:#2e2634;
-  border-color:#68576c;
-  color:#d4bcd6;
+  background:#1b1929;
+  border-color:#464054;
+  color:#b8b2c9;
+  box-shadow:none;
   opacity:1;
   text-decoration:none;
 }
-.rank-picker button.rank-choice:disabled .rank-choice-value { text-decoration:line-through; }
+.rank-picker button.rank-choice:disabled .rank-choice-value { font-weight:500; }
 /* The score column can be narrow even on desktop when the event sidebar is visible. */
 .rank-picker-panel { container-type:inline-size; }
-@container (min-width:450px) {
+@container (min-width:540px) {
   .rank-picker-panel .rank-choices { grid-template-columns:repeat(8,minmax(0,1fr)); }
 }
 .rank-choice-state:empty { display:none; }
@@ -121,8 +118,6 @@
 }
 
 .rank-sheet-head { display:none; }
-.rank-picker .rank-choice-state { max-width:100%; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
-.rank-picker button.rank-choice { min-width:0; }
 .rank-picker dialog.rank-sheet {
   position:fixed; inset:auto 0 0; margin:0 auto; border:1px solid #766384;
   border-radius:22px 22px 0 0; padding:0 0 env(safe-area-inset-bottom);
@@ -135,4 +130,5 @@ body:has(dialog.rank-sheet[open]) { overflow:hidden; }
 .rank-sheet .rank-sheet-head { display:flex; align-items:center; justify-content:space-between; gap:12px; overflow-wrap:anywhere; }
 .rank-sheet-head button { flex:none; min-height:44px; }
 .rank-sheet .rank-picker-panel .rank-choices { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
-.rank-picker .rank-sheet button.rank-choice { min-height:62px; padding-inline:3px; }
+.rank-sheet .rank-picker-caption { margin-top:10px; }
+.rank-sheet-head strong { min-width:0; line-height:1.4; }

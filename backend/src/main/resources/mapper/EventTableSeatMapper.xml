@@ -95,6 +95,8 @@
         JOIN event_registrations r ON r.id = q.registration_id AND r.status = 'confirmed'
         JOIN app_users u ON u.id = r.user_id AND u.status = 'active' AND u.game_id IS NOT NULL
         WHERE q.stage_id = #{stage} AND q.score_revision = 1 AND NOT q.advanced
+          AND COALESCE((SELECT decision FROM event_reserve_decisions WHERE draw_id=#{draw} AND registration_id=r.id),
+                       IF((SELECT reserve_opt_in FROM event_draws WHERE id=#{draw}),'pending','ready'))='ready'
           AND NOT EXISTS (
               SELECT 1 FROM event_draw_entries used WHERE used.draw_id = #{draw} AND used.registration_id = r.id)
     </select>
@@ -147,7 +149,8 @@
     </select>
 
     <update id="vacate">
-        UPDATE event_table_seats SET vacated_at = UTC_TIMESTAMP(6) WHERE id = #{seat}
+        UPDATE event_table_seats SET vacated_at = UTC_TIMESTAMP(6)
+        WHERE id = #{seat} AND vacated_at IS NULL AND seated_at &lt;= UTC_TIMESTAMP(6)
     </update>
 
     <update id="removeRegistration">
@@ -171,8 +174,8 @@
     </insert>
 
     <insert id="insertSeat">
-        INSERT INTO event_table_seats(draw_id, table_id, seat_no, registration_id)
-        VALUES (#{draw}, #{desk}, #{seatNo}, #{registration})
+        INSERT INTO event_table_seats(draw_id, table_id, seat_no, registration_id, seated_at)
+        VALUES (#{draw}, #{desk}, #{seatNo}, #{registration}, UTC_TIMESTAMP(6))
     </insert>
 
 </mapper>

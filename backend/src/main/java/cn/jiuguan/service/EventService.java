@@ -256,8 +256,8 @@ public class EventService {
         if (template.singleTable() && input.capacity() != 8)
             throw badRequest("单桌赛须设置 8 个参赛名额");
         boolean overall = template.advanceTotals() != null;
-        if (overall && (input.capacity() % 8 != 0 || input.capacity() <= Integer.parseInt(template.advanceTotals().split(",")[0])))
-            throw badRequest("全场总积分赛须满 8 人桌，参赛人数须大于首轮晋级人数");
+        if (overall && ((input.capacity() % 8 != 0 && (size != null || template.rotationEvery() != null)) || input.capacity() <= Integer.parseInt(template.advanceTotals().split(",")[0])))
+            throw badRequest("人数须大于首轮晋级名额，团队赛与轮换赛还须满 8 人桌");
         if (!overall && (template.custom() || template.checkThreshold() != null) && !template.singleTable()
             && (input.capacity() == 8 || !EventTemplateService.canReachFinal(input.capacity(), template.advancePerTable())))
             throw badRequest("该人数和晋级规则无法产生 8 人决赛");

@@ -21,6 +21,9 @@ public interface EventStageMapper extends BaseMapper<EventStage> {
 
     /** 局号最大的阶段。赛事还没分桌时返回 null。 */
     EventStageRow selectCurrent(@Param("eventId") long eventId);
+    @org.apache.ibatis.annotations.Update("UPDATE event_stages SET review_due=1 WHERE id=#{id} AND review_mode=1 AND kind='qualifier'")
+    int awaitReview(long id);
+
     record TeamPoints(String name, int points, int games) {}
     List<TeamPoints> liveTeamPoints(long stage);
 

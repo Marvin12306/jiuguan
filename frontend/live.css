@@ -2208,3 +2208,13 @@ body:not(.admin-view) .live-shell .hall-hero {
 [data-form="leaderboard-privacy"] > label { cursor:pointer; }
 .player-shell :is(.pass-owner,.desktop-profile-copy) button.copy-player-name { height:auto; }
 .rank-picker[aria-busy="true"] button { cursor:progress; }
+
+/* 赛事控制台及运营操作使用相同布局 */
+details.panel.ops { min-width:0; margin-block:12px; }
+.ops summary { cursor:pointer; padding-block:10px; font-weight:700; }
+.ops [data-body] { margin-top:12px; gap:12px; }
+.ops label { display:grid; gap:6px; min-width:0; }
+.ops :is(select,input,button) { min-height:44px; max-width:100%; min-width:0; }
+.ops .row { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; overflow-wrap:anywhere; }
+.ops [role=status]:empty { display:none; }
+.ops[aria-busy=true] button { opacity:.65; pointer-events:none; }

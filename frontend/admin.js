@@ -1,3 +1,4 @@
+import { operations, bindOperations } from "./operations.js";
 import { poolAmount, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals, poolYuan } from "./prize-pool-ui.js";
 import { confirmAction } from "./dialog-ui.js";
 import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, roundScheduleList } from "./event-round-schedule.js";
@@ -257,7 +258,7 @@ async function adminPage(route) {
     const [overview,audit]=await Promise.all([api("/admin/overview"),api("/admin/audit?limit=5")]);
     const metrics=[["players","注册玩家",overview.players],["cars","招募或锁定中的车队",overview.activeCars],
       ["events","报名或进行中的赛事",overview.activeEvents],["cases","待处理反馈",overview.openCases]];
-    return adminShell(section,`<section class="panel admin-work-queue" aria-labelledby="admin-work-title">
+    return adminShell(section,operations("deliveries")+`<section class="panel admin-work-queue" aria-labelledby="admin-work-title">
       <h2 id="admin-work-title">待处理事项</h2>
       <div class="actions">
         ${nav("admin/events?status=draw_blocked",`分桌受阻 · ${overview.blockedEvents} 场`,"quiet")}
@@ -408,7 +409,7 @@ async function adminRecord(section,id,params) {
         <div><dt>权限</dt><dd>${player.administrator?"平台管理员":"普通玩家"}</dd></div>
         <div><dt>注册时间</dt><dd>${date(player.createdAt)}</dd></div>
       </dl></section>
-      ${player.status==="active"?permissionsForm(player):""}
+      ${player.status==="active"?permissionsForm(player)+(!player.administrator?operations("merge",id):""):""}
       ${!player.administrator&&player.status!=="closed"?managementForm(section,id,label,
         restricted?"恢复后，玩家可重新登录。":"限制后，玩家会退出登录，直至解除限制。",restricted?"active":"restricted")+resetPasswordForm(id):""}`);
   }
@@ -420,7 +421,7 @@ async function adminRecord(section,id,params) {
       ${car.notes?`<p class="event-instructions">${escape(car.notes)}</p>`:""}
       <h3>车队成员</h3>${members.length?`<ul>${members.map(member=>`<li>${escape(member.displayName)}${member.id===car.captainId?" · 队长":""}</li>`).join("")}</ul>`:"<p>暂无当前成员。</p>"}
       <h3>已确认成绩</h3>${history.length?`<ul>${history.map(row=>`<li>${escape(row.displayName)} · 第 ${row.roundNo} 局 · 第 ${row.rank} 名 · ${row.points} 分</li>`).join("")}</ul>`:"<p>暂无已确认成绩。</p>"}</section>
-      ${["recruiting","locked"].includes(car.status)?managementForm(section,id,"关闭车队","关闭后停止招募，待接受的邀请失效，未确认的本局成绩作废，已确认成绩保留。"):""}`);
+      ${operations("scores","cars/"+id)}${["recruiting","locked"].includes(car.status)?managementForm(section,id,"关闭车队","关闭后停止招募，待接受的邀请失效，未确认的本局成绩作废，已确认成绩保留。"):""}`);
   }
   const {event,rounds}=detail;
   const status=eventStatus[event.status]||event.status;
@@ -444,7 +445,7 @@ async function adminRecord(section,id,params) {
         <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.captain?badge("队长","good"):""}${seat.replacement?badge("递补","dim"):""}${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
-    ${eventOperations(id,scoreboard)}
+    ${operations("event",id)}${operations("scores","events/"+id)}${eventOperations(id,scoreboard)}
     ${detail.seating?.canFill?`<section class="panel"><h2>自由选桌</h2>
       <form data-form="event-fill-seats" data-id="${id}" data-round="${detail.seating.stage}">
         <button type="submit">系统补齐未选座位</button>
@@ -731,3 +732,5 @@ root.addEventListener("change",event=>{
 });
 window.addEventListener("hashchange",render);
 render();
+
+bindOperations(root,api,showNotice,render,true);

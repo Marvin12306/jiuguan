@@ -36,9 +36,6 @@ public interface CarRoundPlayerMapper {
 
     boolean existsRequestedLeave(@Param("roundId") long roundId, @Param("userId") long userId);
 
-    /** 本次填补空缺前，队长已保留本局成绩并提前下车。 */
-    boolean canAutoConfirmOnReport(@Param("roundId") long roundId, @Param("userId") long userId);
-
     boolean existsPendingDeparture(@Param("roundId") long roundId);
 
     /** 把本局有效名单里的玩家插进成绩表；重复插入时清空原有名次。 */

@@ -19,14 +19,14 @@ public interface EventSeatingMapper {
         """)
     List<Meeting> meetings(long draw);
 
-    @Update("UPDATE event_table_seats SET vacated_at=UTC_TIMESTAMP(6) WHERE draw_id=#{draw} AND vacated_at IS NULL")
+    @Update("UPDATE event_table_seats SET vacated_at=UTC_TIMESTAMP(6) WHERE draw_id=#{draw} AND vacated_at IS NULL AND seated_at<=UTC_TIMESTAMP(6)")
     int retireSeats(long draw);
 
     @Insert("""
         <script>
-        INSERT INTO event_table_seats(draw_id, table_id, seat_no, registration_id) VALUES
+        INSERT INTO event_table_seats(draw_id, table_id, seat_no, registration_id, seated_at) VALUES
         <foreach collection="slots" item="slot" separator=",">
-            (#{draw}, #{slot.tableId}, #{slot.number}, #{slot.registration})
+            (#{draw}, #{slot.tableId}, #{slot.number}, #{slot.registration}, UTC_TIMESTAMP(6))
         </foreach>
         </script>
         """)

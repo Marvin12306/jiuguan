@@ -91,7 +91,7 @@ public class EventScoreService {
     }
 
     /** 一名选手在一张桌上的累计成绩。 */
-    private record Standing(long registration, String snapshot, int points, List<Integer> ranks, int last,
+    record Standing(long registration, String snapshot, int points, List<Integer> ranks, int last,
                             List<EventScoreGameResult> games) {}
     private static final Comparator<Standing> STANDING_ORDER = Comparator.comparingInt(Standing::points).reversed()
         .thenComparing(Standing::ranks, EventScoreService::compareRanks)
@@ -319,7 +319,28 @@ public class EventScoreService {
                 return;
             }
         } else if (tables.stream().anyMatch(table -> readyForGame(stage, table.id(), nextGame(table.id())))) return;
-        settle(id, actor, stage, tables);
+        if (stages.awaitReview(stage.id()) == 0) settle(id, actor, stage, tables);
+    }
+
+    void releaseReview(long event,long actor,long stageId) {
+        var current=stages.selectCurrent(event);
+        if (current==null || current.id()!=stageId) throw conflict("轮次已变更");
+        settle(event,actor,current,stages.selectTables(stageId));
+    }
+
+    List<Long> proposed(long event) {
+        var stage=stages.selectCurrent(event);
+        if(stage.advanceTotal()!=null)
+            return overallOrder(stage.id()).stream().limit(stage.advanceTotal()).map(Standing::registration).toList();
+        var tables=stages.selectTables(stage.id());
+        var board=standingsByTable(tables.stream().map(EventTableRow::id).toList());
+        return tables.stream().flatMap(table->board.getOrDefault(table.id(),List.of()).stream()
+            .limit(table.advanceCount())).map(Standing::registration).toList();
+    }
+
+    List<Standing> overallOrder(long stageId) {
+        var ids=stages.selectTables(stageId).stream().map(EventTableRow::id).toList();
+        return standingsByTable(ids).values().stream().flatMap(List::stream).sorted(OVERALL_ORDER).toList();
     }
 
     /** 本阶段所有桌都打完才结算：写阶段排名、决赛名次，然后抽下一轮或公开结果。 */
@@ -468,7 +489,8 @@ public class EventScoreService {
                 throw conflict("当前赛制需要候补补位才能移除该选手");
         }
 
-        seats.vacate(seat);
+        if (seats.vacate(seat) != 1)
+            throw conflict("座位已变更或入座时间异常，请刷新后重试，仍失败请联系管理员");
         seats.removeRegistration(absent.registration());
         socket.changedAfterCommit("events", id);
         if (candidate == null) {

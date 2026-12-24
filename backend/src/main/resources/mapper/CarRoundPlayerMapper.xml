@@ -91,18 +91,6 @@
         )
     </select>
 
-    <select id="canAutoConfirmOnReport" resultType="boolean">
-        SELECT EXISTS(
-            SELECT 1
-            FROM car_round_players target
-            JOIN car_sessions c ON c.id = target.car_id
-            JOIN car_round_players captain ON captain.round_id = target.round_id AND captain.user_id = c.captain_id
-            WHERE target.round_id = #{roundId} AND target.user_id = #{userId}
-              AND target.excluded_at IS NULL AND target.`rank` IS NULL
-              AND captain.excluded_at IS NULL AND captain.leave_requested_at IS NOT NULL
-        )
-    </select>
-
     <insert id="upsertForJoin">
         INSERT INTO car_round_players(round_id, car_id, membership_id, user_id, game_id_snapshot)
         VALUES (#{roundId}, #{carId}, #{membershipId}, #{userId}, #{gameId})

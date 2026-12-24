@@ -337,14 +337,10 @@ public class CarService {
         requireScoreVersion(roundId, playerId, input.version());
         if (players.existsRankTaken(roundId, input.rank(), playerId))
             throw conflict("该名次已被其他玩家登记，请刷新成绩后选择空余名次");
-        boolean captainAlreadyLeft = players.canAutoConfirmOnReport(roundId, playerId);
         if (players.insertRankAudit(actor.id(), input.rank(), roundId, playerId) == 0)
             throw notFound("该玩家不在本局有效名单");
         players.updateRank(actor.id(), input.rank(), roundId, playerId);
-        if (captainAlreadyLeft && scorecardDeadline(roundId) != null) {
-            finishAutomatically(id, current(id), "队长报分后提前下车，全员登记完成后系统确认成绩并解散车队");
-            return;
-        }
+        // 交接后由现任队长确认，填齐超时统一走 autoConfirmAndDisband。
         socket.changedAfterCommit("cars", id);
     }
 
