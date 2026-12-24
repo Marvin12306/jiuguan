@@ -1,5 +1,7 @@
 package cn.jiuguan.service;
 
+import cn.jiuguan.achievement.CrownLedger;
+
 import static cn.jiuguan.service.OperationsSupport.check;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,10 +13,12 @@ import cn.jiuguan.common.DrawEntry;
 @RestController
 @RequestMapping("/api/v1/admin/corrections/{kind}/{id}")
 public class ScoreCorrections {
+    private final CrownLedger ledger;
     private final OperationsSupport ops;
     private final JdbcTemplate db;
     private final EventScoreSocket socket;
-    ScoreCorrections(OperationsSupport ops,EventScoreSocket socket) {
+    ScoreCorrections(CrownLedger ledger, OperationsSupport ops,EventScoreSocket socket) {
+        this.ledger=ledger;
         this.ops=ops; db=ops.db; this.socket=socket;
     }
 
@@ -69,6 +73,7 @@ public class ScoreCorrections {
                 """,first.position(),second.position(),first.position(),first.game(),first.position(),second.position())==2,"纠错冲突");
         }
         ops.rebuild(rows.stream().filter(r->r.game()==first.game()).map(Place::uid).distinct().sorted().toList());
+        ledger.swap(car?"car":"event",first.game(),first.uid(),second.uid());
         ops.audit(actor,"score.corrected",car?"car":"event",id,first+" ↔ "+second+" "+input.reason());
         socket.changedAfterCommit(kind,id);
     }

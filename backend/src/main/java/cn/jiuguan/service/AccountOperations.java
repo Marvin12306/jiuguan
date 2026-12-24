@@ -1,5 +1,7 @@
 package cn.jiuguan.service;
 
+import cn.jiuguan.achievement.CrownLedger;
+
 import static cn.jiuguan.service.OperationsSupport.check;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,9 +12,11 @@ import cn.jiuguan.common.DrawEntry;
 
 @RestController
 public class AccountOperations {
+    private final CrownLedger ledger;
     private final OperationsSupport ops;
     private final JdbcTemplate db;
-    AccountOperations(OperationsSupport ops) { this.ops=ops; db=ops.db; }
+    AccountOperations(CrownLedger ledger, OperationsSupport ops) {
+        this.ledger=ledger; this.ops=ops; db=ops.db; }
 
     record Consent(String source,String target,Boolean cancel) {}
     @PostMapping("/api/v1/me/merge-consent")
@@ -113,6 +117,7 @@ public class AccountOperations {
         db.update("UPDATE app_users SET status='closed' WHERE id=?",s);
         db.update("DELETE FROM account_merge_consents WHERE source_id IN(?,?) OR target_id IN(?,?)",s,t,s,t);
         ops.rebuild(List.of(t));
+        ledger.merge(s,t);
         if(ops.count("SELECT COUNT(*) FROM car_rounds r JOIN car_sessions c ON c.id=r.car_id WHERE COALESCE(r.confirmed_by,c.captain_id)=? AND r.status='confirmed' AND (SELECT COUNT(DISTINCT p.`rank`) FROM car_round_players p WHERE p.round_id=r.id AND p.excluded_at IS NULL)=8",t)>=10)
             ops.progress.awardGoldenDriver(t);
         ops.audit(actor,"account.merged","player",t,"来源 #"+s+" → #"+t+" "+form.reason());

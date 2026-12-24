@@ -2218,3 +2218,183 @@ details.panel.ops { min-width:0; margin-block:12px; }
 .ops .row { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; overflow-wrap:anywhere; }
 .ops [role=status]:empty { display:none; }
 .ops[aria-busy=true] button { opacity:.65; pointer-events:none; }
+
+.crown-hall {container-type:inline-size;display:grid;gap:16px;min-width:0;color:#f9ead6}
+.crown-bar,.crown-throne {display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.crown-bar select {max-width:100%;width:auto;min-height:44px}
+.crown-hall summary,.crown-hall label {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.crown-hall summary:before {content:"＋";color:#ffcd77}
+.crown-hall details[open] summary:before {content:"−"}
+.crown-hall input[type=checkbox] {width:20px;min-height:20px;height:20px;accent-color:#edba65}
+
+/* Scope scenery to the row, leaving the badge strip free to scroll. */
+[data-order=king],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=king]) {
+  --stone:#ffad49;--scenery:url("/tavern-realm-king.jpg");--drift:url("/crown-drift-fall.png");
+}
+[data-order=kingSlayer],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=kingSlayer]) {
+  --stone:#ff615b;--scenery:url("/tavern-realm-kingSlayer.jpg");--drift:url("/crown-drift-cut.png");
+}
+[data-order=throne],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=throne]) {
+  --stone:#bc83ff;--scenery:url("/tavern-realm-throne.jpg");--drift:url("/crown-drift-tide.png");
+}
+[data-order=comeback],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=comeback]) {
+  --stone:#ff963c;--scenery:url("/tavern-realm-comeback.jpg");--drift:url("/crown-drift-flight.png");
+}
+[data-order=topFour],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=topFour]) {
+  --stone:#38e2c1;--scenery:url("/tavern-realm-topFour.jpg");--drift:url("/crown-drift-glade.png");
+}
+[data-order=runnerUp],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=runnerUp]) {
+  --stone:#75c5ff;--scenery:url("/tavern-realm-runnerUp.jpg");--drift:url("/crown-drift-moon.png");
+}
+[data-order=rollerCoaster],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=rollerCoaster]) {
+  --stone:#ff63b5;--scenery:url("/tavern-realm-rollerCoaster.jpg");--drift:url("/crown-drift-koi.png");
+}
+[data-order=allRanks],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=allRanks]) {
+  --stone:#ffca5b;--scenery:url("/tavern-realm-allRanks.jpg");--drift:url("/crown-drift-rise.png");
+}
+.crown-throne {justify-content:flex-start;flex-wrap:nowrap;gap:18px;padding:14px 20px;border-radius:16px;background:#251624;border:1px solid #deab6069;overflow-wrap:anywhere}
+.crown-throne h3 {margin:4px 0;color:#ffe5aa;font-size:clamp(18px,2vw,23px)}
+.crown-hall p,.crown-hall small {font-size:14px;color:#d3cbd8;margin:0;line-height:1.55}
+.crown-throne small {color:#ffda93;letter-spacing:.08em}
+.crown-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.crown-grid.secondary {grid-template-columns:repeat(3,minmax(0,1fr))}
+@container(max-width:960px) {
+  .crown-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:728px) {
+  .crown-grid.secondary {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:490px) {
+  .crown-grid,.crown-grid.secondary {grid-template-columns:minmax(0,1fr)}
+  .crown-throne {gap:10px;padding:12px}
+  .crown-hall .crown-throne .order-showcase {width:74px}
+}
+.crown-entry {min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #ffffff21;border-radius:16px;background:#15172a}
+.crown-entry[data-lit=true],.crown-medal {--tint:color-mix(in srgb,var(--stone) 19%,transparent);background:radial-gradient(ellipse at 12% 0%,var(--tint),transparent 66%),#191729;border-color:color-mix(in srgb,var(--stone) 42%,#332940)}
+.crown-entry[data-worn=true] {border-color:#efc77b;box-shadow:inset 0 0 0 3px #ffbb451a}
+.crown-entry button[data-crown] {min-height:44px;margin-top:auto;width:100%}
+.crown-entry button[data-crown][aria-pressed=true] {border-color:#edba6570;color:#ffde95;background:#ffbf4710}
+.order-heading {display:flex;align-items:center;gap:12px}
+.order-heading strong,.order-heading small {display:block}
+.order-heading strong {font-size:18px;color:#fff0ce}
+.order-heading small {margin-top:3px}
+.order-mark {display:block;flex:none;object-fit:contain}
+.crown-hall button.order-showcase {display:block;position:relative;isolation:isolate;width:76px;aspect-ratio:1;flex:none;border:0;padding:0;box-shadow:none;background:transparent;cursor:zoom-in;overflow:visible}
+.crown-hall button.order-showcase:focus-visible,.order-dialog button:focus-visible {outline:2px solid #ffe5ae;outline-offset:3px}
+.crown-throne button.order-showcase {width:104px}
+.order-showcase .order-mark,.order-portrait .order-mark {width:100%;height:auto;filter:drop-shadow(0 4px 4px #0a021988)}
+.order-showcase svg {position:absolute;width:19px;height:19px;bottom:0;right:0;padding:2px;border-radius:50%;background:#19162aed;stroke:#ffe3b0;fill:none;stroke-width:1.7;stroke-linecap:round}
+.crown-entry[data-lit=false] .order-heading .order-mark {filter:saturate(.48);opacity:.82}
+.crown-track {display:flex;gap:5px}
+.crown-track span {flex:1;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:8px;background:#0c0f20a6;color:#c7cada;font-size:13px;line-height:1.4;padding:6px 0}
+.crown-track .order-mark {width:26px;height:26px}
+.crown-track .collected {color:#ffe2aa;background:#fed17618;box-shadow:inset 0 -2px #eab562}
+.crown-track .collected .order-mark {filter:drop-shadow(0 1px 4px #ffc26266)}
+.crown-track.ranks .collected {background:#ffda8f;color:#39241a}
+.crown-medal {display:inline-flex;align-items:center;white-space:nowrap;font-size:12px;line-height:1.5;font-weight:700;padding:1px 6px 1px 3px;border-width:1px;border-style:solid;border-radius:8px;color:#fff4e7;vertical-align:middle}
+.crown-medal .order-mark {width:22px;height:22px;margin-right:4px}
+.crown-medal.sovereign {color:#ffdc91}
+.order-dialog {box-sizing:border-box;margin:auto;width:min(384px,calc(100vw - 28px));max-height:92dvh;overflow:auto;padding:28px 20px 22px;border:1px solid #967445;border-radius:24px;background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--stone) 24%,transparent),transparent 58%),linear-gradient(#261e35,#121324);color:#fff5df;text-align:center}
+.order-dialog::backdrop {background:#050614ce}
+.order-dialog form {position:absolute;right:9px;top:9px;margin:0}
+.order-dialog form button[aria-label] {width:44px;height:44px;padding:0;font-size:26px;background:transparent;border:none;color:#ffdda5;box-shadow:none}
+.order-dialog small {letter-spacing:.12em;color:#efce99}
+.order-dialog h2 {margin:6px 0;font-size:26px}
+.order-dialog p {margin:10px auto 6px;font-size:16px;color:#f6e8e5}
+.order-dialog strong {color:#ffde9b;font-size:14px}
+.order-portrait {position:relative;isolation:isolate;width:min(49vw,24dvh,184px);aspect-ratio:1;margin:36px auto}
+.order-portrait::before {content:"";position:absolute;inset:-6%;z-index:-1;border-radius:50%;background:repeating-conic-gradient(transparent 0deg 11deg,var(--stone) 14deg 15deg,transparent 18deg 24deg);mask-image:radial-gradient(#000 10%,transparent 70%);opacity:.52}
+.order-levels {display:flex;gap:8px;margin-top:20px}
+.order-dialog .order-levels button {flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:14px;padding:9px 0;background:#121127;border:1px solid #ffffff22;color:#f4dfdc;font-size:14px}
+.order-dialog .order-levels button[aria-pressed=true] {background:#ffc25416;border-color:#edbd77;color:#ffe8b9}
+.order-levels .order-mark {width:48px;height:48px}
+@keyframes orderPulse {50% {transform:translateY(-3%)}}
+@keyframes orderTurn {to {transform:rotate(360deg)}}
+@keyframes gemFlash {0%,60%,100% {opacity:0;transform:scale(.2) rotate(-30deg)} 73% {opacity:1;transform:scale(1.2) rotate(0)} 85% {opacity:0;transform:scale(.3) rotate(28deg)}}
+@media (prefers-reduced-motion:no-preference) {
+  .order-dialog[data-level="3"] .order-gilt {animation:giltSway 7s ease-in-out infinite alternate}
+  .order-portrait::before {animation:orderTurn 45s linear infinite}
+  .order-portrait::after,.crown-throne .order-showcase::after,.crown-entry[data-lit=true] .order-showcase::after {content:"";position:absolute;left:22%;top:18%;width:18%;aspect-ratio:1;background:#fffad9;clip-path:polygon(50% 0,60% 41%,100% 50%,60% 59%,50% 100%,40% 59%,0 50%,40% 41%);animation:gemFlash 4.5s infinite;pointer-events:none}
+  .crown-entry:nth-child(even) .order-showcase::after {animation-delay:-1.8s}
+}
+
+/* Both the normal roster and the enlarged viewer use the same 6:1 composition. */
+.crown-throne,.crown-entry {position:relative;isolation:isolate}
+.order-landscape {position:absolute;z-index:-1;inset:0;border-radius:inherit;pointer-events:none}
+.order-landscape,.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm])::before {
+  content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:
+    var(--shade,linear-gradient(90deg,#0b081cde,#100c20af 36%,#15102408 64%,#140f2609 78%,#100c21b0)),
+    var(--particles,none) 75% 50% / cover no-repeat,
+    var(--scenery) 75% 50% / cover no-repeat #121125;
+  animation:none;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm]) {
+  position:relative;isolation:isolate;text-shadow:0 1px 3px #070518,0 0 6px #070518;
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm])::before {
+  inset:1px;box-shadow:inset 2px 0 var(--stone),inset 0 0 0 1px #ecd6ff20;
+}
+.crown-entry .order-landscape {
+  height:106px;
+  --shade:linear-gradient(90deg,#13112163,#16142ec2 54%,#1815262b 82%);
+  background-position:50% 50%,68% 50%,68% 50%;
+  mask-image:linear-gradient(black 15%,#0008 56%,transparent);
+}
+.crown-throne .order-landscape {--shade:linear-gradient(90deg,#200f1eb8,#200d1db5 38%,#1a0c1809 66%,#1a0f187a)}
+.order-dialog .order-landscape {position:relative;z-index:0;display:block;width:100%;height:clamp(65px,11dvh,92px);border:1px solid #f7ce864d;border-radius:9px 9px 18px 18px;margin:38px auto 12px;--shade:linear-gradient(90deg,#0e0e2727,transparent 70%);box-shadow:inset 0 0 0 1px #fff2}
+.order-portrait .order-gilt {position:absolute;width:146%;height:146%;inset:-23%;z-index:-1;pointer-events:none;opacity:.82}
+.order-dialog[data-level="1"] .order-gilt {opacity:.45;filter:grayscale(1)}
+.order-dialog[data-level="2"] .order-gilt {opacity:.6}
+.crown-entry[data-lit=true] .order-heading,.crown-throne {text-shadow:0 1px 4px #090621,0 0 8px #090621}
+.crown-medal {position:relative;isolation:isolate;overflow:hidden;text-shadow:0 1px 3px #111}
+.crown-medal[data-level="3"] {box-shadow:0 0 8px color-mix(in srgb,var(--stone) 24%,transparent),inset 0 1px #fff3}
+.order-showcase:not([data-level="0"])::before {
+  content:"";position:absolute;z-index:-1;inset:-7%;border-radius:50%;opacity:.4;
+  background:radial-gradient(closest-side,var(--stone),transparent),repeating-conic-gradient(transparent 0deg 16deg,var(--stone) 18deg,transparent 23deg 36deg);
+  mask-image:radial-gradient(#000 18%,#0009 43%,transparent 70%);
+}
+@keyframes orderLight {0%,100% {opacity:.2;transform:rotate(0deg) scale(.9)}50% {opacity:.8;transform:rotate(18deg) scale(1.09)}}
+@keyframes orderGlimmer {0%,43% {transform:translateX(-110%)} 68%,100% {transform:translateX(110%)}}
+@keyframes orderAurora {from {opacity:.28;background-position:30% 25%} to {opacity:.8;background-position:80% 75%}}
+@media(prefers-reduced-motion:no-preference) {
+  .order-landscape,.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm])::before {--particles:var(--drift)}
+  .order-showcase[data-level="2"]::before,.order-showcase[data-level="3"]::before {animation:orderLight 4.8s ease-in-out infinite}
+  .crown-medal::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 29%,#fff3 48%,transparent 67%);animation:orderGlimmer 7s ease-in-out infinite}
+  .crown-medal[data-level="3"]::after {animation-duration:4.7s}
+  [data-level="3"]>.order-landscape::after,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm][data-level="3"])::after {
+    content:"";position:absolute;inset:1px;pointer-events:none;border-radius:inherit;z-index:-1;
+    background:radial-gradient(ellipse at 65% 72%,color-mix(in srgb,var(--stone) 33%,transparent),transparent 29%),radial-gradient(ellipse at 55% 20%,#fff6f929,transparent 19%);
+    background-size:145% 145%;animation:orderAurora 4s ease-in-out infinite alternate;
+  }
+}
+@container(max-width:490px) {
+  .crown-throne .order-landscape {--shade:linear-gradient(90deg,#160e2091,#160d1fb3)}
+}
+@keyframes giltSway {from {transform:rotate(-4deg);opacity:.66} to {transform:rotate(4deg);opacity:1}}
+
+/* The specular pass follows the actual contours, including the gaps in the crown. */
+.order-enamel {position:relative;display:block;width:100%;isolation:isolate}
+.order-portrait .order-enamel,.order-showcase .order-enamel {filter:drop-shadow(0 4px 4px #090319a1)}
+.order-portrait .order-enamel .order-mark,.order-showcase .order-enamel .order-mark {filter:none;animation:none}
+@keyframes orderPolish {0%,56% {background-position:110% 50%} 85%,100% {background-position:-10% 50%}}
+@media(prefers-reduced-motion:no-preference) {
+  .order-portrait .order-enamel,.order-showcase:not([data-level="0"]) .order-enamel {animation:orderPulse 4.5s ease-in-out infinite}
+  .order-portrait .order-enamel::after,.order-showcase:not([data-level="0"]) .order-enamel::after {
+    content:"";position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;
+    mask:var(--outline) center / contain no-repeat;
+    background:linear-gradient(114deg,transparent 41%,#ffe7bd20 45%,#fffcdd99 48%,#fff1b61a 50%,#fff6dd50 51%,transparent 58%) 110% 50% / 300% 100%;
+    animation:orderPolish 6s ease-in-out infinite;
+  }
+  .order-showcase[data-level="1"] .order-enamel::after {animation-duration:9s}
+  .crown-entry:nth-child(even) .order-enamel::after {animation-delay:-2.6s}
+}

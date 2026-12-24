@@ -1,5 +1,8 @@
 package cn.jiuguan.service;
 
+import cn.jiuguan.achievement.CrownLedger;
+import cn.jiuguan.achievement.CrownViews;
+
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.dto.PlayerAchievements;
 import cn.jiuguan.dto.PlayerBadges;
@@ -29,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PlayerAchievementService implements ApplicationRunner {
+    private final CrownLedger ledger;
+    private final CrownViews crowns;
     private static final int GOLDEN_DRIVER_GOAL = 10;
     private static final Set<String> TOGGLEABLE = Set.of("wins", "eighths", "goldenDriver", "belowMao", "sponsor");
     private static final Set<String> PRIMARY = Set.of("wins", "eighths");
@@ -39,9 +44,11 @@ public class PlayerAchievementService implements ApplicationRunner {
     private final EventGameMapper eventGames;
     private final String initialReference;
 
-    public PlayerAchievementService(PlayerAchievementMapper progress, PlayerStatisticsMapper statistics,
+    public PlayerAchievementService(CrownLedger ledger, CrownViews crowns, PlayerAchievementMapper progress, PlayerStatisticsMapper statistics,
                                     CarRoundMapper carRounds, EventGameMapper eventGames, AchievementDisplayMapper display,
                                     @Value("${jiuguan.achievements.below-mao-game-id:}") String reference) {
+        this.ledger=ledger;
+        this.crowns=crowns;
         this.progress = progress;
         this.display = display;
         this.statistics = statistics;
@@ -91,6 +98,7 @@ public class PlayerAchievementService implements ApplicationRunner {
         requireConfirmed(carRounds.markConfirmed(round, actor, actor == null));
         record(ids, placements, reference);
         awardDriver(captain);
+        ledger.confirm("car",round,placements);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -102,6 +110,7 @@ public class PlayerAchievementService implements ApplicationRunner {
         eventGames.confirmResults(game);
         requireConfirmed(eventGames.confirmGame(game, actor));
         record(ids, placements, reference);
+        ledger.confirm("event",game,placements);
     }
 
     // The confirmation trigger has queued exactly one change for a clean player.
@@ -205,6 +214,7 @@ public class PlayerAchievementService implements ApplicationRunner {
             AchievementDisplayMapper.Primary::userId, AchievementDisplayMapper.Primary::achievement));
         var current = display.current(users).stream().collect(Collectors.toMap(AchievementDisplayMapper.Current::userId, row -> row));
         var sponsors = sponsorPlaces();
+        var crownsById=crowns.badges(users);
         Map<String, PlayerBadges> badges = new HashMap<>();
         progress.progress(users).forEach(row -> {
             long id = Long.parseLong(row.playerId());
@@ -216,8 +226,10 @@ public class PlayerAchievementService implements ApplicationRunner {
             boolean driver = !competition && !disabled.contains("goldenDriver") && row.goldenDriver();
             boolean below = !disabled.contains("belowMao") && row.belowMao();
             Integer sponsor = disabled.contains("sponsor") ? null : sponsors.get(id);
-            if (wins > 0 || eighths > 0 || driver || below || sponsor != null)
-                badges.put(row.playerId(), new PlayerBadges(wins, eighths, driver, below, sponsor));
+            var crown=crownsById.get(id);
+            if(crown!=null && crown.main()!=null) { wins=0; eighths=0; }
+            if (wins > 0 || eighths > 0 || driver || below || sponsor != null || crown!=null)
+                badges.put(row.playerId(), new PlayerBadges(wins, eighths, driver, below, sponsor,crown));
         });
         return badges;
     }

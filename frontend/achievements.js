@@ -1,3 +1,4 @@
+import {crownPanel,crownTags} from "./crown.js";
 import { escape } from "./player-ui.js";
 
 const sponsorThemes = {1:["金元宝","sycee"],2:["银锭","silver"],3:["铜板","copper"]};
@@ -34,7 +35,7 @@ function achievementEmblem(type) {
 }
 
 export function achievementTags(badges) {
-  return [[badges?.wins,"连冠","wins"],[badges?.eighths,"连八","eighths"]]
+  return crownTags(badges?.crown,!!(badges?.wins||badges?.eighths))+[[badges?.wins,"连冠","wins"],[badges?.eighths,"连八","eighths"]]
     .filter(([level])=>achievementLevels.includes(level))
     .map(([level,label,type])=>`<span class="achievement-badge ${type}" data-level="${level}">${achievementEmblem(type)}${level}${label}</span>`).join("")
     +(badges?.goldenDriver?`<span class="achievement-badge driver">${driverEmblem}黄金车夫</span>`:"");
@@ -42,13 +43,14 @@ export function achievementTags(badges) {
 
 export function previewBadges(data,primary,hidden) {
   const visible = {...data, hidden};
-  visible.wins = primary==="wins" ? data.wins : 0;
-  visible.eighths = primary==="eighths" ? data.eighths : 0;
+  visible.wins = !data.crown?.main && primary==="wins" ? data.wins : 0;
+  visible.eighths = !data.crown?.main && primary==="eighths" ? data.eighths : 0;
   visible.goldenDriver = data.goldenDriver && !hidden.includes("goldenDriver");
   return nameOrnaments(visible)+achievementTags(visible);
 }
 
-export function achievementCenter(achievements, playerName) {
+export function achievementCenter(achievements, playerName, hall) {
+  const override=hall?.badge?.main;
   const hidden = new Set(achievements.hidden || []);
   const primary = primaryAchievements.some(item => item.key === achievements.primary) ? achievements.primary : "wins";
   const unlocked = key => ({
@@ -56,7 +58,7 @@ export function achievementCenter(achievements, playerName) {
     sponsor: Boolean(sponsorThemes[achievements.sponsorPlace]),
     belowMao: Boolean(achievements.belowMao),
   })[key];
-  const preview={wins:achievements.streaks.wins.unlockedAt,eighths:achievements.streaks.eighths.unlockedAt,
+  const preview={crown:hall?.badge,wins:achievements.streaks.wins.unlockedAt,eighths:achievements.streaks.eighths.unlockedAt,
     sponsorPlace:achievements.sponsorPlace,goldenDriver:achievements.goldenDriver,belowMao:achievements.belowMao};
   const earnedCount = displayAchievements.filter(item=>unlocked(item.key)).length;
   const sponsorPlace = unlocked("sponsor") ? achievements.sponsorPlace : null;
@@ -77,9 +79,10 @@ export function achievementCenter(achievements, playerName) {
       <p>${escape(achievements.activeSeason || "赛季前累计")} · 佩戴预览</p>
       <div class="wear-preview"><strong>${escape(playerName)}</strong><span data-wear="${escape(JSON.stringify(preview))}">${previewBadges(preview,primary,[...hidden])}</span></div>
     </section>
+    ${crownPanel(hall)}
     <details class="achievement-guide"><summary>如何解锁连冠和连八？</summary><p class="achievement-center-rule">日常与赛事对局按成绩确认时间合并统计。连续第 1 名或第 8 名达到 2、3、5 局可解锁对应档位，连续纪录中断时，已解锁的档位继续保留。</p></details>
     <section class="panel achievement-mode-panel achievement-modes achievement-combined">
-      <div class="achievement-section-head"><div><h2>主成就</h2><p>任选一个展示在名字后，切换后立即生效。</p></div><span class="achievement-choice-state" data-achievement-state>已展示 ${primaryAchievements.find(item=>item.key===primary).name}</span></div>
+      <div class="achievement-section-head"><div><h2>主成就</h2><p>任选一个展示在名字后，切换后立即生效。</p></div><span class="achievement-choice-state" data-achievement-state>${override?"卸下王冠主成就后展示":"已展示"} ${primaryAchievements.find(item=>item.key===primary).name}</span></div>
       <div class="achievement-primary-picker" role="radiogroup" aria-label="选择公开展示的主成就">
         ${primaryAchievements.map(item=>{
           const streak = achievements.streaks[item.streak];

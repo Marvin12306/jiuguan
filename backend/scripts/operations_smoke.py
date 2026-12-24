@@ -58,6 +58,10 @@ ts=dict(player('p'+str(i)) for i in range(19))
 sql(f"UPDATE app_users SET is_platform_admin=1 WHERE game_id='{admin}#2026'")
 base=admin_url
 a=call('/auth/login','POST',dict(username=admin,password=password))['token']
+with open(os.path.join(os.path.dirname(__file__), "initial_season_s1.sql")) as init:
+    subprocess.run(["mysql","-h127.0.0.1","-uroot",db],stdin=init,check=True)
+season=sql("SELECT active_season_id FROM community_season_clock WHERE id=1")
+call('/admin/crown/'+season,'POST',{},a,204)
 base=player_url
 deadline=datetime.now(timezone.utc)+timedelta(seconds=4)
 e=call('/events','POST',dict(title='本地 · 全场积分杯',capacity=19,templateId=int(sql("SELECT id FROM event_rule_templates WHERE code='flexible_16_8'")),instructions='19进16，16进8',signupClosesAt=deadline.isoformat(),startsAt=(deadline+timedelta(seconds=1)).isoformat(),initialFen=0),h,201)
@@ -147,6 +151,8 @@ base=player_url
 sid=sql(f"SELECT id FROM app_users WHERE game_id='{source}#2026'")
 tid=sql(f"SELECT id FROM app_users WHERE game_id='{target}#2026'")
 sql(f"DELETE FROM web_credentials WHERE user_id={sid}; UPDATE auth_identities SET provider='wechat_mini',provider_scope='demo' WHERE user_id={sid}")
+prior=sql(f"SELECT state_json FROM crown_progress WHERE user_id={sid}")
+assert prior
 form=dict(source=sid,target=tid,reason='本人同意')
 base=admin_url
 url='/admin/account-merge'
@@ -159,7 +165,10 @@ base=admin_url
 call(url,'POST',form,a)
 assert sql(f"SELECT COUNT(*) FROM auth_identities WHERE user_id={tid}")=='2'
 assert sql(f"SELECT COUNT(*) FROM car_round_players WHERE user_id={tid}")=='1'
-print('merge + car score OK')
+assert sql(f"SELECT state_json FROM crown_progress WHERE user_id={tid}")==prior
+assert sql(f"SELECT COUNT(*) FROM crown_progress WHERE user_id={sid}")=="0"
+assert sql(f"SELECT COUNT(*) FROM crown_game_place p JOIN crown_game g USING(season_id,seq,revision) WHERE p.user_id={tid}")=="1"
+print('merge + car score + crown replay OK')
 sql("INSERT INTO event_wechat_reminders(event_id,user_id,app_id,template_id,state,updated_at) VALUES(1,1,'test','test','sending',UTC_TIMESTAMP(6)-INTERVAL 11 MINUTE)")
 for _ in range(35):
     rows=call('/admin/deliveries?user=1',token=a)

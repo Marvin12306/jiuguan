@@ -1,3 +1,4 @@
+import {bindCrown} from "./crown.js";
 import { operations, bindOperations } from "./operations.js";
 import { changeRoster } from "./car-roster.js";
 import { previewBadges, achievementCenter, achievementTags, nameOrnaments } from "./achievements.js";
@@ -99,7 +100,7 @@ async function saveAchievementDisplay(control) {
     const preview=center.querySelector("[data-wear]");
     if(preview) preview.innerHTML=previewBadges(JSON.parse(preview.dataset.wear),primary,hidden);
     const state = center.querySelector("[data-achievement-state]");
-    if (state) state.textContent = "已展示 " + achievementNames[primary];
+    if (state) state.textContent = (preview && JSON.parse(preview.dataset.wear).crown?.main?"卸下王冠主成就后展示":"已展示 ") + achievementNames[primary];
     showNotice(control.hasAttribute("data-achievement-primary")
       ? `主成就已切换为${achievementNames[primary]}`
       : `${achievementNames[changed]}已${control.checked ? "开启展示" : "隐藏"}`);
@@ -1694,7 +1695,10 @@ async function render() {
     else if (route === "leaderboard" || route === "leaderboard/events") html = await rankings(route.endsWith("/events")?"competition":"casual");
     else if (route === "me" || route === "me/privacy") html = await profile();
     else if (["me/history/cars","me/events"].includes(route.split("?")[0])) html = await personalHistory(route);
-    else if (route === "me/achievements") html = achievementCenter(await api("/me/achievements"),me.displayName);
+    else if (route === "me/achievements") {
+      const [center,hallData]=await Promise.all([api("/me/achievements"),api("/me/crown")]);
+      html=achievementCenter(center,me.displayName,hallData);
+    }
     else if (route === "me/messages" || route.startsWith("me/messages?")) html = await reminderInbox(route.split("?")[1]);
     else if (route === "me/cars") html = await myActiveCars();
     else if (route === "me/cases") html = await cases();
@@ -2517,3 +2521,5 @@ window.addEventListener("hashchange", render);
 render();
 
 bindOperations(root,api,showNotice,render,false);
+
+bindCrown(root,api,render,showNotice);

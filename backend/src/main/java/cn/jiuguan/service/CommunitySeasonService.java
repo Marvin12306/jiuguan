@@ -1,5 +1,7 @@
 package cn.jiuguan.service;
 
+import cn.jiuguan.achievement.CrownLedger;
+
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.mapper.CommunitySeasonMapper;
 import java.time.Instant;
@@ -12,10 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CommunitySeasonService {
+    private final CrownLedger ledger;
     public record Season(String id, String name, Instant startsAt, Instant endsAt) {}
     private final CommunitySeasonMapper seasons;
 
-    public CommunitySeasonService(CommunitySeasonMapper seasons) {
+    public CommunitySeasonService(CrownLedger ledger, CommunitySeasonMapper seasons) {
+        this.ledger=ledger;
         this.seasons = seasons;
     }
 
@@ -38,6 +42,7 @@ public class CommunitySeasonService {
         seasons.create(name, at, actor);
         long next = seasons.findId(name);
         seasons.selectCurrent(next);
+        ledger.startNext(current,next);
         seasons.audit(actor, current, next, name);
     }
 

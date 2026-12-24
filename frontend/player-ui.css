@@ -45,7 +45,7 @@
   line-height:1.2;
   vertical-align:middle;
 }
-.player-shell :is(button,.btn):not(.copy-player-name) > :is(svg,img,.button-icon) {
+.player-shell :is(button,.btn):not(.copy-player-name) > :is(svg,img,.button-icon):where(:not(.order-mark)) {
   flex:none;
   width:18px;
   height:18px;

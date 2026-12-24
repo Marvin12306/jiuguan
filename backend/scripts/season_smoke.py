@@ -66,6 +66,7 @@ assert request("/me/stats/seasons",token=token)==[]
 request("/admin/seasons","GET",token,expected=(401,403),admin=True)
 
 car = request("/cars","POST",token,{"title":"赛季验收","capacity":8},201)
+first_car_id=car["car"]["id"]
 car_path = "/cars/"+car["car"]["id"]
 for _, teammate in users[1:]:
     request(car_path+"/join","POST",teammate,expected=204)
@@ -113,6 +114,12 @@ assert count()==count(a)==count("all")==0
 assert request("/me/stats?season=current",token=token)["casual"]["games"]==0
 request("/me/stats?season=invalid",token=token,expected=400)
 request("/me/stats?season=9999999",token=token,expected=404)
+def hall(who=token,season="0"):
+    return request("/me/crown?season="+season,token=who)
+
+assert not hall()["enabled"]
+request("/admin/crown/"+a,"POST",admin_token,expected=204,admin=True)
+assert hall()["enabled"] and not hall()["changes"]
 advance(history)
 first,_ = report_round()
 with ThreadPoolExecutor(max_workers=2) as executor:
@@ -122,6 +129,15 @@ advance(first)
 second,_ = report_round()
 request(second+"/confirm","POST",token)
 assert count()==count("all")==2
+
+assert [x["kind"] for x in hall()["changes"]]==["DEFEND","CLAIM"]
+wear=dict(season=a,main="throne",extras=[],hideCrown=True)
+request("/me/crown/display","PUT",token,wear,204)
+assert hall(viewer)["reign"]["holder"]=="匿名王者"
+assert all(x["name"]=="匿名王者" for x in hall(viewer)["changes"])
+tags=request(car_path,token=viewer)["achievementBadges"][captain]
+assert not tags["crown"]["king"] and tags["wins"]==0 and tags["crown"]["main"]=="throne"
+request("/me/crown/display","PUT",token,dict(wear,main=None,hideCrown=False),204)
 
 def achievements(token):
     return request("/me/achievements", token=token)
@@ -161,6 +177,8 @@ with ThreadPoolExecutor(max_workers=2) as executor:
 assert sorted(outcomes)==[204,409]
 active,previous = request("/seasons", token=viewer)[:2]
 b = active["id"]
+assert not hall()["changes"] and hall(token,a)["tiers"]["rollerCoaster"]==1
+assert hall(eighth_token,a)["tiers"]["comeback"]==1
 assert previous["id"]==a and previous["endsAt"]==active["startsAt"]
 assert count()==count(b)==count(a)==count("all")==0
 assert achievements(token)["history"]==[{"id":a,"name":"第二赛季","wins":2,"eighths":0}]
@@ -219,6 +237,9 @@ def confirm_current(as_admin):
 with ThreadPoolExecutor(max_workers=2) as executor:
     confirms = list(executor.map(confirm_current, (False,True)))
 assert sorted(confirms)==[204,409]
+assert [x["kind"] for x in hall()["changes"]]==["DEFEND","CLAIM"]
+assert sql("SELECT COUNT(*) FROM crown_game")=="5"
+print("PASS: crown activation, privacy, season reset, car and event ordering")
 print("PASS: stale admin confirmation rejected, current admin/player race settles once")
 options=request("/me/stats/seasons",token=token)
 assert [item["id"] for item in options]==[b,a,s1["id"]]
@@ -248,3 +269,17 @@ for total in range(6,11):
     assert bool(achievements(token).get("goldenDriver")) == (total==10)
     if total<10: advance(game)
 print("PASS: golden driver awarded at ten confirmed rounds across two cars")
+
+# 改动最早一局的冠军，后续卫冕应该变成夺冠；还原后进度与历史应一致。
+def correct_car(car, game_id):
+    url="/admin/corrections/cars/"+car
+    rows=[r for r in request(url,token=admin_token,admin=True) if str(r["game"])==str(game_id)]
+    assert len(rows)==8
+    request(url,"POST",admin_token,dict(first=rows[0],second=rows[1],reason="验证王冠回放"),admin=True)
+
+original=hall()
+correct_car(first_car_id,round_id)
+assert hall()["progress"]["takeovers"]==original["progress"]["takeovers"]+1
+correct_car(first_car_id,round_id)
+assert original==hall()
+print("PASS: score correction changes downstream crown; restoring ranks restores progress and history")

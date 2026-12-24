@@ -229,7 +229,7 @@ async function prizePoolPage(query) {
 }
 
 async function seasonPage() {
-  const seasons=await api("/admin/seasons");
+  const [seasons,crowns]=await Promise.all([api("/admin/seasons"),api("/admin/crown")]);
   const active=seasons.find(item=>item.endsAt==null);
   return adminShell("seasons",`<section class="panel stack"><h2>赛季管理</h2>
     <p>当前赛季：${active?escape(active.name):"尚未开启"}</p>
@@ -239,6 +239,8 @@ async function seasonPage() {
       <p class="auth-error" role="alert" hidden></p>
       <button type="submit" class="primary">开启新赛季</button>
     </form></section>
+    ${active?`<section class="panel stack"><h2>王冠争夺战</h2><p>从启用后第一场完整八人局开始统计，切季后自动开启新一季，不补历史。</p>
+      ${crowns.some(row=>row.id===active.id)?"本赛季已启用":`<button data-activate-crown="${active.id}" class="primary">启用王冠争夺战</button>`}</section>`:""}
     <section class="panel"><h2>赛季记录</h2>
       ${seasons.length?seasons.map(season=>`<div class="row"><strong>${escape(season.name)}</strong>
         <span>${date(season.startsAt)} 至 ${season.endsAt?date(season.endsAt):"现在"}</span></div>`).join(""):"<p>暂无赛季记录。</p>"}
@@ -734,3 +736,16 @@ window.addEventListener("hashchange",render);
 render();
 
 bindOperations(root,api,showNotice,render,true);
+
+root.addEventListener("click",async e=>{
+  const btn=e.target.closest("[data-activate-crown]");
+  if(!btn||btn.disabled) return;
+  btn.disabled=true;
+  try {
+    if(!await confirmAction("请确认所有结算服务已经升级。启用后开始统计，无法补算先前对局。",{title:"启用本赛季王冠争夺战"})) return;
+    await api("/admin/crown/"+btn.dataset.activateCrown,"POST");
+    await render();
+    showNotice("已启用王冠争夺战");
+  } catch(error) {showNotice(error.message,true);}
+  finally {btn.disabled=false;}
+});
