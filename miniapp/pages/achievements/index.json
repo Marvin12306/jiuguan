@@ -1,1 +1,6 @@
-{"navigationBarTitleText": "成就中心"}
+{
+  "navigationBarTitleText": "成就中心",
+  "usingComponents": {
+    "van-popup": "../../vendor/vant/popup/index"
+  }
+}

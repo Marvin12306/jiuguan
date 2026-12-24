@@ -292,6 +292,7 @@ Page({
           return [id,`${theme} achievement-stars achievement-stars-${badges.eighths}${trim}`];
         }
         if (badges.wins) return [id,`achievement-gold achievement-crown achievement-crown-${badges.wins}${trim}`];
+        if (badges.crown) return [id,"order-theme"+trim];
         return [id,badges.goldenDriver ? "achievement-driver" : ""];
       }));
       if(revision!==this.detailRevision || (background&&this.data.busy)) return false;

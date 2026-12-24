@@ -31,6 +31,7 @@ Page({
         const badges = row.anonymous ? null : row.badges;
         const theme = badges?.wins ? "achievement-gold achievement-crown"
           : badges?.eighths ? "achievement-purple achievement-stars"
+          : badges?.crown ? "order-theme"
           : badges?.goldenDriver ? "achievement-driver" : "";
         return {...row,key,badges,theme,value:hosting ? row.games : row.points};
       });

@@ -1,0 +1,16 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="-150 -150 300 300">
+ <defs>
+  <linearGradient id="edge" x2=".3" y2="1">
+   <stop stop-color="#fff2bc"/><stop offset=".32" stop-color="#bc7a30"/><stop offset=".6" stop-color="#ffebb2"/><stop offset="1" stop-color="#d49b48"/>
+  </linearGradient>
+  <g id="vine" stroke="url(#edge)" fill="none" stroke-width="1.4">
+   <path d="M-125 0C-125-43-105-83-56-106C-69-97-73-84-69-77M-94-80C-89-101-55-109-43-115M-114-53Q-99-72-89-61Q-85-56-92-54Q-97-54-95-58"/>
+   <path fill="url(#edge)" d="M-125-17Q-128-38-115-61Q-129-51-125-17M-111-69Q-96-88-100-94Q-113-86-111-69M-87-88Q-86-102-66-106Q-85-98-87-88M-135-7Q-127-8-125-22Q-123-8-115-7Q-125-5-125 7Q-127-5-135-7"/>
+   <circle cx="-134" cy="-31" r="2"/><circle cx="-55" cy="-118" r="1.7"/>
+   <path d="M-45-114Q-17-108 0-137L8-125L0-113 -8-125 0-137"/>
+  </g>
+ </defs>
+ <circle r="112" stroke="#edc78d" fill="none" opacity=".6" stroke-dasharray="1 6"/>
+ <circle r="119" stroke="#bc8050" fill="none" opacity=".44"/>
+ <use xlink:href="#vine"/><use xlink:href="#vine" transform="scale(-1 1)"/><use xlink:href="#vine" transform="rotate(180)"/><use xlink:href="#vine" transform="scale(1 -1)"/>
+</svg>

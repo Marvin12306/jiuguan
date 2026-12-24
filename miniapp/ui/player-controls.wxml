@@ -23,12 +23,29 @@
   </view>
 </template>
 <template name="achievementBadges">
+  <view wx:if="{{badges.crown.king}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-king-1.svg"/><text>酒馆之王</text></view>
+  <view wx:if="{{badges.crown.medals.kingSlayer}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-kingSlayer-{{badges.crown.medals.kingSlayer}}.svg"/><text>弑王者 {{badges.crown.medals.kingSlayer===3?'Ⅲ':badges.crown.medals.kingSlayer===2?'Ⅱ':'Ⅰ'}}</text></view>
+  <view wx:if="{{badges.crown.medals.throne}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-throne-{{badges.crown.medals.throne}}.svg"/><text>不败王座 {{badges.crown.medals.throne===3?'Ⅲ':badges.crown.medals.throne===2?'Ⅱ':'Ⅰ'}}</text></view>
+  <view wx:if="{{badges.crown.medals.comeback}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-comeback-{{badges.crown.medals.comeback}}.svg"/><text>绝境翻盘 {{badges.crown.medals.comeback===3?'Ⅲ':badges.crown.medals.comeback===2?'Ⅱ':'Ⅰ'}}</text></view>
+  <view wx:if="{{badges.crown.medals.topFour}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-topFour-{{badges.crown.medals.topFour}}.svg"/><text>四强常客 {{badges.crown.medals.topFour===3?'Ⅲ':badges.crown.medals.topFour===2?'Ⅱ':'Ⅰ'}}</text></view>
+  <view wx:if="{{badges.crown.medals.runnerUp}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-runnerUp-{{badges.crown.medals.runnerUp}}.svg"/><text>万年老二 {{badges.crown.medals.runnerUp===3?'Ⅲ':badges.crown.medals.runnerUp===2?'Ⅱ':'Ⅰ'}}</text></view>
+  <view wx:if="{{badges.crown.medals.rollerCoaster}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-rollerCoaster-{{badges.crown.medals.rollerCoaster}}.svg"/><text>大起大落</text></view>
+  <view wx:if="{{badges.crown.medals.allRanks}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-allRanks-{{badges.crown.medals.allRanks}}.svg"/><text>酒馆全家福</text></view>
   <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><template is="streakEmblem" data="{{kind:'wins',tier:badges.wins}}" /><text>{{badges.wins}}连冠</text></view>
   <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><template is="streakEmblem" data="{{kind:'eighths',tier:badges.eighths}}" /><text>{{badges.eighths}}连八</text></view>
   <template wx:if="{{!compact}}" is="achievementBackdrop" data="{{badges:badges}}" />
   <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><template is="driverEmblem" /><text>黄金车夫</text></view>
 </template>
+<template name="orderRealm">
+  <view wx:if="{{scene}}" class="realm realm-{{scene}} realm-level-{{level}}" aria-hidden="true">
+    <image class="realm-art" mode="heightFix" src="/assets/tavern-realm-{{scene}}.jpg"/>
+    <image class="realm-motes" mode="scaleToFill" src="/assets/crown-drift-rise.png"/>
+  </view>
+</template>
 <template name="achievementBackdrop">
+  <template wx:if="{{badges.crown && !badges.wins && !badges.eighths}}" is="orderRealm"
+    data="{{scene:badges.crown.main || (badges.crown.king?'king':badges.crown.medals.runnerUp?'runnerUp':badges.crown.medals.rollerCoaster?'rollerCoaster':badges.crown.medals.allRanks?'allRanks':''),level:badges.crown.main?badges.crown.medals[badges.crown.main]:badges.crown.king?3:badges.crown.medals.runnerUp||3}}"/>
+
   <template wx:if="{{badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5}}" is="starPanorama" data="{{tier:badges.eighths}}" />
   <template wx:if="{{(badges.wins === 2 || badges.wins === 3 || badges.wins === 5) && !badges.eighths}}" is="sunPanorama" data="{{tier:badges.wins}}" />
 </template>

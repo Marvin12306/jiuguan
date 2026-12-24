@@ -226,7 +226,7 @@
                 <text>{{person.displayName}}{{person.mine ? ' · 我' : ''}}</text>
                 <template is="nameOrnaments" data="{{badges:achievementBadges[person.playerId]}}" />
               </view>
-              <view wx:if="{{teamLabels[person.displayName] || achievementBadges[person.playerId].wins || achievementBadges[person.playerId].eighths || achievementBadges[person.playerId].goldenDriver}}" class="signup-tags">
+              <view wx:if="{{teamLabels[person.displayName] || achievementBadges[person.playerId].wins || achievementBadges[person.playerId].eighths || achievementBadges[person.playerId].crown || achievementBadges[person.playerId].goldenDriver}}" class="signup-tags">
                 <text wx:if="{{teamLabels[person.displayName]}}" class="team-tag tone-{{teamLabels[person.displayName].tone}}">{{teamLabels[person.displayName].name}}</text>
                 <template is="achievementBadges" data="{{badges:achievementBadges[person.playerId],compact:true}}" />
               </view>

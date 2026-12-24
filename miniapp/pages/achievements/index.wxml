@@ -5,12 +5,48 @@
   <template is="tavernBanner" data="{{scene:'tavern-orrery',title:'成就中心',compact:true}}" />
   <view wx:if="{{achievementCenter}}" class="card stack">
     <view class="row"><text class="heading">佩戴预览</text><text class="achievement-choice-state">{{achievementCenter.activeSeason || '赛季前累计'}}</text></view>
-    <view class="achievement-head wear-preview {{achievementCenter.preview.wins ? 'achievement-crown' : achievementCenter.preview.eighths ? 'achievement-stars' : achievementCenter.preview.goldenDriver ? 'achievement-driver' : ''}}">
+    <view class="achievement-head wear-preview {{achievementCenter.preview.wins ? 'achievement-crown' : achievementCenter.preview.eighths ? 'achievement-stars' : achievementCenter.preview.crown ? 'order-theme' : achievementCenter.preview.goldenDriver ? 'achievement-driver' : ''}}">
       <template is="achievementBackdrop" data="{{badges:achievementCenter.preview}}" />
       <view><view>{{displayName || "我"}}<template is="nameOrnaments" data="{{badges:achievementCenter.preview}}" /></view>
         <template is="achievementBadges" data="{{badges:achievementCenter.preview,compact:true}}" />
       </view>
     </view>
+  </view>
+  <view wx:if="{{crown}}" class="card stack">
+    <view class="row"><text class="heading">王冠殿堂</text><picker range="{{crown.seasons}}" range-key="name" value="{{crown.index}}" bindchange="browseCrown"><text class="tag">{{crown.seasonName}} · 切换</text></picker></view>
+    <view class="dynasty"><template is="orderRealm" data="{{scene:'king',level:3}}"/><view class="order-zoom order-lit" aria-role="button" aria-label="查看酒馆之王徽章" bindtap="previewOrder" data-key="king">
+      <image class="dynasty-art" src="/assets/tavern-order-king-1.svg" mode="aspectFit" aria-hidden="true"/><text class="order-plus">＋</text></view><view><text class="heading">{{crown.reign.holder || '虚位以待'}}</text>
+      <view wx:if="{{crown.reign.holder}}" class="muted">{{crown.reign.since}} 登基 · 卫冕 {{crown.reign.defenses}} 次</view>
+      <view wx:if="{{crown.active && crown.reign.holder}}" class="muted">{{crown.reign.expires}} 到期</view></view></view>
+    <text class="muted">仅计确认后的完整八人局。王者在场时第一名夺冠或卫冕，连续 168 小时未参战则失效，切季重置。</text>
+    <view class="row" wx:if="{{crown.active}}"><text>隐藏我的王冠身份</text><switch checked="{{crown.wear.hideCrown}}" disabled="{{crownBusy}}" bindchange="wearCrown" color="#ac7642"/></view>
+    <view class="dynasty-card {{item.tier?'stone-'+item.key:''}} {{item.selected?'order-worn':''}}" wx:for="{{crown.cards}}" wx:key="key">
+      <template wx:if="{{item.tier}}" is="orderRealm" data="{{scene:item.key,level:item.levels.length?item.tier:3}}"/>
+      <view class="order-head">
+        <image wx:if="{{item.hidden}}" class="dynasty-art order-dim" src="/assets/tavern-order-secret-1.svg" mode="aspectFit" aria-hidden="true"/>
+        <view wx:else class="order-zoom {{item.tier?'order-lit':'order-dim'}}" aria-role="button" aria-label="查看{{item.title}}徽章" data-key="{{item.key}}" bindtap="previewOrder">
+          <image aria-hidden="true" class="dynasty-art" mode="aspectFit" src="/assets/tavern-order-{{item.key}}-{{item.tier||1}}.svg"/>
+          <text class="order-plus">＋</text>
+        </view>
+        <view><text class="heading">{{item.title}}</text>
+          <view class="muted">{{item.primary?'主成就':'其他'}} · {{item.status}}</view>
+          <view class="muted">{{item.rule}}</view>
+        </view>
+      </view>
+      <view wx:if="{{item.levels.length}}" class="dynasty-ranks">
+        <view wx:for="{{item.levels}}" wx:for-item="lvl" wx:key="tier" class="order-step {{item.tier>=lvl.tier?'earned':''}}">
+          <image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-{{item.key}}-{{lvl.tier}}.svg"/>{{lvl.goal}}
+        </view>
+      </view>
+      <view wx:if="{{item.key==='allRanks'}}" class="dynasty-ranks"><text wx:for="{{crown.ranks}}" wx:key="rank" class="{{item.on?'on':''}}">{{item.rank}}</text></view>
+      <text wx:if="{{item.progress}}" class="muted">{{item.progress}}</text>
+      <button wx:if="{{item.tier && crown.active}}" class="compact" data-key="{{item.key}}" disabled="{{crownBusy}}" bindtap="wearCrown">{{item.selected?'卸下':item.primary?'设为主成就':'佩戴'}}</button>
+    </view>
+    <text class="heading">王冠交接记录</text>
+    <text wx:if="{{!crown.changes.length}}" class="muted">暂无交接记录</text>
+    <text wx:for="{{crown.changes}}" wx:key="i" class="muted">{{item.stamp}} · {{item.name}} · {{item.label}}</text>
+    <view class="row"><button wx:if="{{crown.page>1}}" data-page="{{crown.page-1}}" bindtap="browseCrown">上一页</button>
+    <button wx:if="{{crown.more}}" data-page="{{crown.page+1}}" bindtap="browseCrown">下一页</button></view>
   </view>
   <view wx:if="{{achievementCenter}}" class="card stack profile-achievements">
 
@@ -85,3 +121,23 @@
       <view wx:if="{{achievementError}}" class="row"><text class="error">{{achievementError}}</text><button class="compact" bindtap="loadAchievementCenter">重试</button></view>
       <text wx:elif="{{!achievementCenter}}" class="muted">加载中…</text>
 </view>
+<van-popup wx:if="{{orderPreview}}" show root-portal="{{true}}" round custom-style="background:#171529;color:#fff2df" bind:close="closeOrder">
+  <view class="order-viewer stone-{{orderPreview.key}}">
+    <button class="order-close" aria-label="关闭预览" bindtap="closeOrder">×</button>
+    <text class="muted">王冠殿堂 · 徽章预览</text>
+    <view class="heading">{{orderPreview.title}}</view>
+    <view class="order-zoom order-lit order-portrait">
+      <image class="order-gilt" src="/assets/tavern-gilt.svg" mode="aspectFit" aria-hidden="true"/>
+      <image aria-hidden="true" mode="aspectFit" class="dynasty-art" src="/assets/tavern-order-{{orderPreview.key}}-{{orderTier}}.svg"/>
+    </view>
+    <view class="order-sample"><template is="orderRealm" data="{{scene:orderPreview.key,level:orderPreview.levels.length?orderTier:3}}"/></view>
+    <view>{{orderPreview.rule}}</view>
+    <view wx:if="{{orderPreview.key==='king'}}" class="tag">赛季王冠</view>
+    <view wx:else class="tag">{{orderPreview.levels.length?orderPreview.levels[orderTier-1].goal+' · ':''}}{{orderPreview.tier>=orderTier?'已解锁':'未解锁'}}</view>
+    <view wx:if="{{orderPreview.levels.length}}" class="order-levels">
+      <button wx:for="{{orderPreview.levels}}" wx:key="tier" bindtap="previewTier" data-tier="{{item.tier}}" class="{{orderTier===item.tier?'order-current':''}}">
+        <image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-{{orderPreview.key}}-{{item.tier}}.svg"/>{{item.name}}
+      </button>
+    </view>
+  </view>
+</van-popup>
