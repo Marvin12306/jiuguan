@@ -87,6 +87,21 @@ const desk = scoreDesk({id:1,open:true,nextGame:2,seats:[
 ]},5);
 assert.equal(desk.seats[0].id,2);
 assert.equal(desk.seats[0].options[1].owner,"Sol");
+assert.match(desk.seats[0].rankHint,/7 个/);
+const full=scoreDesk({open:true,nextGame:1,seats:[
+  {id:1,rank:3,editable:true,occupiedRanks:[1,2,4,5,6,7,8]},
+  {id:2,rank:1,name:"很长的玩家名称#51215"}
+]},1).seats[0];
+assert.equal(full.options.filter(item=>!item.blocked).length,1);
+assert.equal(full.options[2].selected,true);
+assert.match(full.rankHint,/取消/);
+assert.equal(full.options[0].owner,"很长的玩家名称#51215");
+assert.equal(full.options[0].shortName,"很长的玩家名称");
+const last=scoreDesk({open:true,nextGame:1,seats:[
+  {id:1,editable:true,occupiedRanks:[1,2,3,4,6,7,8]}
+]},1).seats[0];
+assert.match(last.rankHint,/仅剩第 5 名/);
+assert.equal(last.options[4].blocked,false);
 assert.equal(desk.games.filter(game=>game.done).length,1);
 assert.equal(openScore({desks:[desk]},"1-2").version,3);
 assert.equal(openScore({desks:[{...desk,open:false}]},"1-2"),undefined);

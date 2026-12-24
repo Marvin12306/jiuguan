@@ -239,6 +239,26 @@ Page({
     } catch(error) { this.setData({webLoginError:error.message}); }
     finally { this.setData({webLoginBusy:false}); }
   },
+  async mergeConsent(e) {
+    if(this.data.authBusy) return;
+    const cancel=e.currentTarget.dataset.mode==="cancel";
+    const source=this.data.profile.gameId;
+    let target="";
+    if(!cancel) {
+      const result=await wx.showModal({title:"合并重复账号",editable:true,placeholderText:"要保留的完整网页战网 ID"});
+      if(!result.confirm) return;
+      target=(result.content||"").trim();
+      if(!target||source===target) return wx.showToast({title:"请核对目标战网 ID",icon:"none"});
+      const ok=await wx.showModal({title:"确认授权",content:source+" 的微信和战绩将转入 "+target+"，原账号停用。仅限本人账号，另需登录网页授权及管理员核对。"});
+      if(!ok.confirm) return;
+    }
+    this.setData({authBusy:true});
+    try {
+      await request("/me/merge-consent","POST",{source,target,cancel});
+      wx.showToast({title:cancel?"授权已撤销":"已授权，有效期15分钟",icon:"none"});
+    } catch(err) { wx.showToast({title:err.message,icon:"none"}); }
+    finally { this.setData({authBusy:false}); }
+  },
   async logout() {
     try { await request("/auth/logout","POST"); }
     catch (error) { if(error.status!==401) { this.setData({ error:error.message }); return; } }

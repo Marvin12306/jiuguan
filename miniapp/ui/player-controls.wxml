@@ -45,12 +45,24 @@
   </view>
 </template>
 <template name="ranks">
-  <text wx:if="{{selectedRank}}" class="muted">再次点击已选名次可取消</text>
-  <view class="rank-grid">
-    <button wx:for="{{options}}" wx:key="rank" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || busy}}"
-      data-desk="{{desk}}" data-game="{{game}}" data-round="{{roundId}}" data-version="{{version}}" data-player="{{player}}" data-rank="{{item.rank}}" data-clear="{{item.selected ? 'yes' : 'no'}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名 {{item.owner || ''}}{{item.selected ? '，再次点击取消' : item.blocked ? '，已占用' : ''}}">{{item.rank}}<text wx:if="{{item.selected}}" class="rank-selection-mark" aria-hidden="true">✓</text><text wx:if="{{item.blocked}}" class="rank-owner">{{item.owner || '已占用'}}</text></button>
+  <view class="rank-header">
+    <view class="rank-identity">
+      <text class="rank-context">{{tableLabel ? '第 ' + tableLabel + ' 桌  /  ' : ''}}第 {{gameLabel}} 局</text>
+      <text class="rank-player-name">{{playerName}}</text>
+    </view>
+    <button class="rank-close" bindtap="closeRank" disabled="{{busy}}" aria-label="关闭名次选择">关闭</button>
   </view>
-  <text wx:if="{{rankPending}}" class="muted">{{rankPending}}</text>
+  <view class="rank-guide">
+    <text class="rank-guide-title">{{selectedRank ? '当前第 ' + selectedRank + ' 名' : '点击即保存'}}</text>
+    <text>{{rankPending || rankHint}}</text>
+  </view>
+  <view class="rank-grid">
+    <button wx:for="{{options}}" wx:key="rank" hover-class="rank-pressed" hover-stay-time="90" class="rank-option {{item.selected ? 'primary' : item.blocked ? 'rank-blocked' : ''}}" disabled="{{item.blocked || busy}}"
+      data-desk="{{desk}}" data-game="{{game}}" data-round="{{roundId}}" data-version="{{version}}" data-player="{{player}}" data-rank="{{item.rank}}" data-clear="{{item.selected ? 'yes' : 'no'}}" bindtap="chooseRank" aria-label="第 {{item.rank}} 名 {{item.owner || ''}}{{item.selected ? '，再次点击取消' : item.blocked ? '，已占用' : ''}}">
+      <text class="rank-number {{item.selected ? 'rank-current' : ''}}">{{item.rank}}</text>
+      <text class="rank-owner">{{pendingRank === item.rank ? '处理中' : item.selected ? '点此取消' : item.blocked ? (item.shortName || '已占用') : '可选'}}</text>
+    </button>
+  </view>
   <text wx:if="{{rankError}}" class="error" role="alert">{{rankError}}</text>
 </template>
 <template name="copyablePlayerName">

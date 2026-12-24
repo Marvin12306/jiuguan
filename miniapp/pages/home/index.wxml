@@ -131,6 +131,12 @@
       <navigator class="tag" url="/pages/leaderboard/index">查看排行榜 ›</navigator>
     </view>
     </block>
+    <view wx:if="{{profile.gameId && webLogin && !webLogin.enabled}}" class="card stack">
+      <text>重复账号处理</text>
+      <text class="muted">已有另一个网页账号时，可申请合并并转移微信绑定。</text>
+      <button bindtap="mergeConsent" disabled="{{authBusy}}">授权合并</button>
+      <button bindtap="mergeConsent" data-mode="cancel" disabled="{{authBusy}}">撤销授权</button>
+    </view>
     <button class="profile-logout" bindtap="logout" disabled="{{authBusy}}">退出登录</button>
   </block>
   <view wx:elif="{{sessionRetry && !busy}}" class="card stack">
