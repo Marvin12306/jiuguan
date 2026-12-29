@@ -82,13 +82,13 @@
 </template>
 <template name="starPanorama">
   <view class="star-panorama" aria-hidden="true">
-    <image class="eighths-background-art" src="/assets/eighths-background-{{tier}}.png" mode="heightFix" />
+    <image class="eighths-background-art" src="/assets/eighths-background-{{tier}}.jpg" mode="heightFix" />
     <image class="eighths-orbit-art" src="/assets/eighths-orbit-{{tier}}.png" mode="heightFix" />
   </view>
 </template>
 <template name="sunPanorama">
   <view class="sun-panorama" aria-hidden="true">
-    <image class="crown-background-art" src="/assets/crown-background-{{tier}}.png" mode="heightFix" />
+    <image class="crown-background-art" src="/assets/crown-background-{{tier}}.jpg" mode="heightFix" />
     <image class="crown-orbit-art" src="/assets/crown-orbit-{{tier}}.png" mode="heightFix" />
   </view>
 </template>
