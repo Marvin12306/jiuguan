@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1086 175" width="1086" height="175">
+<defs>
+<radialGradient id="mist"><stop stop-color="white"/><stop offset=".19" stop-color="#ffffb6" stop-opacity=".82"/><stop offset=".5" stop-color="#ffce38" stop-opacity=".45"/><stop offset="1" stop-color="#ffce38" stop-opacity="0"/></radialGradient>
+<linearGradient id="silk"><stop stop-color="#ffce38" stop-opacity="0"/><stop offset=".34" stop-color="#ffce38"/><stop offset=".62" stop-color="#ffffb6"/><stop offset="1" stop-color="#ffce38" stop-opacity="0"/></linearGradient>
+</defs>
+<style>@media(prefers-reduced-motion:no-preference){@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}@keyframes twinkle{0%,100%{opacity:.25;transform:scale(.54)}38%{opacity:1;transform:scale(1.12)}65%{opacity:.62;transform:scale(.8)}}@keyframes run{to{stroke-dashoffset:-112}}}</style>
+<g fill="#ffffb6"><g opacity="0.54" transform="translate(740 22) rotate(0)"><ellipse rx="58" ry="23" fill="url(#mist)" style="animation:breathe 4.8s ease-in-out -4s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M719 61C674 38 653 75 605 54Q570 34 534 23" stroke="url(#silk)" stroke-width="1.5"/><path d="M719 61C674 38 653 75 605 54Q570 34 534 23" pathLength="100" stroke="#fffbee" stroke-width="1.95" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 4.6s linear -0.4s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M761 61C806 38 838 75 873 59Q904 60 945 27" stroke="url(#silk)" stroke-width="1.5"/><path d="M761 61C806 38 838 75 873 59Q904 60 945 27" pathLength="100" stroke="#fffbee" stroke-width="1.95" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 4.6s linear -0.4s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M678 54Q624 65 625 15" stroke="url(#silk)" stroke-width="1.5"/><path d="M678 54Q624 65 625 15" pathLength="100" stroke="#fffbee" stroke-width="1.95" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 4.6s linear -0.2s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M803 54Q865 65 866 13" stroke="url(#silk)" stroke-width="1.5"/><path d="M803 54Q865 65 866 13" pathLength="100" stroke="#fffbee" stroke-width="1.95" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 4.6s linear -0.2s infinite"/></g>
+<g><animateMotion path="M456 126Q502 59 557 98T456 126" dur="12s" begin="-1s" repeatCount="indefinite"/><g style="animation:twinkle 3.9s ease-in-out -1s infinite"><circle r="9" fill="url(#mist)"/><circle r="1.17"/></g></g>
+<g><animateMotion path="M877 125C919 106 930 163 872 152Q842 140 877 125" dur="10s" begin="-6s" repeatCount="indefinite"/><g style="animation:twinkle 3.9s ease-in-out -6s infinite"><circle r="10" fill="url(#mist)"/><circle r="1.3"/></g></g>
+<g transform="translate(542 22) scale(0.6)"><g style="animation:twinkle 3.6s ease-in-out -1.63s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(582 64) scale(0.7)"><g style="animation:twinkle 4.4s ease-in-out -1s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(627 73) scale(0.5)"><g style="animation:twinkle 4.4s ease-in-out -0.5s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(839 20) scale(0.6)"><g style="animation:twinkle 3.6s ease-in-out -2.25s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(867 66) scale(0.7)"><g style="animation:twinkle 3.8s ease-in-out -0.63s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(945 27) scale(0.6)"><g style="animation:twinkle 3.2s ease-in-out -1.88s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+</g>
+</svg>

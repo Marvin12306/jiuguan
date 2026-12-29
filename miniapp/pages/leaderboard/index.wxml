@@ -43,3 +43,4 @@
     </block>
   </block>
 </view>
+<template is="awardListDialog" data="{{list:awardList}}" />

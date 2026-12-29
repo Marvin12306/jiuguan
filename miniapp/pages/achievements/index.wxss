@@ -1,85 +1,221 @@
 /* Achievement display settings keep the selected primary and each toggle explicit. */
-.achievement-section-head {
-  display:flex; align-items:flex-start; justify-content:space-between; gap:20rpx;
+.achievement-section-head { margin-top:-8px; }
+.screen .achievement-section-head button.award-guide {
+  width:auto; margin:0; gap:8px; padding:0; border:0; background:transparent;
+  box-shadow:none; min-height:44px; color:#ffdb9c; font-size:14px;
 }
-.achievement-section-head .muted { display:block; margin-top:4rpx; line-height:1.5; }
-.achievement-choice-state {
-  flex:none; padding:8rpx 18rpx; border:1px solid #8a6443; border-radius:999rpx;
-  color:#ffe3ae; background:#4a3423; font-size:24rpx; font-weight:700; line-height:1.3;
+.achievement-section-head .up { transform:rotate(225deg); margin-top:4px; }
+.streak-guide,.streak-help,.extras-privacy { font-size:14px; line-height:1.55; color:#dcd4e5; }
+.streak-guide,.streak-help { margin-bottom:10px; }
+.streak-guide { padding:12px; border-radius:10px; background:#17162b9c; }
+.achievement-primary-picker { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.achievement-tile.streak-card { gap:9px; padding:10px; border-radius:16px; min-width:0; }
+.streak-card.wins { --choice-crest:#ffda91; --choice-bg:#4a3026; --choice-edge:#9d7045; }
+.streak-card.eighths { --choice-crest:#e7c1ff; --choice-bg:#3b2952; --choice-edge:#8766a2; }
+.streak-card.is-selected { border-color:var(--choice-crest); box-shadow:inset 0 0 0 2px #ffcf9830; }
+.streak-card .achievement-primary-option {
+  position:relative; display:flex; align-items:center; gap:9px; padding:10px; min-height:68px;
+  border-radius:10px; box-sizing:border-box; color:#fff0d5;
 }
-.achievement-primary-picker { display:flex; flex-direction:column; gap:14rpx; }
-.achievement-primary-option {
-  position:relative; padding:8rpx; border:4rpx solid transparent; border-radius:32rpx;
-  transition:border-color .18s ease,background-color .18s ease;
+.streak-card .achievement-primary-option.locked {
+  background:radial-gradient(ellipse at 72% 110%,var(--choice-bg),transparent 65%),#151428;
 }
-.achievement-primary-option.wins { --choice-crest:#ffda91; --choice-bg:#4a3026; }
-.achievement-primary-option.eighths { --choice-crest:#e7c1ff; --choice-bg:#3b2952; }
-.achievement-primary-option.is-selected {
-  border-color:var(--choice-crest); background:var(--choice-bg);
+.streak-card .achievement-primary-option .achievement-emblem { width:42px; height:42px; border-radius:12px; }
+.streak-title { min-width:0; font-size:17px; font-weight:700; color:#fff0d5; line-height:1.4; }
+.streak-title .achievement-description { font-size:13px; font-weight:500; color:#ede3eb; }
+.streak-action {
+  display:flex; flex:none; justify-content:center; align-items:center; gap:5px; margin-left:auto;
+  padding:5px 9px; border-radius:10px; border:1px solid #fce3c16b; background:#1b142bed;
+  color:#f8e9d6; font-size:13px; line-height:1.5; font-weight:600;
 }
-.achievement-primary-option .achievement-tile { box-sizing:border-box; }
 .achievement-primary-check {
-  position:absolute; z-index:3; top:20rpx; right:20rpx; display:flex; align-items:center; justify-content:center;
-  width:48rpx; height:48rpx; box-sizing:border-box; border:4rpx solid #b9a7ba; border-radius:50%;
-  color:transparent; background:#231a29; font-size:26rpx; font-weight:800;
+  display:flex; align-items:center; justify-content:center; width:15px; height:15px; box-sizing:border-box;
+  border:1px solid #c4b6cb; border-radius:50%; font-size:11px; line-height:1; font-weight:800;
 }
-.achievement-primary-option.is-selected .achievement-primary-check {
-  color:#2a1c10; border-color:var(--choice-crest); background:var(--choice-crest);
+.is-selected .streak-action { color:var(--choice-crest); border-color:var(--choice-crest); }
+.is-selected .achievement-primary-check { color:#241424; text-shadow:none; border-color:var(--choice-crest); background:var(--choice-crest); }
+.streak-readout { display:flex; flex-wrap:wrap; gap:3px 10px; font-size:13px; line-height:1.5; color:#e5dce7; }
+.streak-goal { margin-left:auto; color:var(--choice-crest); }
+.streak-meter { height:5px; border-radius:9px; overflow:hidden; background:#100e1db8; }
+.streak-meter view { height:100%; background:linear-gradient(90deg,var(--choice-edge),var(--choice-crest)); border-radius:inherit; }
+.streak-card .achievement-track { gap:6px; }
+.screen .streak-card .achievement-track button.achievement-step {
+  flex-direction:row; align-items:center; justify-content:center; gap:5px; padding:5px 2px;
+  border:1px solid #ffffff29; border-radius:10px; background:#15142894; color:#e0dce6; width:100%;
+  min-height:46px; min-width:0; margin:0; font-size:13px; line-height:1.4; box-shadow:none;
 }
-.achievement-primary-option .achievement-head { padding-right:58rpx; }
-.achievement-display-heading { margin-top:14rpx; }
-.achievement-display-list { display:flex; flex-direction:column; }
+.screen .streak-card .achievement-track button.unlocked {
+  background:var(--choice-bg); border-color:var(--choice-edge); color:var(--choice-crest);
+}
+.streak-card .step-status { font-size:12px; font-weight:500; display:block; }
+.streak-card .achievement-track .achievement-emblem { width:23px; height:23px; box-sizing:border-box; }
+.streak-dialog.wins { --stone:#efae4736; }
+.streak-dialog.eighths { --stone:#ac90ef36; }
+.streak-dialog .achievement-head {
+  display:flex; align-items:center; justify-content:flex-start; box-sizing:border-box; margin:15px 0;
+  height:162px; max-height:26vh; min-height:112px; padding:12px; border-radius:16px;
+  box-shadow:inset 0 0 0 1px #ffe0bf36;
+}
+.streak-dialog .achievement-head .achievement-emblem {
+  width:23vw; height:23vw; max-width:98px; max-height:98px; margin-left:4%; border-radius:30%; box-shadow:0 6px 20px #0c071885;
+}
+.streak-dialog .order-levels .achievement-emblem { width:34px; height:34px; }
+.streak-dialog .order-levels button { font-size:14px; }
+.achievement-choice-state { color:#ffe3ae; font-weight:600; font-size:14px; }
+.achievement-display-list { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
 .achievement-display-item {
-  display:grid; grid-template-columns:104rpx minmax(0,1fr) auto; align-items:center; gap:20rpx;
-  min-height:148rpx; padding:18rpx 0; border-top:1rpx solid #ffffff1c;
+  display:grid; grid-template-columns:54px minmax(0,1fr) 62px; align-items:center; gap:9px; min-height:90px;
+  box-sizing:border-box; padding:12px; border-radius:15px; border:1px solid #655972;
+  background:radial-gradient(ellipse 230px 160px at 0 50%,var(--halo),transparent),#16192e;
 }
-.achievement-display-item:first-child { border-top:0; }
+.award-goldenDriver { --halo:#13888f55; --accent:#81e7db; --edge:#44767a; }
+.award-sponsor,.treasure-1 { --halo:#ba672555; --accent:#ffcf8b; --edge:#91734e; }
+.award-belowMao { --halo:#8766af55; --accent:#c0a9de; --edge:#765f90; }
+.achievement-display-item.is-unlocked { border-color:var(--edge); }
 .achievement-display-art {
-  display:flex; align-items:center; justify-content:center; width:104rpx; height:104rpx;
+  display:flex; align-items:center; justify-content:center; width:54px; height:54px;
   box-sizing:border-box; border:1rpx solid #5d4a5f; position:relative; overflow:hidden; border-radius:50%; background:#241b2b;
 }
-.achievement-display-item.is-unlocked .achievement-display-art { border-color:#8a6a4a; background:#3a2a25; }
+.achievement-display-item.is-unlocked .achievement-display-art { border-color:var(--edge); background:#17182b80; box-shadow:inset 0 0 12px var(--halo),0 0 0 3px #fff1; }
+.achievement-display-item.award-goldenDriver .driver-art { width:84%; height:84%; }
+.award-goldenDriver.is-unlocked .achievement-display-art { border-color:#e9b764; }
+.award-goldenDriver.is-unlocked .achievement-display-art::after {
+  content:""; position:absolute; left:50%; top:27%; width:20%; height:20%; background:#eaffff; opacity:0;
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .award-goldenDriver.is-unlocked .achievement-display-art::after {animation:bridle 5s ease-in-out infinite}
+  .award-sponsor.is-unlocked .sponsor-art,.sponsor-tier .sponsor-art {animation:treasure 5s ease-in-out var(--phase,0s) infinite}
+}
+@keyframes bridle {0%,60%,100%{opacity:0;transform:scale(.4)}78%{opacity:1;transform:scale(1.25)}}
+@keyframes treasure {0%,58%,100%{filter:brightness(1)}78%{filter:brightness(1.3)}}
+
 .achievement-display-art .driver-art,.achievement-display-art .sponsor-art { width:76%; height:76%; margin:0; }
 .achievement-display-art .below-mao-feather { width:32%; height:53%; margin:0 19% 0 0; }
 .achievement-display-item:not(.is-unlocked) .achievement-display-art { filter:grayscale(1); opacity:.62; }
 .achievement-display-item:not(.is-unlocked) .below-mao-feather { animation:none; }
-.wear-preview { min-height:116rpx; padding:18rpx; border-radius:18rpx; background-color:#21182a; }
-.wear-preview .achievement-badge { margin-right:10rpx; }
+.wear-panel {
+  position:relative; isolation:isolate; overflow:hidden; background:#18172b;
+  padding:24rpx 24rpx 12rpx; border:1px solid #725c57; border-radius:32rpx;
+}
+.wear-art { position:absolute; left:0; top:0; z-index:-2; width:100%; height:360rpx; }
+.wear-panel::before {
+  content:""; position:absolute; left:0; top:0; z-index:-1; width:100%; height:360rpx;
+  background:linear-gradient(180deg,transparent 24rpx,#18172b 100%),linear-gradient(90deg,#18152bf5,transparent 78%);
+}
+.wear-heading { display:flex; align-items:center; gap:18rpx; margin-bottom:18rpx; font-size:40rpx; font-family:serif; font-weight:700; text-shadow:0 1px 4px #110a20; }
+.wear-season { padding:2rpx 14rpx; background:#291a2cdb; border:1px solid #f6d08969; border-radius:12rpx; font-size:13px; font-family:sans-serif; color:#ffde99; }
+.wear-preview { position:relative; isolation:isolate; padding:20rpx; border-radius:20rpx; background-color:#121426ed; box-shadow:inset 0 0 0 1px #ecdbff30; }
+.wear-player,.wear-items,.wear-name,.appearance-action,.season-picker { display:flex; align-items:center; }
+.wear-preview .realm::after { background:linear-gradient(90deg,#0b081ce3,#100c20a8 40%,#15102412 73%,#160f2999); }
+.wear-player { flex-wrap:wrap; justify-content:space-between; gap:10rpx 14rpx; text-shadow:0 1px 4px #0a071a; }
+.wear-name { min-width:0; font-size:14px; font-weight:700; overflow-wrap:anywhere; color:#fff6e2; }
+.wear-player .wear-status { font-weight:600; font-size:13px; background:#18142bc7; border-radius:12rpx; padding:0 10rpx; }
+.wear-items { flex-wrap:wrap; gap:5px; margin-top:7px; }
+.screen button.appearance-summary {
+  width:100%; margin:8rpx 0 0; padding:0; min-height:44px; justify-content:space-between; gap:16rpx;
+  text-align:left; background:transparent; border:0; box-shadow:none; font-weight:400; white-space:normal;
+}
+.scene-caption { position:relative; display:flex; flex-wrap:wrap; column-gap:14px; font-size:13px; line-height:1.55; color:#e6d9e7; }
+.appearance-action,.season-picker {
+  flex:none; gap:14rpx; min-height:36px; padding:0 20rpx; border:1px solid #e6c59366; color:#ffe2ad;
+  border-radius:20rpx; background:#281d34de; font-size:14px; font-weight:600;
+}
+.appearance-action.is-open { border-color:#e9bc79; background:#503347; }
+.appearance-chevron { width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:-3px 2px 0; }
+.is-open .appearance-chevron { transform:rotate(225deg); margin-top:3px; }
+.appearance-fields { margin-top:12rpx; padding-top:10rpx; border-top:1px solid #f8d2a138; }
+.appearance-fields .row { min-height:48px; flex-wrap:wrap; font-size:14px; }
+.appearance-fields .wear-modes { gap:6px; padding:6px 0 10px; border-bottom:1px solid #ffdebb26; font-weight:600; }
+.wear-modes text { display:block; font-size:13px; color:#d1c9de; font-weight:400; margin-top:2px; }
+.wear-mode-picker { display:flex; gap:3px; padding:2px; border:1px solid #635770; border-radius:12px; background:#121329; }
+.screen .wear-mode-picker button { flex:none; margin:0; width:auto; padding:4px 14px; min-height:44px; border:1px solid transparent; border-radius:9px; background:transparent; box-shadow:none; font-size:14px; color:#e9dff1; }
+.screen .wear-mode-picker button.active { color:#ffe4a8; background:#54342f; border-color:#ca965e; }
+@media (max-width:370px) {
+  .wear-modes text { font-size:12px; }
+  .screen .wear-mode-picker button { padding-inline:9px; }
+}
+.appearance-fields .muted { padding:6rpx 0; line-height:1.55; font-size:13px; }
 .screen button.award-guide {
   display:flex; align-items:center; justify-content:space-between; width:100%; min-height:44px;
   padding:0 16rpx; border-radius:16rpx; background:#332633; color:#ffdfa4; font-size:26rpx;
 }
 .award-guide text,.mine-label { font-size:22rpx; color:#ffdb92; }
 .sponsor-tiers { display:flex; gap:12rpx; }
+.treasure-2 { --halo:#3965af66; --accent:#bfdfff; --edge:#506a95; --phase:-1.7s }
+.treasure-3 { --halo:#a4463166; --accent:#ffad85; --edge:#8c5649; --phase:-3.4s }
 .sponsor-tier {
-  flex:1; display:flex; flex-direction:column; align-items:center; gap:6rpx;
-  border:1px solid #574055; border-radius:20rpx; padding:16rpx 0; font-size:26rpx;
+  flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
+  border:1px solid var(--edge); border-radius:14px; padding:14px 0 12px;
+  background:radial-gradient(ellipse 70% 60% at 50% 35%,var(--halo),transparent),#111123;
 }
-.sponsor-tier.mine { border-color:#e2ac61; background:#412e23; }
-.sponsor-tier .sponsor-art { width:84rpx; height:84rpx; margin:0; }
+.sponsor-tier.lit { border-color:var(--accent); box-shadow:inset 0 0 16px var(--halo); }
+.sponsor-tier .sponsor-art { width:15vw; height:15vw; max-width:68px; max-height:68px; margin:0; }
+.treasure-place { color:var(--accent); font-size:13px; font-weight:600; }
+.treasure-name { font:700 16px/1.35 serif; color:#fff4e4; }
+.lantern-stage {position:relative;padding-top:50%;border-radius:14px;overflow:hidden;background:#111123}
+.lantern-image,.lantern-motes,.lantern-title {position:absolute;inset:0;width:100%;height:100%}
+.lantern-title {
+  display:flex;flex-direction:column;justify-content:center;padding-left:6%;box-sizing:border-box;
+  font:500 12px/1.5 serif;color:#fff6dc;text-shadow:0 2px 6px #080617,0 0 3px #080617;
+  background:linear-gradient(90deg,#060815ac,#06081566 36%,transparent 52%);
+}
+.lantern-name {font:800 6vw/1.65 serif;letter-spacing:.06em}
+.lantern-glow {position:absolute;top:36%;left:40%;width:25%;height:50%;background:radial-gradient(closest-side,var(--accent),transparent);opacity:.25}
+.treasure-2 .lantern-glow {left:42%}
+.treasure-3 .lantern-glow {left:44%}
+.treasure-2 .lantern-motes {filter:hue-rotate(169deg)}
+@media(prefers-reduced-motion:no-preference) {
+  .lantern-glow {animation:kindle 3s ease-in-out infinite alternate}
+}
+@keyframes kindle {to{opacity:.7;transform:scale(1.55)}}
+@media(prefers-reduced-motion:reduce) {.lantern-motes{display:none}}
+@media(max-width:360px) {.treasure-name{font-size:14px}.treasure-place{font-size:12px}}
 .achievement-display-copy { min-width:0; }
-.achievement-display-title { display:block; font-size:30rpx; font-weight:700; }
-.achievement-display-status {
-  display:inline-block; margin-top:10rpx; padding:4rpx 16rpx; border:1rpx solid #5d4a5f;
-  border-radius:999rpx; color:#cdbbcd; font-size:22rpx; font-weight:700;
-}
-.achievement-display-item.is-unlocked .achievement-display-status {
-  color:#ffe3ae; border-color:#8a6443; background:#4a3423;
-}
+.award-name { display:flex; align-items:center; flex-wrap:wrap; gap:2px 7px; }
+.achievement-display-title { font-size:16px; font-weight:700; }
+.achievement-display-status { color:#ccc6db; font-size:12px; white-space:nowrap; }
+.achievement-display-item.is-unlocked .achievement-display-status { color:var(--accent); }
+.achievement-display-copy .achievement-description { margin-top:5px; font-size:13px; line-height:1.5; color:#d8d4e3; }
 .achievement-switch {
   display:flex; flex-direction:column; align-items:center; justify-content:center;
-  min-width:120rpx; min-height:96rpx;
+  min-height:44px;
 }
-.achievement-switch-state { margin-top:2rpx; color:#ffe3ae; font-size:22rpx; font-weight:700; line-height:1.2; }
+.achievement-switch-state { margin-top:4px; color:#ffe3ae; font-size:12px; font-weight:700; line-height:1.2; }
 @media (max-width:360px) {
-  .achievement-section-head { flex-direction:column; gap:10rpx; }
-  .achievement-display-item { grid-template-columns:80rpx minmax(0,1fr) auto; gap:12rpx; }
-  .achievement-display-art { width:80rpx; height:80rpx; }
+  .achievement-display-item { grid-template-columns:40px minmax(0,1fr) 60px; gap:6px; padding:8px; }
+  .achievement-display-art { width:40px; height:40px; }
+  .achievement-display-title { font-size:15px; }
+  .streak-card .achievement-primary-option { gap:6px; padding:6px; }
+  .streak-card .achievement-primary-option .achievement-emblem { width:34px; height:34px; }
+  .streak-card .streak-action { padding:5px 6px; }
+  .streak-card .achievement-track { gap:4px; }
+  .screen .streak-card .achievement-track button.achievement-step { gap:3px; }
+  .streak-readout { gap:3px 7px; font-size:12px; }
 }
 
 .achievement-head { overflow-wrap:anywhere; }
 
-.dynasty {display:flex;align-items:center;gap:24rpx;padding:28rpx;background:linear-gradient(125deg,#533327,#1b1931);border:1px solid #905827;border-radius:26rpx;word-break:break-all}
+.crown-unlocks { flex:1; max-width:240px; font-size:16px; font-weight:650; }
+.crown-unlocks text { font-size:15px; color:#ffda8e; }
+.crown-track { display:flex; gap:4px; margin-top:6px; }
+.crown-track view { flex:1; height:5px; border-radius:4px; background:#4e475f; }
+.crown-track .lit { background:linear-gradient(90deg,#e9a04e,#ffe8ab); box-shadow:0 0 6px #f9b94d36; }
+.crown-bar picker { max-width:50%; }
+.season-picker { min-height:44px; color:#ffefcf; background:#211b2c; }
+.crown-tools { flex-wrap:wrap; gap:6rpx; font-size:14px; }
+.screen .crown-tools button.award-guide,.screen .appearance-fields button.award-guide {
+  padding:0; background:transparent; border:none; box-shadow:none; font-size:14px;
+}
+.screen .crown-tools button.award-guide { margin:0; width:auto; }
+.crown-tools label { min-height:44px; }
+.reign { min-width:0; }
+.reign-label { font-size:14px; color:#ffda93; }
+.reign .heading { margin:6rpx 0; color:#ffe5aa; }
+.reign-time { display:flex; flex-wrap:wrap; gap:0 16rpx; font-size:13px; line-height:1.55; color:#e1dae9; }
+.reign-time text { white-space:nowrap; }
+.order-selected { margin-left:14rpx; background:#513426; color:#ffe4ae; border:1px solid #b9824f; border-radius:10rpx; padding:2rpx 10rpx; font-size:12px; }
+.dynasty {display:flex;align-items:center;gap:20rpx;padding:22rpx;background:linear-gradient(125deg,#533327,#1b1931);border:1px solid #905827;border-radius:26rpx;word-break:break-all}
 
 .dynasty-card {padding:22rpx;display:flex;flex-direction:column;gap:12rpx;border-radius:20rpx;background:#ffffff09}
 .dynasty-ranks {display:flex;gap:6rpx}
@@ -103,27 +239,66 @@
 .order-step {flex:1;display:flex;align-items:center;justify-content:center;gap:5rpx;border-radius:14rpx;background:#111223a6;color:#c8c9dd;padding:10rpx 0;font-size:25rpx}
 .order-step.earned {background:#fed17618;box-shadow:inset 0 -4rpx #eab562;color:#ffe3b0}
 .order-step image {width:52rpx;height:52rpx}
-.order-viewer {box-sizing:border-box;width:86vw;max-width:408px;max-height:90vh;overflow-y:auto;text-align:center;padding:56rpx 32rpx 40rpx;background:radial-gradient(ellipse at 50% 42%,var(--stone,transparent),transparent 60%),#19172d;line-height:1.6}
+.order-viewer {box-sizing:border-box;border:1px solid #967445;border-radius:20px;width:86vw;max-width:408px;max-height:90vh;overflow-y:auto;text-align:center;padding:56rpx 32rpx 40rpx;background:radial-gradient(ellipse at 50% 42%,var(--stone,transparent),transparent 60%),#19172d;line-height:1.6}
 .order-viewer .heading {font-size:42rpx}
-.order-viewer .order-close {display:flex;align-items:center;justify-content:center;position:absolute;right:8rpx;top:8rpx;min-width:44px;width:44px;height:44px;padding:0;font-size:26px;background:transparent;color:#ffdda5}
+.order-viewer .order-close {display:flex;align-items:center;justify-content:center;position:absolute;right:8rpx;top:8rpx;min-width:44px;width:44px;height:44px;padding:0;font-size:26px;background:transparent;color:#ffdda5;border:0;border-radius:50%}
 .order-close::after {border:none}
-.order-portrait {width:47vw;height:47vw;max-width:23vh;max-height:23vh;margin:10vw auto}
+.order-sample .order-portrait {width:21vw;height:21vw;max-width:110px;max-height:110px;margin-left:6%}
+.realm-caption {display:flex;align-items:center;justify-content:center;gap:12px;font-size:15px;letter-spacing:.13em;color:#ffe6b6;margin:10px auto 6px}
+.realm-caption::after,.realm-caption::before {content:"";width:12%;height:1px;background:linear-gradient(90deg,transparent,#ead29a)}
+.realm-caption::after {transform:rotate(180deg)}
+.realm-rule {text-wrap:balance;margin:4px auto 8px;color:#f6e8e5}
 .order-levels {display:flex;gap:16rpx;margin-top:32rpx}
 .order-levels button {display:flex;flex:1;flex-direction:column;align-items:center;gap:10rpx;line-height:1.3;background:#121127;border:1px solid #ffffff30;border-radius:22rpx;padding:14rpx 0;min-width:0}
 .order-levels .order-current {border-color:#edbd77;color:#ffe8b9;background:#ffc25416}
-.order-levels image {height:94rpx;width:94rpx}
+.order-levels button > image {height:94rpx;width:94rpx}
 .order-lit .dynasty-art {animation:dynasty-glow 4s ease-in-out infinite}
 .order-lit::after {content:"";position:absolute;left:22%;top:18%;width:18%;height:18%;background:#fffad9;clip-path:polygon(50% 0,60% 41%,100% 50%,60% 59%,50% 100%,40% 59%,0 50%,40% 41%);animation:order-flash 4.5s infinite}
 @keyframes dynasty-glow {50% {transform:translateY(-3%)}}
+.stone-throne .beacon-1 {--beacon-x:53.5%;--beacon-y:81.5%}
+.stone-throne .beacon-2 {--beacon-x:50%;--beacon-y:44%}
+.stone-throne .beacon-3 {--beacon-x:50.5%;--beacon-y:15%}
+.stone-kingSlayer .beacon-1 {--beacon-x:68%;--beacon-y:33%;--blade-angle:225deg}
+.stone-kingSlayer .beacon-2 {--beacon-x:60.5%;--beacon-y:32%;--blade-angle:195deg}
+.stone-kingSlayer .beacon-3 {--beacon-x:51.5%;--beacon-y:41.5%;--blade-angle:180deg}
+.stone-runnerUp .beacon-1 {--beacon-x:79%;--beacon-y:25%}
+.stone-runnerUp .beacon-2 {--beacon-x:52%;--beacon-y:18%}
+.stone-runnerUp .beacon-3 {--beacon-x:81.5%;--beacon-y:24.5%}
+.stone-topFour .beacon-1 {--beacon-x:50%;--beacon-y:44.5%}
+.stone-topFour .beacon-2 {--beacon-x:50.6%;--beacon-y:80.5%}
+.stone-topFour .beacon-3 {--beacon-x:50.5%;--beacon-y:28.3%}
+.stone-comeback .beacon-1 {--beacon-x:22.5%;--beacon-y:72%}
+.stone-comeback .beacon-2 {--beacon-x:80.5%;--beacon-y:43%}
+.stone-comeback .beacon-3 {--beacon-x:50%;--beacon-y:45%}
+.stone-throne .order-lit::after,.stone-kingSlayer .order-lit::after,
+.stone-runnerUp .order-lit::after,.stone-topFour .order-lit::after,.stone-comeback .order-lit::after {left:var(--beacon-x);top:var(--beacon-y)}
+@keyframes beaconRay {
+  0%,50%,100% {opacity:0;transform:scale(.45)}
+  62% {opacity:.94;transform:scale(1.05)}
+  78% {opacity:.3;transform:scale(.72)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .stone-runnerUp .order-lit::after,.stone-throne .order-lit::after,.stone-kingSlayer .order-lit::after,.stone-topFour .order-lit::after,.stone-comeback .order-lit::after {
+    width:28%;height:28%;margin:-14%;background:#fffced;animation:beaconRay 4.5s ease-in-out infinite;
+  }
+}
 @keyframes order-flash {0%,60%,100% {opacity:0;transform:scale(.2) rotate(-30deg)} 73% {opacity:1;transform:scale(1.2)} 85% {opacity:0;transform:scale(.3) rotate(28deg)}}
 @media (prefers-reduced-motion:reduce){.order-lit .dynasty-art,.order-lit::after {animation:none}.order-lit::after {opacity:0}}
 
 .dynasty,.dynasty-card,.order-sample {position:relative;isolation:isolate;text-shadow:0 1px 4px #08081a}
-.dynasty .realm {opacity:.55}
-.dynasty-card .realm {height:190rpx;opacity:.60;mask-image:linear-gradient(#000,#0007 70%,transparent)}
+.dynasty .realm {opacity:.66}
+.dynasty .realm::after {background:linear-gradient(90deg,#200f1e80,#200d1dd9 39%,#160e2099)}
+.dynasty-card .realm {height:222rpx;max-height:126px;opacity:.86;mask-image:linear-gradient(#000 26%,#000a 60%,transparent)}
 .order-viewer .order-gilt {position:absolute;inset:-23%;width:146%;height:146%;opacity:.84}
-.order-sample {height:130rpx;border-radius:24rpx;overflow:hidden;margin-bottom:22rpx;border:1px solid #e8bc734f}
-.order-sample .realm::after {background:transparent}
+.order-sample {display:flex;align-items:center;height:38vw;min-height:120px;max-height:168px;border-radius:16px;overflow:hidden;margin:14px 0 10px;border:1px solid #ffe5ad50}
+.order-sample .realm .realm-art {left:73%;transform:translateX(-73%)}
+.order-sample .realm::after {background:linear-gradient(90deg,#0e0e2794,transparent 54%);box-shadow:inset 0 -12px 24px #100d214d}
+.stone-topFour .order-sample {height:26vw;min-height:84px;max-height:142px}
+.stone-topFour .order-sample .order-portrait {width:17vw;height:17vw;max-width:100px;max-height:100px;margin-left:3%}
+.stone-topFour .order-sample .realm::after {background:radial-gradient(ellipse 27% 77% at 14% 50%,#021b1de8 12%,#042123af 46%,transparent 94%)}
+.stone-runnerUp .order-sample {height:28vw;min-height:92px;max-height:148px}
+.stone-runnerUp .order-sample .order-portrait {width:16vw;height:16vw;max-width:98px;max-height:98px;margin-left:3%}
+.order-sample .realm-runnerUp::after,.order-sample .realm-throne::after,.order-sample .realm-kingSlayer::after,.order-sample .realm-comeback::after {background:radial-gradient(ellipse 31% 84% at 19% 53%,#180916ab,transparent)}
 @media (prefers-reduced-motion:no-preference){.order-gilt {animation:gilt-shift 6s ease-in-out infinite alternate}}
 @keyframes gilt-shift {from{transform:rotate(-4deg);opacity:.65}to{transform:rotate(4deg);opacity:1}}
 .dynasty-card .realm .realm-art {left:68%;transform:translateX(-68%)}
@@ -131,4 +306,56 @@
 @media(prefers-reduced-motion:no-preference) {
  .order-portrait .dynasty-art {animation:dynasty-glow 4s ease-in-out infinite,metal-shine 5.5s ease-in-out infinite}
 }
+.stone-throne .order-sample .order-portrait,
+.stone-kingSlayer .order-sample .order-portrait,
+.stone-comeback .order-sample .order-portrait {width:23vw;height:23vw;max-width:120px;max-height:120px;margin-left:4%}
+.stone-throne .order-portrait .order-gilt,.stone-kingSlayer .order-portrait .order-gilt,
+.stone-runnerUp .order-portrait .order-gilt,.stone-topFour .order-portrait .order-gilt,.stone-comeback .order-portrait .order-gilt {opacity:.35}
+.stone-throne .order-sample .realm::after,.stone-kingSlayer .order-sample .realm::after,
+.stone-comeback .order-sample .realm::after {background:radial-gradient(ellipse 30% 74% at 18% 50%,#1a091bfa 16%,#210b21ce 45%,transparent 93%)}
+.relic-light {display:none}
+@keyframes relicBloom {
+  0%,50% {mask-size:6% 6%;opacity:0}
+  62% {opacity:1}
+  80% {opacity:.86}
+  94%,100% {mask-size:238% 238%;opacity:0}
+}
+@keyframes relicBlade {
+  0%,45% {mask-position:0% 100%;opacity:0}
+  62%,74% {opacity:1}
+  87%,100% {mask-position:100% 0%;opacity:0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .stone-kingSlayer .order-lit .dynasty-art,.stone-throne .order-lit .dynasty-art,
+  .stone-runnerUp .order-lit .dynasty-art,.stone-topFour .order-lit .dynasty-art,.stone-comeback .order-lit .dynasty-art {animation:dynasty-glow 4.5s ease-in-out infinite}
+  .order-lit .relic-light {
+    display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+    filter:brightness(1.9) saturate(.75);mix-blend-mode:screen;
+    mask:radial-gradient(circle farthest-corner at var(--beacon-x) var(--beacon-y),transparent 25%,#000a 51%,transparent 68%) var(--beacon-x) var(--beacon-y) no-repeat;
+    animation:dynasty-glow 4.5s ease-in-out infinite,relicBloom 4.5s ease-out infinite;
+  }
+  .stone-kingSlayer .order-lit .relic-light {
+    mask:linear-gradient(var(--blade-angle),transparent 42%,#0005 48%,black 50%,#0005 52%,transparent 58%) 0 100% / 255% 255% no-repeat;
+    animation:dynasty-glow 4.5s ease-in-out infinite,relicBlade 4.5s ease-in-out infinite;
+  }
+}
 @keyframes metal-shine {0%,54%,92%,100%{filter:drop-shadow(0 5rpx 6rpx #0a00189e)}72%{filter:drop-shadow(0 0 14rpx var(--stone)) brightness(1.16)}}
+.screen .award-nav {margin-bottom:20rpx;display:flex;gap:6rpx;padding:8rpx;background:#161327ed;border:1px solid #ffddac33;border-radius:26rpx}
+.screen .award-nav button {
+  flex:1;min-width:0;min-height:44px;height:auto;margin:0;padding:8rpx 2rpx;display:flex;align-items:center;justify-content:center;
+  font-size:14px;line-height:1.4;border-radius:20rpx;border:1px solid transparent;background:transparent;color:#dfd5e5;box-shadow:none
+}
+.screen .award-nav .selected {background:linear-gradient(#654331,#452b29);color:#ffe4a8;border-color:#ca965e;font-weight:700}
+.wear-status,.order-progress {color:#ffdf9f;font-size:26rpx;line-height:1.55}
+.award-group,.order-progress {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6rpx 14rpx}
+.award-group {border-top:1px solid #f7d8ad29;padding-top:24rpx}
+.order-meter {height:10rpx;border-radius:10rpx;overflow:hidden;background:#080a19ab}
+.order-meter view {height:100%;border-radius:inherit;background:linear-gradient(90deg,#bf844f,#ffe3a7)}
+.order-worn .order-head .muted:first-of-type {color:#ffe0a3}
+.appearance-setting {min-height:88rpx;border-top:1px solid #f7d8ad29}
+.appearance-setting .wear-status {text-align:right;font-size:14px}
+@media(max-width:360px) {
+  .screen .award-nav button {font-size:13px}
+  .wear-season,.order-progress .muted,.order-progress {font-size:12px}
+  .award-group .muted {font-size:13px}
+}

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1086 175" width="1086" height="175">
+<defs>
+<radialGradient id="mist"><stop stop-color="white"/><stop offset=".19" stop-color="#ffab25" stop-opacity=".82"/><stop offset=".5" stop-color="#ff4b08" stop-opacity=".45"/><stop offset="1" stop-color="#ff4b08" stop-opacity="0"/></radialGradient>
+<linearGradient id="silk"><stop stop-color="#ff4b08" stop-opacity="0"/><stop offset=".34" stop-color="#ff4b08"/><stop offset=".62" stop-color="#ffab25"/><stop offset="1" stop-color="#ff4b08" stop-opacity="0"/></linearGradient>
+</defs>
+<style>@media(prefers-reduced-motion:no-preference){@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}@keyframes run{to{stroke-dashoffset:-112}}}</style>
+<g fill="#ffab25"><g opacity="0.74" transform="translate(683 161) rotate(0)"><ellipse rx="217" ry="15" fill="url(#mist)" style="animation:breathe 4.8s ease-in-out -2.3333333333333335s infinite"/></g>
+<g opacity="0.62" transform="translate(720 116) rotate(-9)"><ellipse rx="136" ry="22" fill="url(#mist)" style="animation:breathe 4.8s ease-in-out -1.6666666666666667s infinite"/></g>
+<g opacity="0.49" transform="translate(856 81) rotate(-23)"><ellipse rx="78" ry="14" fill="url(#mist)" style="animation:breathe 4.8s ease-in-out -3.6666666666666665s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M535 164C678 91 692 137 837 97Q961 60 1003 0" pathLength="100" stroke="#fc4a09" stroke-width="14.58" opacity="0.21" stroke-dasharray="16 96" stroke-dashoffset="12" style="animation:run 5.8s linear -0.4s infinite"/><path d="M535 164C678 91 692 137 837 97Q961 60 1003 0" pathLength="100" stroke="#ffb128" stroke-width="6.48" opacity="0.62" stroke-dasharray="12 100" stroke-dashoffset="10" style="animation:run 5.8s linear -0.4s infinite"/><path d="M535 164C678 91 692 137 837 97Q961 60 1003 0" pathLength="100" stroke="#ffffc8" stroke-width="2.43" opacity="0.96" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 5.8s linear -0.4s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M624 132Q629 97 663 71" pathLength="100" stroke="#fc4a09" stroke-width="7.2" opacity="0.21" stroke-dasharray="16 96" stroke-dashoffset="12" style="animation:run 4.8s linear -1.4s infinite"/><path d="M624 132Q629 97 663 71" pathLength="100" stroke="#ffb128" stroke-width="3.2" opacity="0.62" stroke-dasharray="12 100" stroke-dashoffset="10" style="animation:run 4.8s linear -1.4s infinite"/><path d="M624 132Q629 97 663 71" pathLength="100" stroke="#ffffc8" stroke-width="1.2" opacity="0.96" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 4.8s linear -1.4s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M807 104Q869 81 893 27" pathLength="100" stroke="#fc4a09" stroke-width="8.1" opacity="0.21" stroke-dasharray="16 96" stroke-dashoffset="12" style="animation:run 5.1s linear -3.7s infinite"/><path d="M807 104Q869 81 893 27" pathLength="100" stroke="#ffb128" stroke-width="3.6" opacity="0.62" stroke-dasharray="12 100" stroke-dashoffset="10" style="animation:run 5.1s linear -3.7s infinite"/><path d="M807 104Q869 81 893 27" pathLength="100" stroke="#ffffc8" stroke-width="1.35" opacity="0.96" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 5.1s linear -3.7s infinite"/></g>
+<g fill="none" stroke-linecap="round"><path d="M843 98Q904 84 957 84" pathLength="100" stroke="#fc4a09" stroke-width="6.12" opacity="0.21" stroke-dasharray="16 96" stroke-dashoffset="12" style="animation:run 5.6s linear -4.6s infinite"/><path d="M843 98Q904 84 957 84" pathLength="100" stroke="#ffb128" stroke-width="2.72" opacity="0.62" stroke-dasharray="12 100" stroke-dashoffset="10" style="animation:run 5.6s linear -4.6s infinite"/><path d="M843 98Q904 84 957 84" pathLength="100" stroke="#ffffc8" stroke-width="1.02" opacity="0.96" stroke-dasharray="8 104" stroke-dashoffset="8" style="animation:run 5.6s linear -4.6s infinite"/></g>
+<g><animateMotion path="M541 161q-16 -16 4 -38t-44 -72" rotate="auto" dur="3.2s" begin="-0.7s" repeatCount="indefinite"/>
+<g transform="scale(0.5)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="3.2s" begin="-0.7s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+<g><animateMotion path="M615 158q-16 -16 4 -38t36 -98" rotate="auto" dur="3.96s" begin="-2.6s" repeatCount="indefinite"/>
+<g transform="scale(0.71)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="3.96s" begin="-2.6s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+<g><animateMotion path="M727 140q-16 -16 4 -38t-28 -61" rotate="auto" dur="4.72s" begin="-4.5s" repeatCount="indefinite"/>
+<g transform="scale(0.92)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="4.72s" begin="-4.5s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+<g><animateMotion path="M802 165q-16 -16 4 -38t27 -96" rotate="auto" dur="5.48s" begin="-6.4s" repeatCount="indefinite"/>
+<g transform="scale(0.5)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="5.48s" begin="-6.4s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+<g><animateMotion path="M991 155q-16 -16 4 -38t12 -76" rotate="auto" dur="3.2s" begin="-8.3s" repeatCount="indefinite"/>
+<g transform="scale(0.71)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="3.2s" begin="-8.3s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+<g><animateMotion path="M670 120q-16 -16 4 -38t-44 -58" rotate="auto" dur="3.96s" begin="-10.2s" repeatCount="indefinite"/>
+<g transform="scale(0.92)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="3.96s" begin="-10.2s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+<g><animateMotion path="M829 100q-16 -16 4 -38t30 -81" rotate="auto" dur="4.72s" begin="-12.1s" repeatCount="indefinite"/>
+<g transform="scale(0.5)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="4.72s" begin="-12.1s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+<g><animateMotion path="M465 172q-16 -16 4 -38t11 -57" rotate="auto" dur="5.48s" begin="-14s" repeatCount="indefinite"/>
+<g transform="scale(0.71)"><animate attributeName="opacity" values="0;.95;.66;.92;0" keyTimes="0;.14;.45;.62;1" dur="5.48s" begin="-14s" repeatCount="indefinite"/>
+<ellipse rx="10" ry="10" fill="url(#mist)" opacity=".8"/><path fill="#fff3b6" d="M-6 0Q1 -3 2 0Q1 2 -6 0"/></g></g>
+</g>
+</svg>

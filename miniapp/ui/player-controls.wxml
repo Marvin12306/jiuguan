@@ -2,12 +2,12 @@
   <view wx:if="{{earned}}" class="below-mao-feather" role="img" aria-label="毛之下成就"></view>
 </template>
 <template name="driverEmblem">
-  <image class="driver-art" src="/assets/tavern-driver.svg" mode="aspectFit" aria-hidden="true" />
+  <image class="driver-art" src="/assets/crown-treasure-driver.png" mode="aspectFit" aria-hidden="true" />
 </template>
 <template name="sponsorArt">
   <image wx:if="{{place === 1 || place === 2 || place === 3}}" class="sponsor-art"
-    src="/assets/tavern-{{place === 1 ? 'sycee' : place === 2 ? 'silver' : 'copper'}}.svg" mode="aspectFit"
-    aria-label="赞助商 · {{place === 1 ? '金元宝' : place === 2 ? '银锭' : '铜板'}}" />
+    src="/assets/crown-treasure-{{place === 1 ? 'dragon' : place === 2 ? 'fox' : 'koi'}}.png" mode="aspectFit"
+    aria-label="赞助商 · {{place === 1 ? '烛龙巡夜' : place === 2 ? '灵狐邀月' : '锦鲤送灯'}}" />
 </template>
 <template name="nameOrnaments">
   <template is="belowMaoFeather" data="{{earned:badges.belowMao}}" />
@@ -22,32 +22,63 @@
     </block>
   </view>
 </template>
+<template name="orderInsignia">
+  <block wx:if="{{symbol==='comeback'||symbol==='throne'||symbol==='runnerUp'||symbol==='kingSlayer'||symbol==='topFour'}}">
+    <image aria-hidden="true" mode="aspectFit" class="{{large?'dynasty-art':''}}" src="/assets/crown-{{symbol}}-{{rank}}.png"/>
+    <image wx:if="{{large && rank}}" aria-hidden="true" mode="aspectFit" class="relic-light" src="/assets/crown-{{symbol}}-{{rank}}.png"/>
+  </block>
+  <image wx:else aria-hidden="true" mode="aspectFit" class="{{large?'dynasty-art':''}}" src="/assets/tavern-order-{{symbol}}-{{rank}}.svg"/>
+</template>
+<template name="achievementBadge">
+  <view wx:if="{{award.streak}}" class="worn-badge achievement-badge {{award.key}} level-{{award.level}}">
+    <template is="streakEmblem" data="{{kind:award.key,tier:award.level}}" /><text>{{award.title}}</text>
+  </view>
+  <view wx:elif="{{award.key==='goldenDriver'}}" class="worn-badge achievement-badge driver"><template is="driverEmblem" /><text>{{award.title}}</text></view>
+  <view wx:else class="worn-badge tag order-chip"><template is="orderInsignia" data="{{symbol:award.key,rank:award.level}}"/><text>{{award.title}}</text></view>
+</template>
 <template name="achievementBadges">
-  <view wx:if="{{badges.crown.king}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-king-1.svg"/><text>酒馆之王</text></view>
-  <view wx:if="{{badges.crown.medals.kingSlayer}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-kingSlayer-{{badges.crown.medals.kingSlayer}}.svg"/><text>弑王者 {{badges.crown.medals.kingSlayer===3?'Ⅲ':badges.crown.medals.kingSlayer===2?'Ⅱ':'Ⅰ'}}</text></view>
-  <view wx:if="{{badges.crown.medals.throne}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-throne-{{badges.crown.medals.throne}}.svg"/><text>不败王座 {{badges.crown.medals.throne===3?'Ⅲ':badges.crown.medals.throne===2?'Ⅱ':'Ⅰ'}}</text></view>
-  <view wx:if="{{badges.crown.medals.comeback}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-comeback-{{badges.crown.medals.comeback}}.svg"/><text>绝境翻盘 {{badges.crown.medals.comeback===3?'Ⅲ':badges.crown.medals.comeback===2?'Ⅱ':'Ⅰ'}}</text></view>
-  <view wx:if="{{badges.crown.medals.topFour}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-topFour-{{badges.crown.medals.topFour}}.svg"/><text>四强常客 {{badges.crown.medals.topFour===3?'Ⅲ':badges.crown.medals.topFour===2?'Ⅱ':'Ⅰ'}}</text></view>
-  <view wx:if="{{badges.crown.medals.runnerUp}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-runnerUp-{{badges.crown.medals.runnerUp}}.svg"/><text>万年老二 {{badges.crown.medals.runnerUp===3?'Ⅲ':badges.crown.medals.runnerUp===2?'Ⅱ':'Ⅰ'}}</text></view>
-  <view wx:if="{{badges.crown.medals.rollerCoaster}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-rollerCoaster-{{badges.crown.medals.rollerCoaster}}.svg"/><text>大起大落</text></view>
-  <view wx:if="{{badges.crown.medals.allRanks}}" class="tag order-chip"><image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-allRanks-{{badges.crown.medals.allRanks}}.svg"/><text>酒馆全家福</text></view>
-  <view wx:if="{{badges.wins}}" class="achievement-badge wins level-{{badges.wins}}"><template is="streakEmblem" data="{{kind:'wins',tier:badges.wins}}" /><text>{{badges.wins}}连冠</text></view>
-  <view wx:if="{{badges.eighths}}" class="achievement-badge eighths level-{{badges.eighths}}"><template is="streakEmblem" data="{{kind:'eighths',tier:badges.eighths}}" /><text>{{badges.eighths}}连八</text></view>
+  <template wx:for="{{badges.shown}}" wx:for-item="award" wx:key="key" is="achievementBadge" data="{{award:award}}" />
+  <view wx:if="{{badges.more}}" class="worn-badge tag badge-overflow" role="button" aria-label="另有 {{badges.more}} 枚徽章，查看全部" data-badges="{{badges}}" catchtap="showAwards">+{{badges.more}}</view>
   <template wx:if="{{!compact}}" is="achievementBackdrop" data="{{badges:badges}}" />
-  <view wx:if="{{badges.goldenDriver}}" class="achievement-badge driver"><template is="driverEmblem" /><text>黄金车夫</text></view>
+</template>
+<template name="awardListDialog">
+  <van-popup wx:if="{{list}}" show root-portal="{{true}}" round custom-style="background:#1b1a30;color:#fff2df" bind:close="closeAwards">
+    <view class="award-sheet" aria-role="dialog" aria-label="公开展示的成就">
+      <image class="award-sheet-art" src="/assets/tavern-orrery.jpg" mode="aspectFill" aria-hidden="true"/>
+      <view class="award-sheet-head">
+        <view>公开展示的成就 <text>{{list.shown.length}} 枚</text></view>
+        <button aria-label="关闭" bindtap="closeAwards">×</button>
+      </view>
+      <scroll-view scroll-y class="award-sheet-list">
+        <view wx:for="{{list.shown}}" wx:for-item="award" wx:key="key" class="award-sheet-line">
+          <template is="achievementBadge" data="{{award:award}}" />
+          <text wx:if="{{award.key===list.scene}}" class="award-scene">✦ 当前背景</text>
+        </view>
+      </scroll-view>
+    </view>
+  </van-popup>
 </template>
 <template name="orderRealm">
   <view wx:if="{{scene}}" class="realm realm-{{scene}} realm-level-{{level}}" aria-hidden="true">
-    <image class="realm-art" mode="heightFix" src="/assets/tavern-realm-{{scene}}.jpg"/>
+    <image wx:if="{{scene==='sponsor'}}" class="lantern-back" mode="widthFix" src="/assets/tavern-lantern-{{level}}.jpg"/>
+    <block wx:elif="{{scene==='comeback'||scene==='kingSlayer'||scene==='throne'||scene==='runnerUp'||scene==='topFour'}}">
+      <image class="triptych triptych-art" mode="heightFix" src="/assets/tavern-realm-{{scene}}-atlas.jpg"/>
+      <image wx:if="{{panorama}}" class="triptych triptych-art" mode="heightFix" src="{{panorama}}"/>
+      <image class="triptych triptych-light" mode="heightFix" src="/assets/tavern-realm-{{scene}}-{{level}}.svg"/>
+    </block>
+    <block wx:else>
+      <image class="realm-art" mode="heightFix" src="/assets/tavern-realm-{{scene}}.jpg"/>
+      <image wx:if="{{panorama}}" class="realm-art" mode="heightFix" src="{{panorama}}"/>
+      <image wx:if="{{level>=2 && scene!=='king' && scene!=='rollerCoaster' && scene!=='allRanks'}}" class="realm-art realm-aura" mode="heightFix" src="/assets/tavern-realm-{{scene}}-2.svg"/>
+      <image wx:if="{{level===3}}" class="realm-art realm-zenith" mode="heightFix" src="/assets/tavern-realm-{{scene}}-3.svg"/>
+    </block>
     <image class="realm-motes" mode="scaleToFill" src="/assets/crown-drift-rise.png"/>
   </view>
 </template>
 <template name="achievementBackdrop">
-  <template wx:if="{{badges.crown && !badges.wins && !badges.eighths}}" is="orderRealm"
-    data="{{scene:badges.crown.main || (badges.crown.king?'king':badges.crown.medals.runnerUp?'runnerUp':badges.crown.medals.rollerCoaster?'rollerCoaster':badges.crown.medals.allRanks?'allRanks':''),level:badges.crown.main?badges.crown.medals[badges.crown.main]:badges.crown.king?3:badges.crown.medals.runnerUp||3}}"/>
-
-  <template wx:if="{{badges.eighths === 2 || badges.eighths === 3 || badges.eighths === 5}}" is="starPanorama" data="{{tier:badges.eighths}}" />
-  <template wx:if="{{(badges.wins === 2 || badges.wins === 3 || badges.wins === 5) && !badges.eighths}}" is="sunPanorama" data="{{tier:badges.wins}}" />
+  <template wx:if="{{badges.theme==='order-theme'}}" is="orderRealm" data="{{scene:badges.scene,level:badges.realmLevel}}"/>
+  <template wx:elif="{{badges.scene==='eighths'}}" is="starPanorama" data="{{tier:badges.level}}" />
+  <template wx:elif="{{badges.scene==='wins'}}" is="sunPanorama" data="{{tier:badges.level}}" />
 </template>
 <template name="starPanorama">
   <view class="star-panorama" aria-hidden="true">

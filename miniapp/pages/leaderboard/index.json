@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"积分排行榜"}
+{
+  "navigationBarTitleText": "积分排行榜",
+  "usingComponents": {
+    "van-popup": "../../vendor/vant/popup/index"
+  }
+}

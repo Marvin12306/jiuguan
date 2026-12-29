@@ -129,7 +129,7 @@ Page({
       if (seasonIndex<0) throw new Error("赛季已变化，请重试");
       this.setData({seasons, seasonIndex,
         statsError:"",
-        profileOrnaments:{
+        profileOrnaments:stats.achievements?.presentation?.visible===false ? {} : {
           belowMao:!!stats.achievements?.belowMao && !stats.achievements?.hidden?.includes("belowMao"),
           sponsorPlace:stats.achievements?.hidden?.includes("sponsor") ? null : stats.achievements?.sponsorPlace ?? null
         },

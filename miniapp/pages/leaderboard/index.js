@@ -1,6 +1,8 @@
+const {decorateBadges,showAwards,closeAwards}=require("../../ui/achievement-look");
 const {request, requireLogin}=require("../../api");
 
 Page({
+  showAwards,closeAwards,
   data:{mode:"casual",rows:[],busy:false,error:"",seasonName:""},
   onLoad(options) {
     if (!requireLogin()) return;
@@ -28,11 +30,8 @@ Page({
       const seasonName = active?.name || "S1";
       if (attempt !== this.attempt) return;
       const standings = rows.map((row,key) => {
-        const badges = row.anonymous ? null : row.badges;
-        const theme = badges?.wins ? "achievement-gold achievement-crown"
-          : badges?.eighths ? "achievement-purple achievement-stars"
-          : badges?.crown ? "order-theme"
-          : badges?.goldenDriver ? "achievement-driver" : "";
+        const badges=row.anonymous?null:decorateBadges(row.badges);
+        const theme=badges?.theme||"";
         return {...row,key,badges,theme,value:hosting ? row.games : row.points};
       });
       const visible = standings.slice(0,100);

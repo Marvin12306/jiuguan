@@ -1,117 +1,202 @@
-<import src="../../ui/tavern-banner.wxml" />
 <import src="../../ui/player-controls.wxml" />
 <view class="screen">
   <image class="valley-scene" src="/assets/tavern-valley.jpg" mode="aspectFill" aria-hidden="true" />
-  <template is="tavernBanner" data="{{scene:'tavern-orrery',title:'成就中心',compact:true}}" />
-  <view wx:if="{{achievementCenter}}" class="card stack">
-    <view class="row"><text class="heading">佩戴预览</text><text class="achievement-choice-state">{{achievementCenter.activeSeason || '赛季前累计'}}</text></view>
-    <view class="achievement-head wear-preview {{achievementCenter.preview.wins ? 'achievement-crown' : achievementCenter.preview.eighths ? 'achievement-stars' : achievementCenter.preview.crown ? 'order-theme' : achievementCenter.preview.goldenDriver ? 'achievement-driver' : ''}}">
+  <view wx:if="{{achievementCenter}}" class="card wear-panel">
+    <image class="wear-art" src="/assets/tavern-orrery.jpg" mode="aspectFill" aria-hidden="true" />
+    <view class="wear-heading"><text>成就中心</text><text class="wear-season">{{achievementCenter.activeSeason || '赛季前累计'}}</text></view>
+    <view class="wear-preview {{achievementCenter.preview.theme}}" aria-label="佩戴预览">
       <template is="achievementBackdrop" data="{{badges:achievementCenter.preview}}" />
-      <view><view>{{displayName || "我"}}<template is="nameOrnaments" data="{{badges:achievementCenter.preview}}" /></view>
-        <template is="achievementBadges" data="{{badges:achievementCenter.preview,compact:true}}" />
+      <view class="wear-player">
+        <view class="wear-name"><text>{{displayName || '我'}}</text><template is="nameOrnaments" data="{{badges:achievementCenter.preview}}" /></view>
+        <text class="wear-status">{{achievementCenter.primaryStatus}}</text>
       </view>
+      <view wx:if="{{achievementCenter.preview.shown.length}}" class="wear-items"><template is="achievementBadges" data="{{badges:achievementCenter.preview,compact:true}}" /></view>
+    </view>
+    <button wx:if="{{achievementCenter.presentation}}" class="appearance-summary" bindtap="toggleAppearance" aria-expanded="{{appearanceOpen}}">
+      <view class="scene-caption"><text wx:for="{{achievementCenter.sceneParts}}" wx:key="*this">{{item}}</text></view>
+      <view class="appearance-action {{appearanceOpen?'is-open':''}}">展示设置<view aria-hidden="true" class="appearance-chevron"></view></view>
+    </button>
+    <text wx:else class="scene-caption">{{achievementCenter.sceneCaption}}</text>
+    <view wx:if="{{achievementCenter.presentation && appearanceOpen}}" class="appearance-fields">
+      <view wx:if="{{achievementCenter.canCompare}}" class="row wear-modes">
+        <view>预览场景<text>黄金车夫仅在日常展示</text></view>
+        <view class="wear-mode-picker" aria-label="切换佩戴预览">
+          <button data-mode="daily" aria-pressed="{{achievementCenter.sampleMode==='daily'}}" class="{{achievementCenter.sampleMode==='daily'?'active':''}}" disabled="{{achievementSaving || crownBusy}}" bindtap="switchWearMode">日常</button>
+          <button data-mode="event" aria-pressed="{{achievementCenter.sampleMode==='event'}}" class="{{achievementCenter.sampleMode==='event'?'active':''}}" disabled="{{achievementSaving || crownBusy}}" bindtap="switchWearMode">赛事</button>
+        </view>
+      </view>
+      <view class="row"><text>公开展示成就</text>
+        <switch color="#ac7642" aria-label="公开展示成就" data-pref="visible" checked="{{achievementCenter.presentation.visible}}" disabled="{{achievementSaving || crownBusy}}" bindchange="changePresentation"/>
+      </view>
+      <view class="row"><text>展示主成就</text>
+        <switch color="#ac7642" aria-label="展示主成就" data-pref="primaryVisible" checked="{{achievementCenter.presentation.primaryVisible}}" disabled="{{achievementSaving || crownBusy}}" bindchange="changePresentation"/>
+      </view>
+      <picker data-pref="background" range="{{achievementCenter.options}}" range-key="name" value="{{achievementCenter.selection}}" bindchange="changePresentation" disabled="{{achievementSaving || crownBusy}}">
+        <view class="row appearance-setting"><text>背景偏好</text><text class="wear-status">{{achievementCenter.options[achievementCenter.selection].name}} ›</text></view>
+      </picker>
+      <button class="award-guide" data-key="appearance" bindtap="toggleGuide" aria-expanded="{{openGuide==='appearance'}}">展示顺序和隐私<text>{{openGuide==='appearance'?'收起':'展开'}}</text></button>
+      <block wx:if="{{openGuide==='appearance'}}">
+        <view class="muted">自动顺序为主成就、酒馆之王、附加成就、黄金车夫。优先项未佩戴、已隐藏或不可用时自动顺延。</view>
+        <view class="muted">每行显示前两枚徽章，点「+数字」查看全部。毛之下和赞助商跟随名字，不占徽章位。黄金车夫仅在日常展示。</view>
+        <view class="muted">关闭公开展示后，王冠归属和交接记录也会匿名。已选徽章和背景偏好会保留。</view>
+      </block>
+      <view wx:if="{{!achievementCenter.presentation.visible}}" class="muted">公开展示已关闭，佩戴和背景偏好仍会保留。</view>
     </view>
   </view>
-  <view wx:if="{{crown}}" class="card stack">
-    <view class="row"><text class="heading">王冠殿堂</text><picker range="{{crown.seasons}}" range-key="name" value="{{crown.index}}" bindchange="browseCrown"><text class="tag">{{crown.seasonName}} · 切换</text></picker></view>
-    <view class="dynasty"><template is="orderRealm" data="{{scene:'king',level:3}}"/><view class="order-zoom order-lit" aria-role="button" aria-label="查看酒馆之王徽章" bindtap="previewOrder" data-key="king">
-      <image class="dynasty-art" src="/assets/tavern-order-king-1.svg" mode="aspectFit" aria-hidden="true"/><text class="order-plus">＋</text></view><view><text class="heading">{{crown.reign.holder || '虚位以待'}}</text>
-      <view wx:if="{{crown.reign.holder}}" class="muted">{{crown.reign.since}} 登基 · 卫冕 {{crown.reign.defenses}} 次</view>
-      <view wx:if="{{crown.active && crown.reign.holder}}" class="muted">{{crown.reign.expires}} 到期</view></view></view>
-    <text class="muted">仅计确认后的完整八人局。王者在场时第一名夺冠或卫冕，连续 168 小时未参战则失效，切季重置。</text>
-    <view class="row" wx:if="{{crown.active}}"><text>隐藏我的王冠身份</text><switch checked="{{crown.wear.hideCrown}}" disabled="{{crownBusy}}" bindchange="wearCrown" color="#ac7642"/></view>
-    <view class="dynasty-card {{item.tier?'stone-'+item.key:''}} {{item.selected?'order-worn':''}}" wx:for="{{crown.cards}}" wx:key="key">
-      <template wx:if="{{item.tier}}" is="orderRealm" data="{{scene:item.key,level:item.levels.length?item.tier:3}}"/>
+  <view wx:if="{{achievementCenter}}" class="award-nav">
+    <button wx:if="{{crown}}" class="{{section==='crown'?'selected':''}}" aria-pressed="{{section==='crown'}}" data-section="crown" bindtap="selectSection">王冠殿堂</button>
+    <button class="{{section==='streaks'?'selected':''}}" aria-pressed="{{section==='streaks'}}" data-section="streaks" bindtap="selectSection">连冠与连八</button>
+    <button class="{{section==='extras'?'selected':''}}" aria-pressed="{{section==='extras'}}" data-section="extras" bindtap="selectSection">其他成就</button>
+  </view>
+  <view wx:if="{{crown && section==='crown'}}" class="card stack">
+    <view class="row crown-bar">
+      <view class="crown-unlocks">
+        <view>已解锁 <text>{{crown.earnedCount}} / {{crown.cards.length}}</text></view>
+        <view class="crown-track" aria-hidden="true"><view wx:for="{{crown.cards}}" wx:key="key" class="{{crown.earnedCount>index?'lit':''}}"></view></view>
+      </view>
+      <picker disabled="{{crownBusy || achievementSaving}}" range="{{crown.seasons}}" range-key="name" value="{{crown.index}}" bindchange="browseCrown">
+        <view class="season-picker" aria-label="切换赛季">{{crown.seasonName}}{{crown.active?' · 当前':''}} <view class="appearance-chevron" aria-hidden="true"></view></view>
+      </picker>
+    </view>
+    <view class="dynasty">
+      <template is="orderRealm" data="{{scene:'king',level:3}}"/>
+      <view class="order-zoom order-lit" aria-role="button" aria-label="查看酒馆之王徽章" bindtap="previewOrder" data-key="king">
+        <image class="dynasty-art" src="/assets/tavern-order-king-1.svg" mode="aspectFit" aria-hidden="true"/><text class="order-plus">＋</text>
+      </view>
+      <view class="reign">
+        <text class="reign-label">{{crown.active?'现任酒馆之王':'赛季结束时'}}</text>
+        <view class="heading">{{crown.reign.holder || '虚位以待'}}</view>
+        <view wx:if="{{crown.reign.holder}}" class="reign-time">
+          <text>{{crown.reign.since}} 登基</text><text>卫冕 {{crown.reign.defenses}} 次</text>
+          <text wx:if="{{crown.active}}">{{crown.reign.expires}} 到期</text>
+        </view>
+        <view wx:else class="muted">{{crown.active?'下一场有效对局的第一名将获得王冠':'赛季结束时王冠无主'}}</view>
+      </view>
+    </view>
+    <view class="row crown-tools">
+      <button class="award-guide" data-key="crown" bindtap="toggleGuide" aria-expanded="{{openGuide==='crown'}}">{{openGuide==='crown'?'−':'＋'}} 王冠规则</button>
+      <label class="row" wx:if="{{crown.active}}">公开王冠身份<switch aria-label="展示王冠身份和交接记录中的姓名" checked="{{!crown.wear.hideCrown}}" disabled="{{crownBusy || achievementSaving}}" bindchange="wearCrown" color="#ac7642"/></label>
+    </view>
+    <text wx:if="{{openGuide==='crown'}}" class="muted">只计启用后已确认的完整八人局。王冠无主时，第一名登基。王者在场时，第一名夺冠或卫冕。其他桌不续期。自王者上次有效对局确认起，连续 {{crown.inactivityHours || 24}} 小时未参加有效对局，王冠到期。下一场有效对局的第一名重新登基。日常与赛事合并统计，切季重置。关闭王冠身份后，现任王者和交接记录中的姓名会匿名显示。</text>
+    <block wx:for="{{crown.cards}}" wx:key="key">
+    <view wx:if="{{index===0 || index===4}}" class="award-group">
+      <text class="heading">{{index===0?'主成就':'附加成就'}}</text>
+      <text class="muted">{{!crown.active?'历史赛季 · 仅供回顾':index===0?'与连冠、连八共选一项':'可同时佩戴'}}</text>
+    </view>
+    <view class="dynasty-card {{item.tier?'stone-'+item.key:''}} {{item.selected?'order-worn':''}}">
+      <template wx:if="{{item.tier}}" is="orderRealm" data="{{scene:item.key,level:item.levels.length===3?item.tier:3}}"/>
       <view class="order-head">
         <image wx:if="{{item.hidden}}" class="dynasty-art order-dim" src="/assets/tavern-order-secret-1.svg" mode="aspectFit" aria-hidden="true"/>
-        <view wx:else class="order-zoom {{item.tier?'order-lit':'order-dim'}}" aria-role="button" aria-label="查看{{item.title}}徽章" data-key="{{item.key}}" bindtap="previewOrder">
-          <image aria-hidden="true" class="dynasty-art" mode="aspectFit" src="/assets/tavern-order-{{item.key}}-{{item.tier||1}}.svg"/>
+        <view wx:else class="order-zoom {{item.tier?'order-lit':'order-dim'}} beacon-{{item.tier}}" aria-role="button" aria-label="查看{{item.title}}徽章" data-key="{{item.key}}" bindtap="previewOrder">
+          <template is="orderInsignia" data="{{symbol:item.key,rank:item.tier||1,large:true}}"/>
           <text class="order-plus">＋</text>
         </view>
         <view><text class="heading">{{item.title}}</text>
-          <view class="muted">{{item.primary?'主成就':'其他'}} · {{item.status}}</view>
+          <view class="muted">{{item.status}}<text wx:if="{{item.selected}}" class="order-selected">✓ 已选择</text></view>
           <view class="muted">{{item.rule}}</view>
         </view>
       </view>
       <view wx:if="{{item.levels.length}}" class="dynasty-ranks">
         <view wx:for="{{item.levels}}" wx:for-item="lvl" wx:key="tier" class="order-step {{item.tier>=lvl.tier?'earned':''}}">
-          <image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-{{item.key}}-{{lvl.tier}}.svg"/>{{lvl.goal}}
+          <template is="orderInsignia" data="{{symbol:item.key,rank:lvl.tier}}"/>{{lvl.goal}}
         </view>
       </view>
       <view wx:if="{{item.key==='allRanks'}}" class="dynasty-ranks"><text wx:for="{{crown.ranks}}" wx:key="rank" class="{{item.on?'on':''}}">{{item.rank}}</text></view>
+      <block wx:if="{{item.meter}}">
+        <view class="order-meter" aria-hidden="true"><view style="width:{{item.meter.percent}}%"></view></view>
+        <view class="order-progress"><text class="muted">{{item.meter.record}}</text><text>{{item.meter.next}}</text></view>
+      </block>
       <text wx:if="{{item.progress}}" class="muted">{{item.progress}}</text>
-      <button wx:if="{{item.tier && crown.active}}" class="compact" data-key="{{item.key}}" disabled="{{crownBusy}}" bindtap="wearCrown">{{item.selected?'卸下':item.primary?'设为主成就':'佩戴'}}</button>
+      <button wx:if="{{item.tier && crown.active}}" class="compact" data-key="{{item.key}}" disabled="{{crownBusy || achievementSaving}}" bindtap="wearCrown">{{item.selected?(item.primary?(achievementCenter.primary==='eighths'?'切回连八':'切回连冠'):'隐藏'):item.primary?'设为主成就':'展示'}}</button>
     </view>
-    <text class="heading">王冠交接记录</text>
+    </block>
+    <button class="award-guide" data-key="changes" bindtap="toggleGuide" aria-expanded="{{openGuide==='changes'}}">王冠交接记录<text>{{openGuide==='changes'?'收起':'展开'}}</text></button>
+    <block wx:if="{{openGuide==='changes'}}">
     <text wx:if="{{!crown.changes.length}}" class="muted">暂无交接记录</text>
-    <text wx:for="{{crown.changes}}" wx:key="i" class="muted">{{item.stamp}} · {{item.name}} · {{item.label}}</text>
+    <text wx:for="{{crown.changes}}" wx:key="i" class="muted">{{item.stamp}} · {{item.name}} · {{item.label}}{{item.kind==='DEFEND'?' '+item.defenses+' 次':''}}</text>
     <view class="row"><button wx:if="{{crown.page>1}}" data-page="{{crown.page-1}}" bindtap="browseCrown">上一页</button>
     <button wx:if="{{crown.more}}" data-page="{{crown.page+1}}" bindtap="browseCrown">下一页</button></view>
+    </block>
   </view>
-  <view wx:if="{{achievementCenter}}" class="card stack profile-achievements">
-
-      <button class="award-guide" data-key="streaks" bindtap="toggleGuide" aria-expanded="{{openGuide === 'streaks'}}">如何解锁连冠和连八？<text>{{openGuide === 'streaks' ? '收起' : '展开'}}</text></button>
-      <text wx:if="{{openGuide === 'streaks'}}" class="muted">日常和赛事按成绩确认时间合并统计。连续获得第 1 名或第 8 名达到 2、3、5 局可解锁对应档位。中断后保留本赛季已解锁的档位，切季后可在历史赛季查看。</text>
-      <view class="achievement-section-head">
-        <view><view class="heading">主成就</view><text class="muted">单选佩戴，解锁后显示在名字旁。</text></view>
-        <text class="achievement-choice-state">已选 {{achievementCenter.primaryName}}</text>
-      </view>
-      <view class="achievement-primary-picker" role="radiogroup" aria-label="选择公开展示的主成就">
-        <view wx:for="{{achievementCenter.cards}}" wx:key="key" class="achievement-primary-option {{item.kind}} {{item.selected ? 'is-selected' : ''}}"
-          role="radio" aria-checked="{{item.selected}}" data-key="{{item.key}}" bindtap="selectPrimaryAchievement">
-          <view class="achievement-primary-check" aria-hidden="true">{{item.selected ? '✓' : ''}}</view>
-          <view class="achievement-tile {{item.kind}}">
-            <view class="achievement-head level-{{item.unlockedAt || 2}} {{item.unlockedAt ? (item.kind === 'wins' ? 'achievement-crown' : 'achievement-stars') : ''}}">
-              <template wx:if="{{item.kind === 'wins' && item.unlockedAt}}" is="sunPanorama" data="{{tier:item.unlockedAt}}" />
-              <template wx:if="{{item.kind === 'eighths' && item.unlockedAt}}" is="starPanorama" data="{{tier:item.unlockedAt}}" />
-              <template is="streakEmblem" data="{{kind:item.kind,tier:item.unlockedAt || 2}}" />
-              <view><text>{{item.title}}</text><text class="muted achievement-description">{{item.description}}</text></view>
-            </view>
-            <view class="row"><text class="muted">当前 {{item.current}} 局</text><text class="muted">最长连续 {{item.best}} 局</text></view>
-            <view class="achievement-track">
-              <view wx:for="{{item.levels}}" wx:for-item="level" wx:key="goal" class="achievement-step level-{{level.goal}} {{level.unlocked ? 'unlocked' : ''}}">
-                <template is="streakEmblem" data="{{kind:item.kind,tier:level.goal}}" /><text>{{level.goal}} 连</text><text class="muted">{{level.label}}</text>
-              </view>
-            </view>
-          </view>
+  <view wx:if="{{achievementCenter && section==='streaks'}}" class="card profile-achievements">
+    <view class="row achievement-section-head">
+      <view class="heading">主成就</view>
+      <button class="award-guide" data-key="streaks" bindtap="toggleGuide" aria-expanded="{{openGuide==='streaks'}}">解锁规则<view aria-hidden="true" class="appearance-chevron {{openGuide==='streaks'?'up':''}}"></view></button>
+    </view>
+    <view wx:if="{{openGuide==='streaks'}}" class="streak-guide">日常和赛事按成绩确认时间合并统计。连续获得第 1 名或第 8 名达到 2、3、5 局，即可解锁对应档位。中断后保留本赛季已解锁的最高档，切季后可在历史赛季查看。</view>
+    <view class="streak-help">{{achievementCenter.crownBadge.main?'选中后替换「'+achievementCenter.primaryName+'」。':'未解锁可预选。'}}点档位看特效。</view>
+    <view class="achievement-primary-picker" role="radiogroup" aria-label="主成就单选与档位预览">
+      <view wx:for="{{achievementCenter.cards}}" wx:key="key" class="achievement-tile streak-card {{item.kind}} {{item.selected?'is-selected':''}}">
+        <view class="achievement-primary-option achievement-head level-{{item.unlockedAt || 2}} {{item.unlockedAt?(item.kind==='wins'?'achievement-crown':'achievement-stars'):'locked'}}"
+          role="radio" aria-checked="{{item.selected}}" aria-label="{{item.action}}{{item.title}}" data-key="{{item.key}}" bindtap="selectPrimaryAchievement">
+          <template wx:if="{{item.kind==='wins' && item.unlockedAt}}" is="sunPanorama" data="{{tier:item.unlockedAt}}" />
+          <template wx:if="{{item.kind==='eighths' && item.unlockedAt}}" is="starPanorama" data="{{tier:item.unlockedAt}}" />
+          <template is="streakEmblem" data="{{kind:item.kind,tier:item.unlockedAt || 2}}" />
+          <view class="streak-title">{{item.title}}<text class="achievement-description">{{item.description}}</text></view>
+          <view class="streak-action" aria-hidden="true"><view class="achievement-primary-check">{{item.selected?'✓':''}}</view>{{item.selected?'已':''}}{{item.action}}</view>
+        </view>
+        <view class="streak-readout">
+          <text>当前 {{item.current}} 局</text><text>最佳 {{item.best}} 局</text><text class="streak-goal">{{item.goalText}}</text>
+        </view>
+        <view class="streak-meter" aria-hidden="true"><view style="width:{{item.ratio}}%"></view></view>
+        <view class="achievement-track">
+          <button wx:for="{{item.levels}}" wx:for-item="level" wx:key="goal" class="achievement-step level-{{level.goal}} {{level.unlocked?'unlocked':''}}"
+            data-key="{{item.key}}" data-tier="{{level.goal}}" disabled="{{achievementSaving || crownBusy}}" bindtap="previewStreak" aria-label="预览{{level.goal}}{{item.title}}，{{level.label}}">
+            <template is="streakEmblem" data="{{kind:item.kind,tier:level.goal}}" />
+            <view>{{level.goal}} 连<text class="step-status">{{level.label}}</text></view>
+          </button>
         </view>
       </view>
+    </view>
   </view>
-  <view wx:if="{{achievementCenter}}" class="card stack">
-      <view class="row"><text class="heading">其他成就展示</text><text class="achievement-choice-state">已解锁 {{achievementCenter.earnedCount}} / {{achievementCenter.displays.length}}</text></view>
-      <text class="muted">可同时展示多个成就，隐藏后仅自己可见。</text>
+  <view wx:if="{{achievementCenter && section==='extras'}}" class="card stack">
+      <view class="row"><text class="heading">其他成就</text><text class="achievement-choice-state">已解锁 {{achievementCenter.earnedCount}} / {{achievementCenter.displays.length}}</text></view>
+      <text class="extras-privacy">{{achievementCenter.presentation.visible===false?'公开展示已关闭，以下偏好仍保留。':'每项可独立开关，隐藏后仅自己可见。'}}</text>
       <view class="achievement-display-list">
-        <view wx:for="{{achievementCenter.displays}}" wx:key="key" class="achievement-display-item {{item.unlocked ? 'is-unlocked' : ''}}">
+        <view wx:for="{{achievementCenter.displays}}" wx:key="key" class="achievement-display-item award-{{item.key}} {{item.key==='sponsor'?'treasure-'+achievementCenter.sponsorPlace:''}} {{item.unlocked ? 'is-unlocked' : ''}}">
           <view class="achievement-display-art">
             <template wx:if="{{item.key === 'goldenDriver'}}" is="driverEmblem" />
             <template wx:elif="{{item.key === 'sponsor'}}" is="sponsorArt" data="{{place:item.unlocked ? achievementCenter.sponsorPlace : 1}}" />
             <template wx:else is="belowMaoFeather" data="{{earned:true}}" />
           </view>
           <view class="achievement-display-copy">
-            <text class="achievement-display-title">{{item.title}}</text>
+            <view class="award-name"><text class="achievement-display-title">{{item.title}}</text><text class="achievement-display-status">{{item.status}}</text></view>
             <text class="muted achievement-description">{{item.description}}</text>
-            <text class="achievement-display-status">{{item.status}}</text>
           </view>
           <view class="achievement-switch">
-            <switch checked="{{item.visible}}" disabled="{{achievementSaving}}" color="#d9a560" data-key="{{item.key}}" bindchange="toggleAchievementDisplay" aria-label="{{item.title}}，{{item.switchLabel}}" />
+            <switch checked="{{item.visible}}" disabled="{{crownBusy || achievementSaving}}" color="#d9a560" data-key="{{item.key}}" bindchange="toggleAchievementDisplay" aria-label="{{item.title}}，{{item.switchLabel}}" />
             <text class="achievement-switch-state">{{item.switchLabel}}</text>
           </view>
         </view>
       </view>
-      <button class="award-guide" data-key="sponsor" bindtap="toggleGuide" aria-expanded="{{openGuide === 'sponsor'}}">赞助商名次与外观<text>{{openGuide === 'sponsor' ? '收起' : '展开'}}</text></button>
+      <button class="award-guide" data-key="sponsor" bindtap="toggleGuide" aria-expanded="{{openGuide === 'sponsor'}}">酒馆灯会 · 赞助商外观预览<text>{{openGuide === 'sponsor' ? '收起' : '展开'}}</text></button>
       <block wx:if="{{openGuide === 'sponsor'}}">
-        <text class="muted">仅当前前三名佩戴，外观随排名变化。</text>
+        <text class="muted">仅统计已确认到账的公开赞助。离开前三后，挂饰和背景自动收起。可在展示设置中选择「赞助商优先」。</text>
+        <block wx:for="{{achievementCenter.sponsorTiers}}" wx:key="place">
+          <view wx:if="{{(spiritPreview || achievementCenter.spiritPlace) === item.place}}" class="lantern-stage treasure-{{item.place}}">
+            <image class="lantern-image" src="/assets/tavern-lantern-{{item.place}}.jpg" mode="aspectFill" aria-hidden="true"/>
+            <image wx:if="{{item.art}}" class="lantern-image" src="{{item.art}}" mode="aspectFill" aria-hidden="true"/>
+            <view class="lantern-glow"/>
+            <image class="lantern-motes" src="/assets/crown-drift-rise.png" mode="scaleToFill" aria-hidden="true"/>
+            <view class="lantern-title">
+              <text class="treasure-place">赞助榜 · 第 {{item.place}} 名</text>
+              <text class="lantern-name">{{item.name}}</text>
+              <text>{{item.verse}}</text>
+            </view>
+          </view>
+        </block>
         <view class="sponsor-tiers">
-          <view wx:for="{{achievementCenter.sponsorTiers}}" wx:key="place" class="sponsor-tier {{item.place === achievementCenter.sponsorPlace ? 'mine' : ''}}">
+          <view wx:for="{{achievementCenter.sponsorTiers}}" wx:key="place" class="sponsor-tier treasure-{{item.place}} {{item.place === achievementCenter.sponsorPlace ? 'mine' : ''}} {{item.place === (spiritPreview || achievementCenter.spiritPlace) ? 'lit' : ''}}"
+            aria-role="button" aria-label="预览第{{item.place}}名{{item.name}}" aria-pressed="{{item.place === (spiritPreview || achievementCenter.spiritPlace)}}" bindtap="selectSpirit" data-place="{{item.place}}">
             <template is="sponsorArt" data="{{place:item.place}}" />
-            <text class="muted">第 {{item.place}} 名</text><text>{{item.name}}</text>
-            <text wx:if="{{item.place === achievementCenter.sponsorPlace}}" class="mine-label">当前名次</text>
+            <text class="treasure-place">第 {{item.place}} 名{{item.place === achievementCenter.sponsorPlace?' · 我':''}}</text>
+            <text class="treasure-name">{{item.name}}</text>
           </view>
         </view>
       </block>
   </view>
-  <view wx:if="{{achievementCenter}}" class="card stack">
-        <view class="heading">历史赛季成就</view>
+  <view wx:if="{{achievementCenter && section==='streaks'}}" class="card stack">
+        <view class="heading">历史赛季 · 连冠与连八</view>
         <view wx:for="{{achievementCenter.history}}" wx:key="id" class="achievement-tile">
           <view><text>{{item.name}}</text></view>
           <template is="achievementBadges" data="{{badges:item,compact:true}}" />
@@ -122,21 +207,40 @@
       <text wx:elif="{{!achievementCenter}}" class="muted">加载中…</text>
 </view>
 <van-popup wx:if="{{orderPreview}}" show root-portal="{{true}}" round custom-style="background:#171529;color:#fff2df" bind:close="closeOrder">
-  <view class="order-viewer stone-{{orderPreview.key}}">
+  <view wx:if="{{orderPreview.streak}}" class="order-viewer streak-dialog {{orderPreview.kind}}" aria-role="dialog" aria-label="{{orderPreview.title}}档位预览">
+    <button class="order-close" aria-label="关闭预览" bindtap="closeOrder">×</button>
+    <text class="muted">徽章与背景预览</text>
+    <view class="heading">{{orderTier}}{{orderPreview.title}}</view>
+    <view class="achievement-head level-{{orderTier}} {{orderPreview.kind==='wins'?'achievement-crown':'achievement-stars'}}">
+      <template wx:if="{{orderPreview.kind==='wins'}}" is="sunPanorama" data="{{tier:orderTier}}" />
+      <template wx:else is="starPanorama" data="{{tier:orderTier}}" />
+      <template is="streakEmblem" data="{{kind:orderPreview.kind,tier:orderTier}}" />
+    </view>
+    <view aria-live="polite">连续 {{orderTier}} 局第 {{orderPreview.kind==='wins'?1:8}} 名 · {{orderTier>orderPreview.unlockedAt?'未解锁':'已解锁'}}</view>
+    <view class="order-levels">
+      <button wx:for="{{orderPreview.levels}}" wx:key="goal" class="level-{{item.goal}} {{orderTier===item.goal?'order-current':''}}" aria-pressed="{{orderTier===item.goal}}" data-tier="{{item.goal}}" bindtap="previewTier">
+        <template is="streakEmblem" data="{{kind:orderPreview.kind,tier:item.goal}}" />{{item.goal}} 连
+      </button>
+    </view>
+  </view>
+  <view wx:else class="order-viewer stone-{{orderPreview.key}}">
     <button class="order-close" aria-label="关闭预览" bindtap="closeOrder">×</button>
     <text class="muted">王冠殿堂 · 徽章预览</text>
     <view class="heading">{{orderPreview.title}}</view>
-    <view class="order-zoom order-lit order-portrait">
-      <image class="order-gilt" src="/assets/tavern-gilt.svg" mode="aspectFit" aria-hidden="true"/>
-      <image aria-hidden="true" mode="aspectFit" class="dynasty-art" src="/assets/tavern-order-{{orderPreview.key}}-{{orderTier}}.svg"/>
+    <view class="order-sample">
+      <template is="orderRealm" data="{{scene:orderPreview.key,panorama:orderPreview.panorama,level:orderPreview.levels.length===3?orderTier:3}}"/>
+      <view class="order-zoom order-lit order-portrait beacon-{{orderTier}}">
+        <image class="order-gilt" src="/assets/tavern-gilt.svg" mode="aspectFit" aria-hidden="true"/>
+        <template is="orderInsignia" data="{{symbol:orderPreview.key,rank:orderTier,large:true}}"/>
+      </view>
     </view>
-    <view class="order-sample"><template is="orderRealm" data="{{scene:orderPreview.key,level:orderPreview.levels.length?orderTier:3}}"/></view>
-    <view>{{orderPreview.rule}}</view>
+    <view class="realm-caption" aria-live="polite">{{orderPreview.effects[orderTier-1]}}</view>
+    <view class="realm-rule">{{orderPreview.rule}}</view>
     <view wx:if="{{orderPreview.key==='king'}}" class="tag">赛季王冠</view>
     <view wx:else class="tag">{{orderPreview.levels.length?orderPreview.levels[orderTier-1].goal+' · ':''}}{{orderPreview.tier>=orderTier?'已解锁':'未解锁'}}</view>
-    <view wx:if="{{orderPreview.levels.length}}" class="order-levels">
-      <button wx:for="{{orderPreview.levels}}" wx:key="tier" bindtap="previewTier" data-tier="{{item.tier}}" class="{{orderTier===item.tier?'order-current':''}}">
-        <image aria-hidden="true" mode="aspectFit" src="/assets/tavern-order-{{orderPreview.key}}-{{item.tier}}.svg"/>{{item.name}}
+    <view wx:if="{{orderPreview.levels.length===3}}" class="order-levels">
+      <button wx:for="{{orderPreview.levels}}" wx:key="tier" aria-pressed="{{orderTier===item.tier}}" bindtap="previewTier" data-tier="{{item.tier}}" class="{{orderTier===item.tier?'order-current':''}}">
+        <template is="orderInsignia" data="{{symbol:orderPreview.key,rank:item.tier}}"/>{{item.name}}
       </button>
     </view>
   </view>

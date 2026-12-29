@@ -5,22 +5,95 @@
   overflow-wrap:anywhere;
 }
 
-.order-chip {display:inline-flex;align-items:center;gap:6rpx;vertical-align:middle;border-radius:12rpx;background:#28233c;padding:2rpx 10rpx 2rpx 4rpx;white-space:nowrap}
+.order-chip {
+  display:inline-flex;align-items:center;gap:6rpx;vertical-align:middle;border-radius:8px;
+  padding:2rpx 10rpx 2rpx 4rpx;white-space:nowrap;position:relative;isolation:isolate;
+  overflow:hidden;background:#1f1b32e8;color:#fff0ce;border:1px solid #aa95bb88
+}
 .order-chip image {width:40rpx;height:40rpx;flex:none}
 
 .order-theme {position:relative;isolation:isolate;border-radius:14rpx;text-shadow:0 1px 4px #0b0921}
 .realm {position:absolute;inset:1px;z-index:-1;border-radius:inherit;pointer-events:none;overflow:hidden;background:#111024}
+.realm-sponsor .lantern-back {position:absolute;top:39%;width:100%;height:auto;min-height:100%;transform:translateY(-39%)}
+.realm-sponsor.realm-level-2 .realm-motes {filter:hue-rotate(169deg)}
 .realm .realm-art {position:absolute;top:0;height:100%;left:75%;transform:translateX(-75%)}
+.realm-level-1 .realm-art {filter:saturate(.76) brightness(.87)}
+/* Match the three windows of the web atlas and anchor light to the same point. */
+.realm .triptych {position:absolute;top:0;height:100%;mask-image:linear-gradient(90deg,transparent,#000 16%,#000 89%,transparent)}
+.realm-level-1 .triptych {filter:saturate(.76) brightness(.87)}
+.realm-kingSlayer.realm-level-1 .triptych {left:76%;transform:translateX(-76%)}
+.realm-kingSlayer.realm-level-2 .triptych {left:73%;transform:translateX(-73%)}
+.realm-kingSlayer.realm-level-3 .triptych {left:76%;transform:translateX(-76%)}
+.realm-throne.realm-level-1 .triptych,.realm-throne.realm-level-3 .triptych {left:76%;transform:translateX(-76%)}
+.realm-throne.realm-level-2 .triptych {left:69%;transform:translateX(-69%)}
+.realm-comeback.realm-level-1 .triptych {left:70%;transform:translateX(-70%)}
+.realm-comeback.realm-level-2 .triptych {left:85%;transform:translateX(-85%)}
+.realm-comeback.realm-level-3 .triptych {left:74%;transform:translateX(-74%)}
+.realm-runnerUp.realm-level-1 .triptych {left:76%;transform:translateX(-76%)}
+.realm-runnerUp.realm-level-2 .triptych {left:90%;transform:translateX(-90%)}
+.realm-runnerUp.realm-level-3 .triptych {left:87%;transform:translateX(-87%)}
+.realm-topFour.realm-level-1 .triptych {left:74%;transform:translateX(-74%)}
+.realm-topFour.realm-level-2 .triptych {left:72%;transform:translateX(-72%)}
+.realm-topFour.realm-level-3 .triptych {left:68%;transform:translateX(-68%)}
+.realm .triptych-art {height:310.286%}
+.realm-level-1 .triptych-art {top:-1.39%}
+.realm-level-2 .triptych-art {top:-104.60%}
+.realm-level-3 .triptych-art {top:-208.50%}
+.realm-comeback .realm-motes,.realm-kingSlayer .realm-motes,.realm-throne .realm-motes,.realm-runnerUp .realm-motes,.realm-topFour .realm-motes {opacity:.55}
 .realm .realm-motes {position:absolute;inset:0;width:100%;height:100%}
 .realm-king .realm-motes {transform:scaleY(-1)}
-.realm-kingSlayer .realm-motes {transform:rotate(24deg) scale(1.2,2)}
-.realm-throne .realm-motes,.realm-runnerUp .realm-motes,.realm-topFour .realm-motes {filter:hue-rotate(168deg)}
+.realm-kingSlayer.realm-level-1 .realm-motes {filter:hue-rotate(178deg);transform:rotate(206deg) scale(1.2,3)}
+.realm-kingSlayer.realm-level-3 .realm-motes {transform:rotate(147deg) scale(1.4,3)}
+.realm-throne.realm-level-1 .realm-motes {transform:scaleY(-1);filter:hue-rotate(174deg)}
+.realm-throne.realm-level-2 .realm-motes {filter:hue-rotate(232deg)}
+.realm-throne.realm-level-3 .realm-motes {transform:rotate(157deg) scale(1.26,2.6)}
+.realm-runnerUp .realm-motes,.realm-topFour.realm-level-2 .realm-motes {filter:hue-rotate(168deg)}
 .realm::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0b081cde,#100c20af 36%,#15102408 64%,#140f2609 78%,#100c21b0)}
-.order-chip {position:relative;isolation:isolate;overflow:hidden;background:#1f1b32e8;color:#fff0ce}
-.result-badge-line .order-chip image {width:32rpx;height:32rpx}
 @media (prefers-reduced-motion:no-preference){
-  .realm-level-3::before {content:"";position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse at 60% 45%,#ffdbab4d,transparent 38%);background-size:145% 140%;animation:nebula-drift 5s ease-in-out infinite alternate}
+  /* Keep the lights moving when a client decodes SVG into a still image. */
+  .realm .triptych-light {animation:realm-flare 3.8s ease-in-out infinite alternate}
+  .realm-comeback.realm-level-2 .triptych-light {animation:realm-tide 2.9s ease-in-out infinite alternate}
+  .realm-throne.realm-level-1 .triptych-light {animation:realm-tide 5.8s ease-in-out infinite alternate}
+  .realm-throne.realm-level-2 .triptych-light {animation:ward-pulse 4.8s ease-in-out infinite}
+  .realm-runnerUp.realm-level-1 .triptych-light {animation:realm-flare 4.8s ease-in-out infinite alternate}
+  .realm-topFour.realm-level-2 .triptych-light,.realm-runnerUp.realm-level-2 .triptych-light {animation:realm-tide 2.6s ease-in-out infinite alternate}
+  .realm .realm-aura {animation:realm-tide 6.4s ease-in-out infinite alternate}
+  .realm .realm-zenith {animation:realm-flare 4.8s ease-in-out infinite alternate}
   .order-chip::after {content:"";position:absolute;inset:0;background:linear-gradient(112deg,transparent 29%,#fff3 50%,transparent 70%);animation:order-sweep 6s ease-in-out infinite}
 }
+@keyframes ward-pulse {0%,27%,100%{opacity:1} 14%,68%{opacity:.54}}
+@keyframes realm-tide {from{opacity:.61;top:-1.2%}to{opacity:1;top:1.2%}}
+@keyframes realm-flare {from{opacity:.58}to{opacity:1}}
 @keyframes order-sweep {0%,42%{transform:translateX(-110%)}72%,100%{transform:translateX(110%)}}
-@media (prefers-reduced-motion:reduce){.realm .realm-motes{display:none}}
+@media (prefers-reduced-motion:reduce){
+  .realm .realm-motes,.realm .realm-aura,.realm .realm-zenith,.realm .triptych-light {display:none}
+  .realm-level-3 .realm-art {filter:saturate(1.12) brightness(1.06)}
+}
+
+/* Worn badges share a 28px frame in lists and in the full preview. */
+.screen .worn-badge.achievement-badge,.screen .worn-badge.order-chip,.screen .worn-badge.badge-overflow,
+.award-sheet .worn-badge.achievement-badge,.award-sheet .worn-badge.order-chip {
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  height:28px;min-height:28px;box-sizing:border-box;flex:none;gap:3px;
+  margin:0 3px 0 0;padding:0 6px 0 3px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap
+}
+.screen .worn-badge.achievement-badge .achievement-emblem,.screen .worn-badge.order-chip image,.screen .worn-badge.achievement-badge .driver-art,
+.award-sheet .worn-badge.achievement-badge .achievement-emblem,.award-sheet .worn-badge.order-chip image,.award-sheet .worn-badge.achievement-badge .driver-art {
+  width:22px;height:22px;box-sizing:border-box;margin:0;flex:none
+}
+.screen .worn-badge.badge-overflow {
+  min-width:32px;padding:0 5px;border:1px solid #ac8d65;border-radius:9px;background:#21182e;color:#ffe0a3
+}
+.screen .result-badge-line .worn-badge,.screen .signup-tags .worn-badge,.screen .wear-preview .worn-badge {margin:0}
+
+.award-sheet {position:relative;box-sizing:border-box;width:90vw;max-width:364px;padding:14px 18px;border:1px solid #a98b61;border-radius:18px;overflow:hidden}
+.award-sheet-art {position:absolute;inset:0;width:100%;height:96px;opacity:.45;mask-image:linear-gradient(#000,transparent)}
+.award-sheet-head,.award-sheet-line {position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.award-sheet-head {font-size:17px;font-weight:700;margin-bottom:10px;text-shadow:0 1px 4px #100e1e}
+.award-sheet-head text,.award-sheet-line .award-scene {font-size:13px;color:#ffdd99;font-weight:600}
+.award-sheet-head button,.screen .award-sheet-head button {
+  flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;
+  background:#18162ad9;color:#fff1dc;border:1px solid #e0bea66b;border-radius:50%;font-size:23px
+}
+.award-sheet-list {max-height:calc(85vh - 88px)}
+.award-sheet-line {border-top:1px solid #ffffff24;padding:10px 0}

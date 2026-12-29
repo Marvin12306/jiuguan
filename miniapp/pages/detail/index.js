@@ -1,3 +1,4 @@
+const {decorateBadges,showAwards,closeAwards}=require("../../ui/achievement-look");
 const {historyGroups,liveRanking,tableLabel,carHistoryGroups,yuan}=require("./standings");
 
 const SECTION_LABELS = {
@@ -119,6 +120,7 @@ function confirmAction({title,content,confirmText="确认",cancelText="取消",d
   }).then(()=>true,()=>false);
 }
 Page({
+  showAwards,closeAwards,
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
   data:{ rememberHint,reminderPreference:"",registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],carHistory:[],scoreLoadError:"",showFinalScores:false,openHistory:"",registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false,
     sections:[],sectionTabs:[],activeSection:"",poolFen:null,poolLabel:"",poolTitle:"人民币奖金池",sponsors:[],rewardPlan:null,prizeLoadError:"" },
@@ -284,17 +286,15 @@ Page({
         const team=teamsByName.get(row.teamName ?? legacyTeams.get(row.name));
         (team?.members ?? unassigned).push(row);
       }
-      const achievementBadges = detail.achievementBadges || {};
-      const achievementThemes = Object.fromEntries(Object.entries(achievementBadges).map(([id, badges]) => {
-        const trim = badges.goldenDriver ? " achievement-driver-trim" : "";
-        if (badges.eighths) {
-          const theme = badges.wins || badges.goldenDriver ? "achievement-dual" : "achievement-purple";
-          return [id,`${theme} achievement-stars achievement-stars-${badges.eighths}${trim}`];
+      const achievementBadges = {};
+      const achievementThemes = {};
+      for(const [id,raw] of Object.entries(detail.achievementBadges||{})) {
+        const badges=decorateBadges(raw);
+        if(badges) {
+          achievementBadges[id]=badges;
+          achievementThemes[id]=badges.theme;
         }
-        if (badges.wins) return [id,`achievement-gold achievement-crown achievement-crown-${badges.wins}${trim}`];
-        if (badges.crown) return [id,"order-theme"+trim];
-        return [id,badges.goldenDriver ? "achievement-driver" : ""];
-      }));
+      }
       if(revision!==this.detailRevision || (background&&this.data.busy)) return false;
       if(!scoreLoadError) this.scoreHistory=historyGroups(board?.history);
       const nextStage=board?.stageNo||0;
