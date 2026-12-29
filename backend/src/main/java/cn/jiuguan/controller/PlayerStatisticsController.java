@@ -3,6 +3,7 @@ package cn.jiuguan.controller;
 import cn.jiuguan.dto.PlayerAchievements;
 import cn.jiuguan.dto.PlayerStatisticsView;
 import cn.jiuguan.dto.AchievementDisplaySettings;
+import cn.jiuguan.dto.AchievementPresentation;
 import cn.jiuguan.service.PlayerStatisticsService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -53,5 +54,12 @@ public class PlayerStatisticsController {
     public void setAchievementDisplay(@RequestHeader(value = "Authorization", required = false) String auth,
                                       @RequestBody AchievementDisplaySettings settings) {
         statistics.setAchievementDisplay(auth, settings);
+    }
+
+    @PutMapping("/achievements/presentation")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setPresentation(@RequestHeader(value = "Authorization", required = false) String auth,
+                                @RequestBody AchievementPresentation preference) {
+        statistics.setPresentation(auth,preference);
     }
 }

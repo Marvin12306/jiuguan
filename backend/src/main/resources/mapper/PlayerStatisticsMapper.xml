@@ -18,13 +18,6 @@
         </constructor>
     </resultMap>
 
-    <resultMap id="CaptainCarsRow" type="cn.jiuguan.mapper.model.CaptainCarsRow">
-        <constructor>
-            <idArg column="captain_id" javaType="java.lang.String"/>
-            <arg column="total" javaType="_long"/>
-        </constructor>
-    </resultMap>
-
     <!-- 两个子查询各自只有一行，CROSS JOIN 后正好一行；没有对局时计数为 0 而不是没有结果。 -->
     <select id="selectSummary" resultMap="PlayerSummaryRow">
         SELECT <choose>
@@ -83,14 +76,6 @@
                 SELECT COUNT(*) FROM (<include refid="HostedRounds"/>) hosted WHERE captain_id = #{player}
             </otherwise>
         </choose>
-    </select>
-
-    <!-- 「完整车」= 至少有一局登记齐了 8 个不同名次。 -->
-    <select id="selectCompletedCarsByCaptain" resultMap="CaptainCarsRow">
-        SELECT captain_id, COUNT(*) AS total
-        FROM (<include refid="HostedRounds"/>) hosted
-        WHERE captain_id IN <foreach collection="players" item="id" open="(" separator="," close=")">#{id}</foreach>
-        GROUP BY captain_id
     </select>
 
 </mapper>

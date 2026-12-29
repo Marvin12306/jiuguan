@@ -22,7 +22,9 @@ public class CrownLedger {
     public CrownLedger(JdbcTemplate db) { this.db=db; }
 
     public void startNext(Long prior,long next) {
-        if (prior!=null) db.update("""
+        if (prior==null) return;
+        db.update("UPDATE crown_season SET archived_rules_version=? WHERE season_id=?",CrownRules.CURRENT_VERSION,prior);
+        db.update("""
             INSERT INTO crown_season(season_id) SELECT ? FROM crown_season WHERE season_id=?
             """,next,prior);
     }
@@ -60,10 +62,10 @@ public class CrownLedger {
             r->{ progress.put(r.getLong(1),JSON.readValue(r.getString(2),Progress.class)); },params.toArray());
         long seq=state.seq()+1;
         Instant at=db.queryForObject("SELECT UTC_TIMESTAMP(6)",LocalDateTime.class).toInstant(ZoneOffset.UTC);
-        db.update("INSERT INTO crown_game(season_id,seq,settled_at,source_kind,source_id) VALUES(?,?,?,?,?)",
-            season,seq,time(at),kind,id);
+        db.update("INSERT INTO crown_game(season_id,seq,settled_at,source_kind,source_id,rules_version) VALUES(?,?,?,?,?,?)",
+            season,seq,time(at),kind,id,CrownRules.CURRENT_VERSION);
         savePlaces(season,seq,1,ranks);
-        var result=apply(season,seq,at,state.reign(),ranks,progress);
+        var result=apply(season,seq,at,state.reign(),ranks,progress,CrownRules.CURRENT_VERSION);
         save(season,seq,result.reign(),result.updates());
     }
 
@@ -72,11 +74,11 @@ public class CrownLedger {
             ranks.entrySet().stream().map(e->new Object[]{season,seq,revision,e.getKey(),e.getValue()}).toList());
     }
 
-    private Result apply(long season,long seq,Instant at,Reign prior,Map<Long,Integer> ranks,Map<Long,Progress> progress) {
-        var result=CrownRules.settle(at,prior,ranks,progress);
+    private Result apply(long season,long seq,Instant at,Reign prior,Map<Long,Integer> ranks,Map<Long,Progress> progress,int version) {
+        var result=CrownRules.settle(at,prior,ranks,progress,version);
         String insert="INSERT INTO crown_change(season_id,seq,step,kind,previous_id,holder_id,occurred_at,defenses) VALUES(?,?,?,?,?,?,?,?)";
         if (result.lapsed()) db.update(insert,season,seq,0,"EXPIRE",prior.holder(),null,
-                time(prior.lastPlayed().plus(Duration.ofDays(7))),prior.defenses());
+                time(prior.expiresAt(version)),prior.defenses());
         if (result.change()!=Change.UNCHANGED)
             db.update(insert,season,seq,1,result.change().name(),prior==null||result.lapsed()?null:prior.holder(),
                 result.reign().holder(),time(at),result.reign().defenses());
@@ -92,7 +94,7 @@ public class CrownLedger {
             seq,reign==null?null:reign.holder(),reign==null?null:time(reign.lastPlayed()),reign==null?0:reign.defenses(),season);
     }
 
-    private record Game(long seq,int revision,Instant at,Map<Long,Integer> ranks) {}
+    private record Game(long seq,int revision,Instant at,int version,Map<Long,Integer> ranks) {}
     // Only rare corrections / account merges rebuild a season. Never read mutable business rows here.
     private List<Game> games(long season) {
         Map<Long,Game> list=new LinkedHashMap<>();
@@ -101,9 +103,9 @@ public class CrownLedger {
             FROM crown_game g JOIN crown_game_place p USING(season_id,seq,revision)
             WHERE g.season_id=? AND NOT g.voided ORDER BY g.seq,p.user_id FOR SHARE
             """,r->{
-                if (r.getInt("rules_version")!=1) throw new IllegalStateException("未知王冠规则版本");
                 long seq=r.getLong("seq");
-                if(!list.containsKey(seq)) list.put(seq,new Game(seq,r.getInt("revision"),utc(r,"settled_at"),new TreeMap<>()));
+                if(!list.containsKey(seq)) list.put(seq,new Game(seq,r.getInt("revision"),utc(r,"settled_at"),
+                    r.getInt("rules_version"),new TreeMap<>()));
                 list.get(seq).ranks().put(r.getLong("user_id"),r.getInt("rank_no"));
             },season);
         return List.copyOf(list.values());
@@ -114,7 +116,7 @@ public class CrownLedger {
         Map<Long,Progress> progress=new HashMap<>();
         Reign reign=null;
         for(var game:games) {
-            var result=apply(season,game.seq(),game.at(),reign,game.ranks(),progress);
+            var result=apply(season,game.seq(),game.at(),reign,game.ranks(),progress,game.version());
             progress.putAll(result.updates());
             reign=result.reign();
         }

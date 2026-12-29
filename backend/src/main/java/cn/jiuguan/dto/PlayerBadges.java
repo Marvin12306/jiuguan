@@ -10,4 +10,5 @@ public record PlayerBadges(int wins, int eighths,
                            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean goldenDriver,
                            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean belowMao,
                            @JsonInclude(JsonInclude.Include.NON_NULL) Integer sponsorPlace,
-                           @JsonInclude(JsonInclude.Include.NON_NULL) cn.jiuguan.achievement.CrownViews.Badge crown) {}
+                           @JsonInclude(JsonInclude.Include.NON_NULL) cn.jiuguan.achievement.CrownViews.Badge crown,
+                           String background) {}

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1774 887">
+<view id="row" viewBox="0 150 1774 400"/>
+<defs>
+ <radialGradient id="fire"><stop stop-color="#ffffdf"/><stop stop-color="#ff8b37" offset=".42" stop-opacity=".65"/><stop stop-color="#ff8b37" offset="1" stop-opacity="0"/></radialGradient>
+ <g id="drift"><path d="M0-19 4-6 13-12 10-3 21-5 9 5 13 9 1 8 -9 13 -8 9 -20 5 -10 0 -17-9 -4-6Z" fill="#ff512b"/><path d="M0 16V-11M0 6L-12-5M0 6L12-3" fill="none" stroke="#ffbb6c"/></g>
+ <g id="star"><circle r="29" fill="url(#fire)"/><path d="M0-28Q2-1 20 0Q1 2 0 28Q-1 2-20 0Q-1-2 0-28" fill="#ffffdd"/></g>
+</defs>
+<style>
+.light{animation:pulse 3.3s ease-in-out infinite alternate}
+.wake{fill:none;stroke:#ffffdd;stroke-linecap:round;stroke-dasharray:1 3 7 89;animation:run 6s linear infinite}
+.flake{animation:fall 11s ease-in-out infinite}
+.eddy{animation:ripple 4.5s ease-out infinite}
+.spark{animation:glint 5s ease-in-out infinite}
+@keyframes run{0%{stroke-dashoffset:9;opacity:0}20%,66%{opacity:.95}96%,100%{stroke-dashoffset:-91;opacity:0}}
+@keyframes pulse{from{opacity:.17;transform:scale(.8)}to{opacity:.82;transform:scale(1.22)}}
+@keyframes glint{0%,57%,100%{opacity:0;transform:scale(.3) rotate(-15deg)}76%{opacity:1;transform:scale(1.15) rotate(8deg)}}
+@keyframes ripple{0%{opacity:.8;transform:scale(.35)}100%{opacity:0;transform:scale(1.6)}}
+@keyframes fall{0%,100%{opacity:0}0%{transform:translate(0,0)}20%,74%{opacity:.96}40%{transform:translate(-83px,106px) rotate(132deg)}100%{transform:translate(72px,327px) rotate(368deg)}}
+@media(prefers-reduced-motion:reduce){g,path{display:none}}
+</style>
+<g transform="translate(997 559)"><circle r="216" class="light" fill="url(#fire)"/></g>
+<g transform="translate(1184 314)"><circle r="34" class="light" fill="url(#fire)" style="animation-delay:-2.4s"/></g>
+<path class="wake" stroke-width="3" pathLength="100" d="M1031 389 C758 350 381 506 677 594 Q900 648 996 536" style="animation-delay:-0.4s"/>
+<path class="wake" stroke-width="2.4" pathLength="100" d="M1174 733 Q1334 523 1431 719 T1778 409" style="animation-delay:-2.37s"/>
+<path class="wake" stroke-width="1.8" pathLength="100" d="M1084 368 C1407 15 1563 104 1692 386 S1517 509 1376 627" style="animation-delay:-4.34s"/>
+<g transform="translate(453 -30) scale(0.4)"><use class="flake" xlink:href="#drift" style="animation-delay:-1s;animation-duration:9s"/></g>
+<g transform="translate(527 169) scale(0.805)"><use class="flake" xlink:href="#drift" style="animation-delay:-3.64s;animation-duration:10s"/></g>
+<g transform="translate(760 368) scale(1.21)"><use class="flake" xlink:href="#drift" style="animation-delay:-6.28s;animation-duration:11s"/></g>
+<g transform="translate(811 567) scale(0.67)"><use class="flake" xlink:href="#drift" style="animation-delay:-8.92s;animation-duration:12s"/></g>
+<g transform="translate(1580 122) scale(1.0750000000000002)"><use class="flake" xlink:href="#drift" style="animation-delay:-11.56s;animation-duration:13s"/></g>
+<g transform="translate(1444 321) scale(0.535)"><use class="flake" xlink:href="#drift" style="animation-delay:-14.200000000000001s;animation-duration:9s"/></g>
+<g transform="translate(574 520) scale(0.9400000000000001)"><use class="flake" xlink:href="#drift" style="animation-delay:-16.84s;animation-duration:10s"/></g>
+<g transform="translate(1208 75) scale(0.4)"><use class="flake" xlink:href="#drift" style="animation-delay:-19.48s;animation-duration:11s"/></g>
+<g transform="translate(931 274) scale(0.805)"><use class="flake" xlink:href="#drift" style="animation-delay:-22.12s;animation-duration:12s"/></g>
+<g transform="translate(1694 473) scale(1.21)"><use class="flake" xlink:href="#drift" style="animation-delay:-24.76s;animation-duration:13s"/></g>
+<g transform="translate(1184 314) scale(0.6)"><use xlink:href="#star" class="spark" style="animation-delay:-0.00s"/></g>
+<g transform="translate(572 139) scale(0.35)"><use xlink:href="#star" class="spark" style="animation-delay:-1.43s"/></g>
+<g transform="translate(799 376) scale(0.5)"><use xlink:href="#star" class="spark" style="animation-delay:-2.86s"/></g>
+<g transform="translate(1026 771) scale(0.6499999999999999)"><use xlink:href="#star" class="spark" style="animation-delay:-4.29s"/></g>
+<g transform="translate(1253 573) scale(0.8)"><use xlink:href="#star" class="spark" style="animation-delay:-5.72s"/></g>
+<g transform="translate(1480 533) scale(0.2)"><use xlink:href="#star" class="spark" style="animation-delay:-7.15s"/></g>
+<g transform="translate(1707 651) scale(0.35)"><use xlink:href="#star" class="spark" style="animation-delay:-8.58s"/></g>
+<g transform="translate(567 176) scale(0.5)"><use xlink:href="#star" class="spark" style="animation-delay:-10.01s"/></g>
+<g transform="translate(794 610) scale(0.6499999999999999)"><use xlink:href="#star" class="spark" style="animation-delay:-11.44s"/></g>
+<g transform="translate(1021 451) scale(0.8)"><use xlink:href="#star" class="spark" style="animation-delay:-12.87s"/></g>
+<g transform="translate(1248 450) scale(0.2)"><use xlink:href="#star" class="spark" style="animation-delay:-14.30s"/></g>
+<g transform="translate(1475 607) scale(0.35)"><use xlink:href="#star" class="spark" style="animation-delay:-15.73s"/></g>
+<g transform="translate(1702 171) scale(0.5)"><use xlink:href="#star" class="spark" style="animation-delay:-17.16s"/></g>
+<g transform="translate(562 644) scale(0.6499999999999999)"><use xlink:href="#star" class="spark" style="animation-delay:-18.59s"/></g>
+<g transform="translate(789 524) scale(0.8)"><use xlink:href="#star" class="spark" style="animation-delay:-20.02s"/></g>
+<g transform="translate(1016 562) scale(0.2)"><use xlink:href="#star" class="spark" style="animation-delay:-21.45s"/></g>
+<g transform="translate(1243 758) scale(0.35)"><use xlink:href="#star" class="spark" style="animation-delay:-22.88s"/></g>
+<g transform="translate(1470 361) scale(0.5)"><use xlink:href="#star" class="spark" style="animation-delay:-24.31s"/></g>
+<g transform="translate(1697 122) scale(0.6499999999999999)"><use xlink:href="#star" class="spark" style="animation-delay:-25.74s"/></g>
+<g transform="translate(557 792) scale(0.8)"><use xlink:href="#star" class="spark" style="animation-delay:-27.17s"/></g>
+<g transform="translate(997 780)" fill="none" stroke="#ff8b37" stroke-width="3">
+<ellipse class="eddy" rx="251" ry="29" style="animation-delay:-0s"/>
+<ellipse class="eddy" rx="251" ry="29" style="animation-delay:-1.5s"/>
+<ellipse class="eddy" rx="251" ry="29" style="animation-delay:-3s"/>
+</g></svg>

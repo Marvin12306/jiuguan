@@ -2,14 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.jiuguan.mapper.PlayerAchievementMapper">
     <select id="progress" resultType="cn.jiuguan.mapper.PlayerAchievementMapper$Progress">
-        SELECT CAST(u.id AS CHAR) AS player_id,
-               COALESCE(p.wins_current, 0) AS wins_current, COALESCE(p.wins_best, 0) AS wins_best,
-               COALESCE(p.wins_level, 0) AS wins_level,
-               COALESCE(p.eighths_current, 0) AS eighths_current, COALESCE(p.eighths_best, 0) AS eighths_best,
-               COALESCE(p.eighths_level, 0) AS eighths_level,
-               COALESCE(p.golden_driver, FALSE) AS golden_driver, a.user_id IS NOT NULL AS below_mao
+        SELECT CAST(u.id AS CHAR) AS player_id, a.user_id IS NOT NULL AS below_mao
         FROM app_users u
-        LEFT JOIN player_achievement_progress p ON p.user_id = u.id
         LEFT JOIN player_achievement_reference_setting setting ON setting.id = 1
         LEFT JOIN player_achievement_reference_awards a ON a.user_id = u.id
           AND a.reference_game_id = setting.reference_game_id

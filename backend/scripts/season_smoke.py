@@ -88,9 +88,14 @@ def count(season=None):
     rows = request("/leaderboards?mode=hosting"+("&season="+season if season else ""), token=viewer)
     return rows[0]["games"] if rows else 0
 
+def achievements(token):
+    return request("/me/achievements", token=token)
+
 history,_ = report_round()
+assert not achievements(token).get("goldenDriver")  # 仅报分，无人领跑
 request(history+"/confirm","POST",token)
 assert count("all")==1 and count()==1
+assert achievements(token)["goldenDriver"] and not achievements(viewer).get("goldenDriver")
 
 # 首次部署时由初始化脚本建立真实 S1，并回填此前已经确认的对局。
 initializer = os.path.join(os.path.dirname(__file__), "initial_season_s1.sql")
@@ -111,6 +116,7 @@ def switch(name, current, expected=204):
 switch("第二赛季",s1["id"])
 a = request("/seasons", token=viewer)[0]["id"]
 assert count()==count(a)==count("all")==0
+assert not achievements(token).get("goldenDriver")
 assert request("/me/stats?season=current",token=token)["casual"]["games"]==0
 request("/me/stats?season=invalid",token=token,expected=400)
 request("/me/stats?season=9999999",token=token,expected=404)
@@ -120,6 +126,8 @@ def hall(who=token,season="0"):
 assert not hall()["enabled"]
 request("/admin/crown/"+a,"POST",admin_token,expected=204,admin=True)
 assert hall()["enabled"] and not hall()["changes"]
+assert hall()["goals"]["throne"]==[1,5,10]
+assert hall()["inactivityHours"]==24
 advance(history)
 first,_ = report_round()
 with ThreadPoolExecutor(max_workers=2) as executor:
@@ -137,10 +145,48 @@ assert hall(viewer)["reign"]["holder"]=="匿名王者"
 assert all(x["name"]=="匿名王者" for x in hall(viewer)["changes"])
 tags=request(car_path,token=viewer)["achievementBadges"][captain]
 assert not tags["crown"]["king"] and tags["wins"]==0 and tags["crown"]["main"]=="throne"
-request("/me/crown/display","PUT",token,dict(wear,main=None,hideCrown=False),204)
+assert tags["background"]=="throne"
 
-def achievements(token):
-    return request("/me/achievements", token=token)
+def public_badges():
+    return request(car_path,token=viewer)["achievementBadges"].get(captain,{})
+
+def present(**values):
+    request("/me/achievements/presentation","PUT",token,values,204)
+
+assert request("/me/achievements",token=token)["presentation"]==dict(visible=True,primaryVisible=True,background="auto")
+for invalid in ({},{"background":"dragon"},{"background":"invalid"}):
+    request("/me/achievements/presentation","PUT",token,invalid,400)
+present(background="king")
+assert public_badges()["background"]=="throne"  # 匿名王者不得通过背景透露身份
+request("/me/crown/display","PUT",token,dict(wear,hideCrown=False),204)
+assert public_badges()["background"]=="king" and public_badges()["crown"]["main"]=="throne"
+present(primaryVisible=False)
+tags=public_badges()
+assert tags["crown"]["king"] and not tags["crown"]["medals"] and not tags["wins"]
+present(visible=False)
+assert not public_badges() and hall(viewer)["reign"]["holder"]=="匿名王者"
+assert all(x["name"]=="匿名王者" for x in hall(viewer)["changes"])
+assert hall()["wear"]["main"]=="throne" and not hall()["wear"]["hideCrown"]
+present(visible=True)
+assert public_badges()["background"]=="king" and not public_badges()["crown"]["medals"]
+present(primaryVisible=True,background="none")
+assert public_badges()["background"]=="none" and public_badges()["crown"]["main"]=="throne"
+present(background="auto")
+assert public_badges()["background"]=="throne"
+request("/me/crown/display","PUT",token,wear,204)
+print("PASS: visibility, crown privacy, background priority and restoration")
+display={"primary":"wins","hidden":[]}
+request("/me/achievements/display","PUT",token,display,204)
+assert hall()["wear"]["main"]=="throne"
+request("/me/achievements/display","PUT",token,dict(display,primary="eighths",replaceCrownSeason="0"),409)
+assert hall()["wear"]["main"]=="throne" and request("/me/achievements",token=token)["primary"]=="wins"
+request("/me/achievements/display","PUT",token,dict(display,replaceCrownSeason=a),204)
+assert not hall()["wear"].get("main") and hall()["wear"]["hideCrown"]
+assert request(car_path,token=viewer)["achievementBadges"][captain]["wins"]==2
+present(primaryVisible=False)
+assert not public_badges().get("wins")
+present(primaryVisible=True)
+request("/me/crown/display","PUT",token,dict(wear,main=None,hideCrown=False),204)
 
 eighth, eighth_token = users[-1]
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
@@ -155,6 +201,8 @@ assert request(car_path, token=viewer)["achievementBadges"].get(captain,{}).get(
 request("/me/achievements/visibility","PUT",token,["unknown"],400)
 request("/me/achievements/visibility","PUT",token,[],204)
 
+present(background="sponsor")
+assert public_badges().get("background")!="sponsor"
 for index,(pid,_) in enumerate(users[:5]):
     amount = 5000 if index >= 3 else 3000-index*1000
     confirmed = "UTC_TIMESTAMP(6)" if index != 4 else "NULL"
@@ -162,7 +210,28 @@ for index,(pid,_) in enumerate(users[:5]):
          VALUES({int(pid)},{amount},{int(index==3)},'season-regression',{confirmed})""")
 assert [achievements(session)["sponsorPlace"] for _,session in users[:5]]==[1,2,3,None,None]
 assert request(car_path, token=viewer)["achievementBadges"][captain]["sponsorPlace"]==1
+assert public_badges()["background"]=="sponsor"
+present(background="none")
+assert public_badges()["background"]=="none" and public_badges()["sponsorPlace"]==1
+present(background="sponsor")
+for amount, place in [(1500,2),(500,3),(3000,1)]:
+    sql(f"UPDATE community_pool_donations SET amount_fen={amount} WHERE submitted_by={int(captain)} AND request_key='season-regression'")
+    assert public_badges()["sponsorPlace"]==place and public_badges()["background"]=="sponsor"
+# A fourth public donor displaces third place. On return, the saved preference applies again.
+sql(f"UPDATE community_pool_donations SET amount_fen=500 WHERE submitted_by={int(captain)}")
+challenger=int(users[3][0])
+sql(f"UPDATE community_pool_donations SET public_anonymous=FALSE WHERE submitted_by={challenger}")
+assert achievements(token)["sponsorPlace"] is None
+assert "sponsorPlace" not in public_badges() and public_badges().get("background")!="sponsor"
+sql(f"UPDATE community_pool_donations SET public_anonymous=TRUE WHERE submitted_by={challenger}")
+assert public_badges()["background"]=="sponsor" and public_badges()["sponsorPlace"]==3
+sql(f"UPDATE community_pool_donations SET amount_fen=3000,public_anonymous=TRUE WHERE submitted_by={int(captain)}")
+assert "sponsorPlace" not in public_badges() and public_badges().get("background")!="sponsor"
+sql(f"UPDATE community_pool_donations SET public_anonymous=FALSE WHERE submitted_by={int(captain)}")
+assert public_badges()["background"]=="sponsor"
 request("/me/achievements/visibility","PUT",token,["sponsor"],204)
+assert public_badges().get("background")!="sponsor"
+present(background="auto")
 assert "sponsorPlace" not in request(car_path, token=viewer)["achievementBadges"][captain]
 
 advance(second)
@@ -179,6 +248,7 @@ active,previous = request("/seasons", token=viewer)[:2]
 b = active["id"]
 assert not hall()["changes"] and hall(token,a)["tiers"]["rollerCoaster"]==1
 assert hall(eighth_token,a)["tiers"]["comeback"]==1
+assert hall(token,a)["inactivityHours"]==24
 assert previous["id"]==a and previous["endsAt"]==active["startsAt"]
 assert count()==count(b)==count(a)==count("all")==0
 assert achievements(token)["history"]==[{"id":a,"name":"第二赛季","wins":2,"eighths":0}]
@@ -192,6 +262,7 @@ for _ in range(100):
         break
     time.sleep(.15)
 assert count()==count(b)==count(a)==count("all")==1
+assert achievements(token)["goldenDriver"]  # 定时确认的第一局同样生效
 request(third+"/confirm","POST",token,expected=(200,409))
 assert count(b)==1
 assert sql("SELECT COUNT(*) FROM season_hosted_rounds")=="5"
@@ -257,7 +328,7 @@ assert achievements(eighth_token)["streaks"]["eighths"]["current"]==2
 assert achievements(token)["streaks"]["wins"]["unlockedAt"]==2
 print("PASS: real S1 initialization is idempotent; both modes share progress and seasonal archives remain correct",flush=True)
 
-# 第 5 局由定时任务确认并解散，另一辆车连打 5 局也应在累计第 10 局获奖。
+# 第 5 局由定时任务确认并解散，另一辆车再打 5 局，榜首不依赖累计十次。
 car=request("/cars","POST",token,{"title":"车夫累计验收","capacity":8},201)
 car_path="/cars/"+car["car"]["id"]
 for _,teammate in users[1:]:
@@ -266,9 +337,17 @@ request(car_path+"/recruitment","PUT",token,{"locked":True},204)
 for total in range(6,11):
     game,_=report_round()
     request(game+"/confirm","POST",token)
-    assert bool(achievements(token).get("goldenDriver")) == (total==10)
+    assert achievements(token)["goldenDriver"] and count()==total-4
     if total<10: advance(game)
-print("PASS: golden driver awarded at ten confirmed rounds across two cars")
+print("PASS: only confirmed rounds count, the lead is independent of lifetime totals")
+present(background="goldenDriver")
+assert public_badges()["background"]=="goldenDriver" and public_badges()["wins"]==5
+event_tags=request(event_path,token=viewer)["achievementBadges"][captain]
+assert not event_tags.get("goldenDriver") and event_tags["background"]=="wins"
+present(visible=False)
+assert not public_badges() and captain not in request(event_path,token=viewer)["achievementBadges"]
+present(visible=True,background="auto")
+assert public_badges()["background"]=="wins" and public_badges()["goldenDriver"]
 
 # 改动最早一局的冠军，后续卫冕应该变成夺冠；还原后进度与历史应一致。
 def correct_car(car, game_id):
@@ -283,3 +362,94 @@ assert hall()["progress"]["takeovers"]==original["progress"]["takeovers"]+1
 correct_car(first_car_id,round_id)
 assert original==hall()
 print("PASS: score correction changes downstream crown; restoring ranks restores progress and history")
+
+# 模拟旧规则下相隔两天的两次结算和新规则下相隔两天的第三次结算。
+season_id=int(b)
+assert sql(f"SELECT COUNT(*) FROM crown_game WHERE season_id={season_id} AND rules_version<>2")=="0"
+sql(f"""UPDATE crown_game SET rules_version=1,settled_at=UTC_TIMESTAMP(6)-INTERVAL (6-seq*2) DAY
+    WHERE season_id={season_id} AND seq IN (1,2)""")
+correct_car(first_car_id,round_id)
+correct_car(first_car_id,round_id)
+assert sql(f"""SELECT GROUP_CONCAT(kind ORDER BY seq,step) FROM crown_change
+    WHERE season_id={season_id} AND seq<=3""")=="CLAIM,DEFEND,EXPIRE,CLAIM"
+assert sql(f"""SELECT TIMESTAMPDIFF(SECOND,g.settled_at,c.occurred_at) FROM crown_change c JOIN crown_game g
+    ON c.season_id=g.season_id AND g.seq=c.seq-1 WHERE c.season_id={season_id} AND c.seq=3 AND c.step=0""")=="86400"
+
+# 回拨独立测试库时钟数据，验证查询无须等待下一次结算。原持有人到期后重夺不算卫冕。
+sql(f"""UPDATE crown_game SET settled_at=settled_at-INTERVAL 25 HOUR WHERE season_id={season_id};
+    UPDATE crown_change SET occurred_at=occurred_at-INTERVAL 25 HOUR WHERE season_id={season_id};
+    UPDATE crown_season SET last_played_at=last_played_at-INTERVAL 25 HOUR WHERE season_id={season_id}""")
+expired=hall()
+assert not expired["mine"] and not expired["badge"]["king"] and not expired["reign"].get("holder")
+assert not expired["reign"].get("expires") and expired["reign"]["defenses"]==0
+tags=request(car_path,token=viewer)["achievementBadges"][captain]
+assert not (tags.get("crown") or {}).get("king")
+advance(game)
+new_game,_=report_round()
+request(new_game+"/confirm","POST",token)
+claimed=hall()
+assert [item["kind"] for item in claimed["changes"][:2]]==["CLAIM","EXPIRE"]
+assert claimed["mine"] and claimed["reign"]["defenses"]==0
+assert claimed["reign"]["expires"]==sql(f"""SELECT DATE_FORMAT(last_played_at+INTERVAL 32 HOUR,'%m-%d %H:%i')
+    FROM crown_season WHERE season_id={season_id}""")
+assert claimed["progress"]["bestDefenses"]==expired["progress"]["bestDefenses"]
+correct_car(first_car_id,round_id)
+correct_car(first_car_id,round_id)
+assert claimed==hall()
+print("PASS: live badge expiry at 24 hours, fresh claim, versioned history and correction replay")
+
+# 已结束赛季按封存时的版本和结束时间判断，不随现在的时间推移。
+sql(f"""UPDATE crown_season s JOIN community_seasons c ON c.id=s.season_id
+        SET s.last_played_at=c.ends_at-INTERVAL 48 HOUR,s.archived_rules_version=1 WHERE s.season_id={int(a)}""")
+legacy=hall(token,a)
+assert legacy["reign"]["holder"] and legacy["inactivityHours"]==168
+sql(f"UPDATE crown_season SET archived_rules_version=2 WHERE season_id={int(a)}")
+assert not hall(token,a)["reign"].get("holder")
+print("PASS: archived crown uses the rule at season close")
+
+# 两名队长先后开车，覆盖旧版永久标记、同分、反超、隐私和切季。
+sql(f"UPDATE player_achievement_progress SET golden_driver=1 WHERE user_id={int(captain)}")
+switch("发车榜验收",b)
+assert not achievements(token).get("goldenDriver") and not public_badges().get("goldenDriver")
+advance(new_game)
+leader_round,_ = report_round()
+request(leader_round+"/confirm","POST",token)
+assert achievements(token)["goldenDriver"]
+request(leader_round+"/disband","POST",token,expected=204)
+request("/me/leaderboard-privacy","PUT",token,{"anonymous":False})
+original_id, original_token = captain, token
+captain, token = users[1]
+car=request("/cars","POST",token,{"title":"发车榜追平和反超","capacity":8},201)
+car_path="/cars/"+car["car"]["id"]
+for pid, member in users:
+    if pid!=captain:
+        request(car_path+"/join","POST",member,expected=204)
+request(car_path+"/recruitment","PUT",token,{"locked":True},204)
+tie,_=report_round()
+assert not achievements(token).get("goldenDriver")
+request(tie+"/confirm","POST",token)
+def hosting_board():
+    return request("/leaderboards/standings?mode=hosting",token=viewer)
+
+assert [r["rank"] for r in hosting_board()]==[1,1]
+assert all(r["badges"]["goldenDriver"] for r in hosting_board())
+assert achievements(token)["goldenDriver"] and achievements(original_token)["goldenDriver"]
+assert public_badges()["goldenDriver"]
+advance(tie)
+ahead,_=report_round()
+request(ahead+"/confirm","POST",token)
+assert [r["rank"] for r in hosting_board()]==[1,2]
+assert achievements(token)["goldenDriver"] and not achievements(original_token).get("goldenDriver")
+assert not request(car_path,token=viewer)["achievementBadges"].get(original_id,{}).get("goldenDriver")
+request("/me/achievements/visibility","PUT",token,["goldenDriver"],204)
+assert achievements(token)["goldenDriver"] and not public_badges().get("goldenDriver")
+assert not any((r.get("badges") or {}).get("goldenDriver") for r in hosting_board())
+request("/me/achievements/visibility","PUT",token,[],204)
+request("/me/leaderboard-privacy","PUT",token,{"anonymous":True})
+assert hosting_board()[0]["anonymous"] and not hosting_board()[0].get("badges")
+assert not achievements(original_token).get("goldenDriver")
+sql(f"UPDATE app_users SET status='restricted' WHERE id={int(captain)}")
+assert achievements(original_token)["goldenDriver"] and hosting_board()[0]["games"]==1
+sql(f"UPDATE app_users SET status='active' WHERE id={int(captain)}")
+assert not achievements(original_token).get("goldenDriver")
+print("PASS: hosting ties, transfer, legacy flags, hidden and anonymous badges, ineligible users and season reset")

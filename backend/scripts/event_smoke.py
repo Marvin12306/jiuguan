@@ -154,7 +154,7 @@ assert call("/leaderboards?mode=competition", token=viewer)[0]=={
     "rank":1,"name":winner["name"],"anonymous":False,"points":27,"games":3
 }
 assert results[0]["playerId"]==winner_id
-assert call(path, token=viewer)["achievementBadges"][winner_id]=={"wins":3,"eighths":0}
+assert call(path, token=viewer)["achievementBadges"][winner_id]=={"wins":3,"eighths":0,"background":"wins"}
 assert len(results)==8 and results[0]["points"]==27 and results[0]["rank"]==1
 assert call(reward_path,token=players[0])["payoutEditable"]
 payouts=call(reward_path, token=viewer)["payouts"]

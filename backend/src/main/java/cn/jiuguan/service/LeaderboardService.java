@@ -11,6 +11,7 @@ import cn.jiuguan.mapper.AppUserMapper;
 import cn.jiuguan.mapper.LeaderboardMapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,7 +72,10 @@ public class LeaderboardService {
         var rows = entries(mode, viewer);
         var visible = rows.stream().filter(row -> !row.anonymous())
             .map(row -> Long.toString(row.userId())).toList();
-        var badges = achievements.badges(visible, mode.equals("competition"));
+        var badges = mode.equals("hosting")
+            ? achievements.badgesWithLeaders(visible, rows.stream().filter(row -> row.place() == 1)
+                .map(LeaderboardMapper.Entry::userId).collect(Collectors.toSet()))
+            : achievements.badges(visible, mode.equals("competition"));
         return rows.stream().map(row -> new Standing(row.place(), row.name(), row.anonymous(),
             row.points(), row.games(), row.gap(), Objects.equals(viewer, row.userId()),
             badges.get(Long.toString(row.userId())))).toList();

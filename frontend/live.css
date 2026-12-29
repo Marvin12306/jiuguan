@@ -633,16 +633,10 @@ body:not(.admin-view) .live-shell .hall-hero {
 .achievement-head { display:flex; align-items:center; gap:9px; }
 .achievement-head .achievement-emblem { width:36px; height:36px; border-radius:9px; box-shadow:inset 0 0 0 2px #241a2e; }
 .achievement-head small { display:block; }
-.achievement-streak { display:flex; justify-content:space-between; flex-wrap:wrap; gap:5px; }
-.achievement-streak b { color:var(--crest); }
-.achievement-modes .achievement-track { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin:0; }
-.achievement-track > span { display:grid; gap:1px; padding:4px 2px; text-align:center; border:1px solid var(--edge); border-radius:6px; }
-.achievement-track > span[data-unlocked="true"] { border-color:var(--crest-edge); background:var(--crest-bg); color:var(--crest); }
-.achievement-track small { font-size:.7rem; }
 .achievement-head > span { min-width:0; }
 
 /* The whole player row carries the achievement theme, with text badges for identification. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene:where(:not([data-realm]))) {
   --achievement-accent:#c79751;
   --achievement-ink:#493523;
   --achievement-highlight:#ac762033;
@@ -653,7 +647,7 @@ body:not(.admin-view) .live-shell .hall-hero {
   box-shadow:inset 3px 0 var(--achievement-accent),inset 0 0 0 1px var(--achievement-highlight);
   border-radius:9px;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.eighths) {
   --achievement-accent:#a789d6;
   --achievement-ink:#3c2b52;
   --achievement-highlight:#9d7be041;
@@ -661,25 +655,14 @@ body:not(.admin-view) .live-shell .hall-hero {
     radial-gradient(ellipse at right top,var(--achievement-highlight),transparent 62%),
     linear-gradient(95deg,var(--achievement-ink),#282130 86%);
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
-  --achievement-accent:#c79751;
-  background:
-    repeating-linear-gradient(135deg,transparent 0 9px,#f9d5a40a 9px 10px),
-    linear-gradient(95deg,#493523,#372839 55%,#44315b);
-  box-shadow:inset 3px 0 #c79751,inset -3px 0 #a789d6,inset 0 0 0 1px #b895c044;
-}
-.player-shell .live-roster .row:has(.achievement-badge) small { color:#e3cfdf; }
+.player-shell .live-roster .row:has(.achievement-scene) small { color:#e3cfdf; }
 
 :is(.achievement-badge,.achievement-tile).driver { --crest:#fff0ac; --crest-edge:#be9355; --crest-bg:#50401e; }
 .profile-driver { margin-top:12px; }
-.player-shell :is(.live-roster .row,.score-entry):has(.achievement-badge.driver):not(:has(.achievement-badge.eighths)) {
+.player-shell :is(.live-roster .row,.score-entry):has(.achievement-scene.driver) {
   --achievement-accent:#e2bd67;
   --achievement-ink:#50401e;
   --achievement-highlight:#d9b95248;
-}
-.player-shell :is(.live-roster .row,.score-entry):has(.achievement-badge.driver):has(.achievement-badge.eighths) {
-  background:linear-gradient(95deg,#50401e,#372839 55%,#44315b);
-  box-shadow:inset 3px 0 #e2bd67,inset -3px 0 #a789d6;
 }
 
 .live-form [data-team-size][hidden] { display:none; }
@@ -787,27 +770,22 @@ body:not(.admin-view) .live-shell .hall-hero {
 .mobile-profile-id > .profile-id-actions { flex:none; }
 
 /* Keep adjacent player highlights separate and distinguish tiers by silhouette. */
-.player-shell :is(.live-roster .row,.score-entry,.event-draw-table li):has(.achievement-badge) {
+.player-shell :is(.live-roster .row,.score-entry,.event-draw-table li):has(.achievement-scene:where(:not([data-realm]))) {
   margin-block:0;
   border-bottom-color:transparent;
 }
 .player-shell .achievement-badge { margin-block:2px; }
-.achievement-track .achievement-emblem { justify-self:center; }
-.achievement-track > span[data-unlocked="false"] { --crest:#c4b2c6; --crest-edge:#766378; --crest-bg:#302638; }
 
 /* Animate a translucent layer so the roster text and controls stay still. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene:where(:not([data-realm]))) {
   position:relative;
   isolation:isolate;
   --achievement-light:#ffcc6f25;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.eighths) {
   --achievement-light:#c794ff38;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths):has(.achievement-badge:is(.wins,.driver)) {
-  --achievement-light:#e4adce36;
-}
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge)::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene:where(:not([data-realm])))::before {
   content:"";
   position:absolute; z-index:-1; inset:1px; border-radius:inherit; pointer-events:none;
   background:linear-gradient(110deg,transparent 26%,var(--achievement-light) 50%,transparent 74%) left center / 210% 100% no-repeat;
@@ -837,7 +815,7 @@ body:not(.admin-view) .live-shell .hall-hero {
 @keyframes tavern-art-drift { from { transform:translate(-1%,0) scale(1); } to { transform:translate(2%,-1.5%) scale(1.065); } }
 @keyframes tavern-embers { from { opacity:.22; transform:translateY(4px); } to { opacity:.65; transform:translateY(-5px); } }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge)::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene:where(:not([data-realm])))::before {
   background-image:linear-gradient(110deg,transparent 26%,var(--achievement-light) 50%,transparent 74%),
     radial-gradient(circle at 81% 38%,var(--achievement-light) 0 2px,transparent 4px),
     radial-gradient(circle at 89% 64%,var(--achievement-light) 0 1px,transparent 3px);
@@ -852,7 +830,6 @@ body:not(.admin-view) .live-shell .hall-hero {
 /* Jewel-cut insignia. Each tier has its own silhouette and inlay. */
 .achievement-badge .achievement-emblem { width:23px; height:23px; }
 .achievement-head .achievement-emblem { width:38px; height:38px; }
-.achievement-track .achievement-emblem { width:20px; height:20px; }
 .achievement-emblem {
   position:relative; display:inline-block; flex:none; border:1px solid #ffffff29;
   border-radius:23%; color:var(--crest); background:radial-gradient(circle at 40% 25%,var(--crest-bg),#1c1424 78%);
@@ -860,7 +837,6 @@ body:not(.admin-view) .live-shell .hall-hero {
 }
 .achievement-emblem::before,.achievement-emblem::after { content:""; position:absolute; pointer-events:none; }
 .achievement-emblem::before { inset:13%; }
-.achievement-track > span[data-unlocked="false"] .achievement-emblem { filter:grayscale(1); opacity:.66; }
 
 .profile-password summary { font-weight:700; cursor:pointer; }
 .profile-password form { margin-top:12px; max-width:480px; }
@@ -1251,8 +1227,8 @@ body:not(.admin-view) .live-shell .hall-hero {
   box-sizing:border-box;
   overflow:hidden;
 }
-.event-draws .event-draw-seat:nth-child(even):not(:has(.achievement-badge)),
-.event-report .score-entry:nth-child(even):not(:has(.achievement-badge)) {
+.event-draws .event-draw-seat:nth-child(even):not(:has(.achievement-scene)),
+.event-report .score-entry:nth-child(even):not(:has(.achievement-scene)) {
   background:#ffffff06;
   border-radius:8px;
 }
@@ -1274,7 +1250,7 @@ body:not(.admin-view) .live-shell .hall-hero {
   border-radius:12px;
   overflow:hidden;
 }
-.car-roster-member:not(:has(.achievement-badge)) { background:#201924; }
+.car-roster-member:not(:has(.achievement-scene)) { background:#201924; }
 .car-roster-identity strong { display:block; line-height:1.3; }
 .car-roster-meta,.car-roster-achievements { display:flex; align-items:center; flex-wrap:wrap; gap:3px 7px; }
 .car-roster-meta { margin-top:4px; min-height:25px; }
@@ -1290,14 +1266,14 @@ body:not(.admin-view) .live-shell .hall-hero {
   --crest-edge:#c59957;
   --crest-bg:#272128;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver) {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.driver) {
   box-shadow:inset 3px 0 #d4a15f,inset 0 0 0 1px #c592564d;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.driver),
 .profile-driver {
   background:linear-gradient(105deg,#423020,#28202d 55%,#191728);
 }
-:is(.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths))),.player-shell .profile-driver)::before {
+:is(.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.driver),.player-shell .profile-driver)::before {
   content:"";
   position:absolute;
   z-index:-1;
@@ -1317,52 +1293,52 @@ body:not(.admin-view) .live-shell .hall-hero {
   to { background-position:100% 0; opacity:1; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.driver):not(:has(.achievement-badge:is(.wins,.eighths)))::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.driver)::before,
   .player-shell .profile-driver::before { animation:none; }
 }
 
 /* Both sky layers share a 68% focal point. Fit their height without stretching. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins[data-level="2"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.wins[data-level="2"]),
 .wins .achievement-head[data-level="2"] {
   --streak-sky:url("/crown-background-2.png");
   --streak-motion:url("/crown-orbit-2.png");
   --achievement-accent:#e79a65;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins[data-level="3"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.wins[data-level="3"]),
 .wins .achievement-head[data-level="3"] {
   --streak-sky:url("/crown-background-3.png");
   --streak-motion:url("/crown-orbit-3.png");
   --achievement-accent:#ffce72;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins[data-level="5"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.wins[data-level="5"]),
 .wins .achievement-head[data-level="5"] {
   --streak-sky:url("/crown-background-5.png");
   --streak-motion:url("/crown-orbit-5.png");
   --achievement-accent:#ff9978;
 }
 /* When both streaks are earned, the constellation stays behind both badges. */
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths[data-level="2"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.eighths[data-level="2"]),
 .eighths .achievement-head[data-level="2"] {
   --streak-sky:url("/eighths-poster-2.png");
   --streak-motion:url("/eighths-background-2.png");
   --achievement-accent:#87b8e4;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths[data-level="3"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.eighths[data-level="3"]),
 .eighths .achievement-head[data-level="3"] {
   --streak-sky:url("/eighths-poster-3.png");
   --streak-motion:url("/eighths-background-3.png");
   --achievement-accent:#bc9ef7;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths[data-level="5"]),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.eighths[data-level="5"]),
 .eighths .achievement-head[data-level="5"] {
   --streak-sky:url("/eighths-poster-5.png");
   --streak-motion:url("/eighths-background-5.png");
   --achievement-accent:#efc3b3;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.eighths),
 .achievement-tile.eighths .achievement-head[data-earned] { --sky-base:#110f22; }
 @media (prefers-reduced-motion:no-preference) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.eighths)::after,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene.eighths)::after,
   .achievement-tile.eighths .achievement-head[data-earned]::after {
     content:"";
     position:absolute;
@@ -1388,11 +1364,11 @@ body:not(.admin-view) .live-shell .hall-hero {
   padding:10px;
   border-radius:8px;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge:is(.wins,.eighths)),
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene:is(.wins,.eighths)),
 .achievement-tile:is(.wins,.eighths) .achievement-head[data-earned] {
   text-shadow:0 1px 3px #100c1c,0 0 5px #100c1c;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge:is(.wins,.eighths))::before,
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene:is(.wins,.eighths))::before,
 .achievement-tile:is(.wins,.eighths) .achievement-head[data-earned]::before {
   content:"";
   position:absolute;
@@ -1407,7 +1383,7 @@ body:not(.admin-view) .live-shell .hall-hero {
   animation:none;
 }
 @media (prefers-reduced-motion:reduce) {
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge:is(.wins,.eighths))::before,
+  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene:is(.wins,.eighths))::before,
   .achievement-tile:is(.wins,.eighths) .achievement-head[data-earned]::before { --streak-motion:none; }
 }
 
@@ -1483,7 +1459,6 @@ body:not(.admin-view) .live-shell .hall-hero {
   border-radius:12px;
   background:linear-gradient(140deg,var(--crest-bg),#231b2d 64%);
 }
-.achievement-tile:is(.wins,.eighths) .achievement-track > span { padding-block:7px; }
 
 /* The constellation art stays upright within each polished gem. */
 .eighths[data-level="2"],.eighths [data-level="2"] {
@@ -1669,9 +1644,6 @@ body:not(.admin-view) .live-shell .hall-hero {
   .wins .achievement-emblem::before,.wins .achievement-emblem::after { animation:none; }
 }
 
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-badge.wins):has(.achievement-badge.eighths) {
-  box-shadow:inset 2px 0 #dfad6d,inset -2px 0 #b6a1ef,inset 0 0 0 1px #d8b9df42;
-}
 
 .event-card-champion {
   grid-column:1 / -1;
@@ -1910,13 +1882,122 @@ body:not(.admin-view) .live-shell .hall-hero {
 .pool-entry-pending { color: #ffe0a9; background: #523921; }
 .pool-detail-page a:focus-visible { outline: 2px solid #ffd69a; outline-offset: 3px; }
 
-.achievement-center { display: grid; gap: 12px; }
+.achievement-center,.achievement-page { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; }
+.achievement-page[hidden] { display:none; }
+.achievement-center-header .wear-heading,.wear-identity,.wear-preview [data-wear-ornaments],.appearance-action {
+  display:flex; align-items:center; gap:6px;
+}
+.achievement-center-header .wear-heading { margin:-3px 0 9px -6px; gap:10px; }
+.wear-heading h1 { flex:none; }
+.wear-heading .achievement-back { flex:none; width:44px; justify-content:center; border-radius:50%; background:#120f2699; border:1px solid #e7cd9e4d; }
+.achievement-back svg,.appearance-action svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.wear-season { min-width:0; overflow-wrap:anywhere; font:700 13px/1.5 system-ui; padding:1px 8px; border:1px solid #f6d08969; color:#ffde99; border-radius:7px; background:#291a2cdb; }
+.wear-identity { min-width:0; gap:4px; text-shadow:0 1px 4px #090818,0 0 5px #090818; color:#fff6e2; font-size:16px; }
+.wear-identity [data-wear-ornaments] { gap:3px; flex:none; }
+.achievement-center-header [data-achievement-state] {
+  padding:1px 6px; background:#18142bc7; border-radius:6px; color:#ffe1a1;
+  font-size:13px; font-weight:600; line-height:1.55; text-shadow:0 1px 3px #0a071a;
+}
+.achievement-center .scene-caption { display:flex; flex-wrap:wrap; column-gap:14px; font-size:14px; line-height:1.55; color:#e6d9e7; text-shadow:0 1px 4px #0a0a19; }
+.appearance-options { margin-top:6px; color:#fff0d5; }
+.appearance-options > summary {
+  display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:44px;
+  list-style:none; cursor:pointer; border-radius:10px;
+}
+.appearance-options > summary::-webkit-details-marker { display:none; }
+.appearance-action {
+  flex:none; min-height:36px; padding:4px 12px; border:1px solid #e6c59366; color:#ffe2ad; border-radius:11px;
+  background:#281d34de; font-size:14px; font-weight:650; line-height:1.45;
+}
+.appearance-action svg { width:17px; height:17px; stroke-width:1.6; }
+.appearance-action::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:-3px 1px 0 3px; }
+.appearance-options[open] .appearance-action::after { transform:rotate(225deg); margin-top:3px; }
+.appearance-options[open] .appearance-action,.appearance-options > summary:hover .appearance-action,.wear-heading .achievement-back:hover { border-color:#e9bc79; background:#503347; }
+.achievement-center summary:focus-visible { outline:2px solid #ffde9e; outline-offset:2px; }
+.appearance-fields {
+  display:grid; grid-template-columns:1fr 1fr 1.55fr; align-items:center; gap:2px 26px;
+  border-top:1px solid #f8d2a138; padding-top:10px; margin-top:8px;
+}
+.wear-modes:not([hidden]) {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+  grid-column:1/-1; border-bottom:1px solid #ffdebb26; padding:0 0 10px; margin-bottom:5px; font-weight:600;
+}
+.wear-modes small { color:#d1c9de; display:block; font-size:13px; font-weight:400; margin-top:2px; }
+.wear-modes [role=group] { display:flex; padding:2px; gap:3px; border:1px solid #635770; border-radius:12px; background:#121329; }
+.achievement-center .wear-modes button {
+  border:1px solid transparent; min-height:44px; border-radius:9px; background:transparent; box-shadow:none;
+  color:#e9dff1; font-size:14px; padding:4px 14px;
+}
+.achievement-center .wear-modes button[aria-pressed=true] { color:#ffe4a8; background:#54342f; border-color:#ca965e; }
+.achievement-center .wear-modes button:focus-visible { outline:2px solid #ffe2a0; outline-offset:1px; }
+@media(max-width:370px) {
+  .wear-modes small { font-size:12px; }
+  .achievement-center .wear-modes button { padding-inline:9px; }
+}
+.appearance-options :is(.appearance-toggle,.background-setting) {
+  min-height:48px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px;
+  margin:0; color:#fff0d5; font-size:15px; font-weight:600; cursor:pointer;
+}
+.appearance-options .background-setting select { width:auto; max-width:100%; min-height:44px; padding:6px 26px 6px 10px; font-size:14px; }
+.achievement-center .appearance-toggle input,.achievement-center input[data-crown-visible] {
+  appearance:none; min-height:26px; min-width:46px; height:26px; width:46px; border:1px solid #afa6bd; border-radius:16px;
+  background:#494257; flex:none; cursor:pointer; padding:3px; margin:0; box-sizing:border-box;
+}
+.achievement-center .appearance-toggle input:checked,.achievement-center input[data-crown-visible]:checked { background:#815126; border-color:#ffc87b; }
+.achievement-center input[data-pref]::after,.achievement-center input[data-crown-visible]::after {
+  content:""; display:block; width:18px; height:18px; border-radius:50%; background:#f7f0fc;
+}
+.achievement-center input[data-pref]:checked::after,.achievement-center input[data-crown-visible]:checked::after { transform:translateX(20px); background:#ffdb9c; }
+.achievement-center :is([data-pref],[data-crown-visible]):focus-visible,.player-shell .badge-overflow:focus-visible { outline:2px solid #ffe2a0; outline-offset:3px; }
+.appearance-options details { grid-column:1 / -1; }
+.appearance-fields summary { width:fit-content; min-height:44px; line-height:44px; cursor:pointer; color:#f1d3a8; font-size:14px; }
+.appearance-options p,.appearance-options .visibility-hint { margin:4px 0; color:#ded4e4; font-size:14px; line-height:1.55; }
+.visibility-hint { display:none; grid-column:1 / -1; }
+.achievement-center[data-visible=false] .visibility-hint { display:block; }
+.player-shell button.badge-overflow {
+  width:auto; min-width:34px; min-height:28px; padding:2px 6px; display:inline-flex; flex:none; align-items:center;
+  justify-content:center; border-radius:9px; border:1px solid #ac8d65; background:#21182e; color:#ffe0a3;
+  font:600 13px/1.2 system-ui; box-shadow:none; vertical-align:middle; margin:0 2px; cursor:pointer;
+}
+.badge-list-dialog {
+  color:#fff1dc; background:linear-gradient(#15162a80,#1b1a30 102px),url("/tavern-orrery.jpg") right 44% / cover;
+  width:min(364px,92vw); max-height:86dvh; border:1px solid #a98b61; border-radius:18px;
+  padding:14px 18px; box-shadow:0 20px 60px #09051880; overscroll-behavior:contain;
+}
+.badge-list-dialog::backdrop { background:#090716b8; }
+.badge-list-dialog header,.badge-list-dialog li { display:flex; align-items:center; justify-content:space-between; }
+.badge-list-dialog h2 { margin:0; font-size:18px; text-shadow:0 1px 4px #100e1e; }
+.badge-list-dialog small { font-size:13px; color:#ffdd99; font-weight:600; }
+.badge-list-dialog h2 small { margin-left:6px; }
+.badge-list-dialog form { margin:0; }
+.badge-list-dialog button { width:44px; min-height:44px; padding:0; background:#18162ad9; color:#fff1dc; border:1px solid #e0bea66b; border-radius:50%; font-size:23px; }
+.badge-list-dialog ul { padding:0; margin:10px 0 0; list-style:none; }
+.badge-list-dialog li { border-top:1px solid #ffffff24; padding:10px 0; }
+.badge-list-dialog li small::before { content:"✦"; margin-right:5px; }
+@media (max-width:920px) {
+  .appearance-fields { grid-template-columns:1fr 1fr; column-gap:18px; }
+  .appearance-options .background-setting { grid-column:1 / -1; border-top:1px solid #ffdebb26; padding-top:8px; margin-top:4px; }
+}
+@media (max-width:430px) {
+  .appearance-fields { grid-template-columns:1fr; }
+  .achievement-center-header .wear-heading { gap:8px; margin-left:-3px; }
+  .wear-heading .achievement-back { margin-right:0; }
+  .achievement-center .scene-caption { font-size:13px; }
+  .appearance-action { padding-inline:9px; gap:5px; }
+}
+.achievement-nav { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:4px; padding:4px; border:1px solid #ffddac33; background:#161327ed; border-radius:16px; }
+.achievement-center .achievement-nav button {
+  min-width:0; min-height:44px; padding:6px 2px; border:1px solid transparent; border-radius:12px;
+  background:transparent; color:#dfd5e5; box-shadow:none; font-size:clamp(13px,3.6vw,16px); line-height:1.4;
+}
+.achievement-center .achievement-nav button[aria-pressed=true] {
+  background:linear-gradient(#654331,#452b29); color:#ffe4a8; border-color:#ca965e; box-shadow:inset 0 1px #ffda9733; font-weight:700;
+}
+.achievement-nav button:focus-visible { outline:2px solid #ffda95; outline-offset:1px; }
 .achievement-center-header { background: linear-gradient(112deg,#3b2a24,#2d2236 72%); border-color: #795845; }
 .achievement-center-header h1 { font-size: clamp(1.45rem,5vw,2.2rem); margin: 0; }
-.achievement-center-header p { color: #f0d8e4; margin: 5px 0 0; }
 .achievement-back { color: #ffdda8; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
-.achievement-back span, .achievement-center-entry > span:last-child { font-size: 1.5rem; line-height: 1; }
-.achievement-center-rule { color: #e0cada; margin: 0; line-height: 1.55; }
+.achievement-center-entry > span:last-child { font-size: 1.5rem; line-height: 1; }
 .achievement-center .achievement-modes { margin-top: 0; }
 .achievement-mode-panel h2 { margin: 0; font-size: 1.13rem; }
 .achievement-center-entry { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
@@ -1925,7 +2006,6 @@ body:not(.admin-view) .live-shell .hall-hero {
 .achievement-center-entry > span:last-child { color: #ffdda8; }
 .achievement-center-entry:focus-visible, .achievement-back:focus-visible { outline: 2px solid #ffd69a; outline-offset: 3px; }
 .achievement-center .achievement-combined { display: block; }
-.achievement-combined > ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 10px; }
 
 .event-registration-notice {
   width: min(39rem, calc(100% - 2rem));
@@ -1974,38 +2054,114 @@ body:not(.admin-view) .live-shell .hall-hero {
 [data-team-seating] legend { margin-bottom: 8px; }
 
 .achievement-section-head {
-  display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px;
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; margin-top:-7px;
 }
-.achievement-section-head p { color:#decad8; margin:4px 0 0; line-height:1.5; }
-.achievement-choice-state {
-  flex:none; display:inline-flex; align-items:center; min-height:30px; padding:4px 10px;
-  color:#ffe3ae; background:#4a3423; border:1px solid #8a6443; border-radius:999px;
-  font-size:.82rem; font-weight:700; white-space:nowrap;
+.achievement-section-head h2 { grid-area:1 / 1; line-height:44px; }
+.streak-guide { grid-area:1 / 1 / 2 / -1; font-size:14px; }
+.streak-guide summary {
+  display:flex; align-items:center; width:fit-content; min-height:44px; margin-left:auto; gap:8px;
+  color:#ffdb9c; cursor:pointer; list-style:none;
 }
-.achievement-primary-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.achievement-primary-option {
-  position:relative; display:block; min-width:0; padding:4px; border:2px solid transparent;
-  border-radius:15px; cursor:pointer; transition:border-color .18s ease,background-color .18s ease;
+.streak-guide summary::-webkit-details-marker { display:none; }
+.streak-guide p,.achievement-mode-panel .streak-help { color:#dcd4e5; margin:0 0 12px; font-size:14px; line-height:1.55; }
+.streak-guide p { background:#17162b9c; border-radius:10px; padding:12px; }
+.achievement-mode-panel .streak-help { margin-top:-2px; }
+.achievement-primary-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.achievement-center .streak-card {
+  display:grid; container-type:inline-size; gap:9px; min-width:0; padding:10px;
+  border-color:#715555; border-radius:16px;
+}
+.achievement-center .streak-card.eighths { border-color:#685786; }
+.achievement-center .streak-card:has(input:checked) {
+  border-color:var(--crest); box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--crest) 14%,transparent);
+}
+.streak-card .achievement-primary-option {
+  position:relative; display:flex; align-items:center; justify-content:flex-start; gap:10px;
+  margin:0; padding:10px; min-height:68px; border-radius:10px; cursor:pointer; color:#fff0d5;
+}
+.streak-card .achievement-primary-option:not([data-earned]) {
+  background:radial-gradient(ellipse at 72% 110%,var(--crest-bg),transparent 65%),#151428;
 }
 .achievement-primary-option > input {
   position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
 }
-.achievement-primary-option .achievement-tile { height:100%; box-sizing:border-box; }
-.achievement-primary-option:hover { border-color:#ffffff38; }
-.achievement-primary-option:has(input:checked) {
-  border-color:var(--crest); background:color-mix(in srgb,var(--crest-bg) 72%,#1c1522);
+.streak-card .achievement-primary-option .achievement-emblem { width:42px; height:42px; }
+.streak-title strong { display:block; font-size:17px; line-height:1.45; }
+.streak-title small { color:#ede3eb; font-size:13px; font-weight:500; }
+.achievement-primary-option:has(input:focus-visible),.streak-card .achievement-track button:focus-visible,.streak-dialog button:focus-visible {
+  outline:2px solid #fff3d2; outline-offset:2px;
 }
-.achievement-primary-option:has(input:focus-visible) { outline:2px solid #fff3d2; outline-offset:3px; }
 .achievement-primary-option:has(input:disabled) { cursor:wait; opacity:.72; }
+.streak-action {
+  position:relative; margin-left:auto; display:inline-flex; align-items:center; justify-content:center;
+  border:1px solid #fce3c16b; padding:5px 9px; border-radius:10px; font-size:13px; font-weight:650;
+  background:#1b142bf2; color:#f8e9d6; white-space:nowrap; flex:none;
+}
 .achievement-primary-check {
-  position:absolute; z-index:3; top:10px; right:10px; display:grid; place-items:center;
-  width:24px; height:24px; box-sizing:border-box; border:2px solid #b9a7ba; border-radius:50%;
-  color:transparent; background:#231a29; font-size:.9rem; font-weight:800;
+  display:grid; place-items:center; flex:none; width:15px; height:15px; margin-right:5px;
+  border:1px solid #c4b6cb; border-radius:50%; box-sizing:border-box; font:800 11px/1 system-ui;
 }
-.achievement-primary-option:has(input:checked) .achievement-primary-check {
-  color:#2a1c10; border-color:var(--crest); background:var(--crest);
+.streak-action .when-picked { display:none; }
+input:checked ~ .streak-action .when-picked { display:inline; }
+input:checked ~ .streak-action .achievement-primary-check::before { content:"✓"; }
+.achievement-primary-option:hover .streak-action,input:checked ~ .streak-action {
+  color:var(--crest); border-color:var(--crest); background:#191529ed;
 }
-.achievement-primary-option:has(input:checked) .achievement-head { padding-right:30px; }
+input:checked ~ .streak-action .achievement-primary-check { color:#241424; text-shadow:none; border-color:var(--crest); background:var(--crest); }
+.streak-readout {
+  display:flex; flex-wrap:wrap; gap:3px 12px; font-size:13px; line-height:1.5; color:#e5dce7;
+  font-variant-numeric:tabular-nums;
+}
+.streak-readout b,.streak-goal { color:var(--crest); }
+.streak-goal { margin-left:auto; }
+.streak-meter { height:5px; border-radius:9px; background:#100e1db8; overflow:hidden; }
+.streak-meter span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--crest-edge),var(--crest)); }
+.streak-card .achievement-track { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+.streak-card .achievement-track button {
+  display:flex; justify-content:center; align-items:center; gap:8px; border:1px solid #ffffff29;
+  padding:6px 2px; min-height:52px; min-width:0; border-radius:10px; background:#15142894; color:#e0dce6;
+  box-shadow:none; font-size:14px; font-weight:600; line-height:1.4; cursor:zoom-in;
+}
+.streak-card .achievement-track button[data-unlocked=true] {
+  color:var(--crest); border-color:var(--crest-edge); background:color-mix(in srgb,var(--crest-bg) 68%,#1d182c);
+}
+.streak-card .achievement-track button:is(:hover,:active) { border-color:var(--crest); background:var(--crest-bg); }
+.streak-card .achievement-track button > span:last-child { display:grid; gap:1px; }
+.streak-card .achievement-track small { font-size:12px; color:inherit; font-weight:500; }
+.streak-card .achievement-track .achievement-emblem { width:28px; height:28px; }
+.streak-card .achievement-track [data-unlocked=false] .achievement-emblem { filter:grayscale(.8); opacity:.7; }
+@container(max-width:330px) {
+  .streak-card .achievement-track button { gap:5px; font-size:13px; }
+  .streak-card .achievement-track .achievement-emblem { width:23px; height:23px; }
+}
+@container(max-width:268px) {
+  .streak-card .achievement-primary-option { gap:6px; padding-inline:6px; }
+  .streak-card .achievement-primary-option .achievement-emblem { width:34px; height:34px; }
+  .streak-card .streak-action { padding:5px 6px; }
+  .streak-card .achievement-track { gap:4px; }
+  .streak-card .achievement-track button { gap:3px; }
+  .streak-readout { gap:3px 7px; font-size:12px; }
+}
+@container(max-width:219px) {
+  .streak-card .achievement-track button { flex-direction:column; }
+  .streak-card .achievement-primary-option { flex-wrap:wrap; }
+}
+.streak-dialog.wins { --stone:#efae47; }
+.streak-dialog.eighths { --stone:#ac90ef; }
+.streak-dialog.order-dialog .achievement-tile { display:block; background:none; border:none; margin:15px 0; padding:0; }
+.streak-dialog .achievement-tile .achievement-head[data-earned] {
+  height:clamp(115px,21dvh,162px); border-radius:16px; padding:12px; justify-content:flex-start;
+  box-shadow:inset 0 0 0 1px #ffe0bf36;
+}
+.streak-dialog .achievement-head .achievement-emblem {
+  width:clamp(68px,24vw,98px); height:auto; aspect-ratio:1; margin-left:4%; box-shadow:0 6px 20px #0c071885;
+}
+.streak-dialog.order-dialog .order-levels .achievement-emblem { width:34px; height:34px; }
+.streak-dialog.order-dialog p { font-size:15px; }
+.achievement-records p { color:#c9c5d8; margin-bottom:0; }
+.achievement-center[data-visible=false] :is(.extras-privacy span:first-child,.when-public),
+.achievement-center[data-visible=true] :is(.extras-privacy span:last-child,.when-private) { display:none; }
+.achievement-center[data-visible=false] .extras-privacy { color:#ffdda9; }
 .achievement-display-panel { display:grid; gap:10px; }
 .award-heading,.award-name { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .award-heading { justify-content:space-between; }
@@ -2035,8 +2191,8 @@ body:not(.admin-view) .live-shell .hall-hero {
 .sponsor-guide { color:#e7ddcf; font-size:14px; }
 .sponsor-guide summary { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; list-style:none; }
 .sponsor-guide summary::-webkit-details-marker { display:none; }
-.sponsor-guide summary::after { content:""; width:7px; height:7px; border:solid #efc482; border-width:0 2px 2px 0; transform:rotate(45deg); margin:-4px 4px 0 auto; }
-.sponsor-guide[open] summary::after { transform:rotate(225deg); margin-top:4px; }
+.streak-guide summary::after,.sponsor-guide summary::after { content:""; width:7px; height:7px; border:solid #efc482; border-width:0 2px 2px 0; transform:rotate(45deg); margin:-4px 4px 0 auto; }
+.streak-guide[open] summary::after,.sponsor-guide[open] summary::after { transform:rotate(225deg); margin-top:4px; }
 .achievement-switch input {
   position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
 }
@@ -2050,22 +2206,16 @@ body:not(.admin-view) .live-shell .hall-hero {
   box-shadow:0 1px 3px #0008; transition:transform .18s ease,background-color .18s ease;
 }
 .achievement-switch-state { display:grid; font-size:13px; font-weight:600; line-height:1.35; }
-.achievement-switch-state span { grid-area:1 / 1; color:#cdbbcd; }
-.achievement-switch-state span:first-child { visibility:hidden; }
+.achievement-switch-state > span { grid-area:1 / 1; color:#cdbbcd; }
+.achievement-switch-state > span:first-child { visibility:hidden; }
 .achievement-switch input:checked + .achievement-switch-track { border-color:#d9a560; background:#7a4d22; }
 .achievement-switch input:checked + .achievement-switch-track span { transform:translateX(22px); background:#ffe3ae; }
-.achievement-switch input:checked ~ .achievement-switch-state span:first-child { visibility:visible; color:#ffe3ae; }
-.achievement-switch input:checked ~ .achievement-switch-state span:last-child { visibility:hidden; }
+.achievement-switch input:checked ~ .achievement-switch-state > span:first-child { visibility:visible; color:#ffe3ae; }
+.achievement-switch input:checked ~ .achievement-switch-state > span:last-child { visibility:hidden; }
 .achievement-switch:has(input:focus-visible) { outline:2px solid #fff3d2; outline-offset:3px; border-radius:10px; }
 .achievement-switch:has(input:disabled) { cursor:wait; opacity:.72; }
 @media (max-width:760px) {
-  .achievement-section-head { align-items:flex-start; }
-  .achievement-primary-picker { grid-template-columns:minmax(0,1fr); }
-  .achievement-primary-option .achievement-tile { padding:10px; }
-}
-@media (max-width:380px) {
-  .achievement-section-head { display:grid; }
-  .achievement-choice-state { justify-self:start; }
+  .achievement-primary-picker { grid-template-columns:minmax(0,1fr); gap:10px; }
 }
 .achievement-archive { list-style: none; padding: 0; margin: 0; }
 .achievement-archive li { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; padding-block: .7rem; }
@@ -2094,10 +2244,10 @@ body:not(.admin-view) .live-shell .hall-hero {
 .event-result-team .event-result-row:last-child { border-radius: 0 0 .8rem .8rem; }
 
 /* The same artwork is used on the nameplate and in the collection. */
-.tavern-treasure[data-art=driver] { --relic:url("/tavern-driver.svg"); }
-.tavern-treasure[data-art=sycee] { --relic:url("/tavern-sycee.svg"); }
-.tavern-treasure[data-art=silver] { --relic:url("/tavern-silver.svg"); }
-.tavern-treasure[data-art=copper] { --relic:url("/tavern-copper.svg"); }
+.tavern-treasure[data-art=driver] { --relic:url("/crown-treasure-driver.png"); --gem-x:62%; --gem-y:34%; }
+.tavern-treasure[data-art=dragon] { --relic:url("/crown-treasure-dragon.png"); --gem-x:27%; --gem-y:68%; }
+.tavern-treasure[data-art=fox] { --relic:url("/crown-treasure-fox.png"); --gem-x:24%; --gem-y:69%; }
+.tavern-treasure[data-art=koi] { --relic:url("/crown-treasure-koi.png"); --gem-x:21%; --gem-y:56%; }
 .tavern-treasure {
   display:inline-block; position:relative; flex:none; width:20px; height:16px;
   background:var(--relic) center/contain no-repeat;
@@ -2122,7 +2272,9 @@ body:not(.admin-view) .live-shell .hall-hero {
   background:radial-gradient(ellipse 230px 160px at 0 50%,color-mix(in srgb,var(--halo) 33%,transparent),transparent),#16192e;
 }
 .achievement-display-item[data-award=goldenDriver] { --halo:#13888f; --accent:#81e7db; }
-.achievement-display-item[data-award=sponsor] { --halo:#ba6725; --accent:#ffcf8b; }
+.achievement-display-item[data-award=sponsor],.lantern-gallery [data-prize=dragon] { --halo:#ba6725; --accent:#ffcf8b; }
+[data-award=sponsor]:has([data-art=fox]),.lantern-gallery [data-prize=fox] { --halo:#3965af; --accent:#bfdfff; }
+[data-award=sponsor]:has([data-art=koi]),.lantern-gallery [data-prize=koi] { --halo:#a44631; --accent:#ffad85; }
 [data-award].is-unlocked { border-color:color-mix(in srgb,var(--accent) 46%,#272338); }
 [data-award] .achievement-display-art,
 [data-award].is-unlocked .achievement-display-art {
@@ -2134,25 +2286,28 @@ body:not(.admin-view) .live-shell .hall-hero {
   content:""; position:absolute; inset:6%; border:1px solid var(--accent); border-radius:50%;
   opacity:.5; box-shadow:0 0 0 3px #fff1,inset 0 0 12px var(--halo);
 }
-.achievement-display-art .tavern-treasure { width:100%; height:100%; }
+[data-award] .achievement-display-art .tavern-treasure { place-self:center; width:76%; height:76%; }
+[data-award=goldenDriver] .achievement-display-art .tavern-treasure { width:84%; height:84%; }
 [data-award=goldenDriver].achievement-display-item .achievement-display-art::before {
   inset:4%; opacity:1; border:1px solid #ffcf73;
   background:repeating-conic-gradient(#ffdd90 0 4deg,transparent 5deg 30deg);
   mask:radial-gradient(circle,transparent 55%,black 56%);
   box-shadow:0 0 0 2px #cd803788,inset 0 0 0 2px #75451b;
 }
-[data-award=goldenDriver] .achievement-display-art .tavern-treasure::before {
-  content:""; position:absolute; inset:35% 34% 47% 46%;
+.is-unlocked .achievement-display-art .tavern-treasure::before,
+.sponsor-tiers .tavern-treasure::before {
+  content:""; position:absolute; left:var(--gem-x); top:var(--gem-y); width:23%; height:23%; margin:-11.5%;
   background:#eaffff;
   clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
-  opacity:.6;
+  opacity:0;
 }
 @media(prefers-reduced-motion:no-preference) {
   [data-award=goldenDriver].is-unlocked .achievement-display-art::before {
     animation:coach-wheel 26s linear infinite;
   }
-  [data-award=goldenDriver].is-unlocked .tavern-treasure::before {
-    animation:coach-gem 3.6s ease-in-out infinite;
+  .is-unlocked .achievement-display-art .tavern-treasure::before,
+  .sponsor-tiers .tavern-treasure::before {
+    animation:coach-gem 5s ease-in-out var(--phase,0s) infinite;
   }
   @keyframes coach-wheel { to { transform:rotate(1turn); } }
   @keyframes coach-gem {
@@ -2160,18 +2315,64 @@ body:not(.admin-view) .live-shell .hall-hero {
     78% { opacity:1; transform:scale(1.45); }
   }
 }
-[data-award=sponsor] .achievement-display-art .tavern-treasure { place-self:center; width:68%; height:68%; }
 [data-award]:not(.is-unlocked) .achievement-display-art { filter:grayscale(1); opacity:.55; }
-.sponsor-tiers {
-  grid-column:1/-1; display:grid; grid-template-columns:repeat(3,1fr); gap:6px;
-  list-style:none; margin:0; padding:0; font-size:13px;
+.sponsor-guide p { color:#d8d4e3; margin:0 0 12px; font-size:13px; line-height:1.55; }
+.lantern-gallery {
+  container-type:inline-size; margin-inline:auto; max-width:880px;
+  border-radius:16px; overflow:hidden; background:#0b0f1f;
+  box-shadow:0 0 0 1px #ffdc9f38,0 8px 22px #06041538;
 }
-.sponsor-tiers li {
-  display:flex; align-items:center; justify-content:center; gap:6px; padding:8px 0;
-  background:#0d102280; color:#ccc9dc; border:1px solid #ffffff1c; border-radius:10px;
+.lantern-stage {aspect-ratio:2; position:relative; isolation:isolate}
+.lantern-panel {
+  isolation:isolate; display:none; position:absolute; inset:0; flex-direction:column; justify-content:center;
+  align-items:flex-start; padding-left:6%; text-shadow:0 2px 8px #070617,0 0 3px #080617;
+  background:var(--painting) center/cover;
 }
-.sponsor-tiers .tavern-treasure { width:36px; height:34px; }
-.sponsor-tiers [aria-current] { border-color:#eebe71; color:#ffe0a1; background:#50352588; }
+.lantern-panel::before,.lantern-panel::after {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:-1;
+}
+.lantern-panel::after {background:linear-gradient(90deg,#060815ac,#06081566 36%,transparent 52%),linear-gradient(transparent 84%,#0b0f1f9c)}
+.lantern-panel span {font:600 clamp(11px,3.2cqi,16px)/1.5 system-ui;color:var(--accent);letter-spacing:.08em}
+.lantern-panel span::before {content:"";display:inline-block;width:1.9em;height:1px;background:currentColor;vertical-align:middle;margin-right:.65em}
+.lantern-panel b {color:#fff5da;font:800 clamp(20px,7.3cqi,62px)/1.28 "Songti SC","STSong","Noto Serif SC",serif;letter-spacing:.055em;margin:.14em 0 .22em}
+.lantern-panel small {font:500 clamp(12px,3.4cqi,19px)/1.45 "Songti SC",serif;color:#fff0de;letter-spacing:.055em}
+.lantern-panel[data-prize=dragon] { --painting:url("/tavern-lantern-1.jpg"); --light:url("/tavern-lantern-1.svg"); }
+.lantern-panel[data-prize=fox] { --painting:url("/tavern-lantern-2.jpg"); --light:url("/tavern-lantern-2.svg"); }
+.lantern-panel[data-prize=koi] { --painting:url("/tavern-lantern-3.jpg"); --light:url("/tavern-lantern-3.svg"); }
+.lantern-gallery:has(li[data-prize=dragon] input:checked) .lantern-panel[data-prize=dragon],
+.lantern-gallery:has(li[data-prize=fox] input:checked) .lantern-panel[data-prize=fox],
+.lantern-gallery:has(li[data-prize=koi] input:checked) .lantern-panel[data-prize=koi] {display:flex}
+.sponsor-tiers {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; padding:1.6%; gap:1%;list-style:none}
+.sponsor-tiers li {border-radius:12px;position:relative;min-width:0;background:radial-gradient(ellipse at 15% 50%,color-mix(in srgb,var(--halo) 30%,transparent),transparent 82%),#14182a}
+.sponsor-tiers li:nth-child(2) { --phase:-1.7s; }
+.sponsor-tiers li:nth-child(3) { --phase:-3.4s; }
+.sponsor-tiers label {
+  display:grid; grid-template-columns:38% auto; align-items:center; justify-items:start; column-gap:4%; cursor:pointer;
+  padding:5% 3%; position:relative; min-height:56px; text-align:center;
+}
+.sponsor-tiers input[type=radio] {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.sponsor-tiers .tavern-treasure {grid-row:1/3; width:100%; height:auto;aspect-ratio:1;pointer-events:none}
+.sponsor-tiers .treasure-place {color:var(--accent);font:600 clamp(12px,2.6cqi,15px)/1.5 system-ui;align-self:end}
+.sponsor-tiers strong {color:#fff4e4; font:700 clamp(14px,3cqi,21px)/1.5 "Songti SC",serif;align-self:start}
+.sponsor-tiers li:has(:checked) {box-shadow:inset 0 0 0 1.5px var(--accent),inset 0 0 30px color-mix(in srgb,var(--halo) 46%,transparent)}
+.sponsor-tiers li:has(:focus-visible) {outline:2px solid #fff3cb;outline-offset:1px}
+@container(max-width:530px) {
+  .sponsor-tiers label {display:flex;flex-direction:column;padding:7px 1px 9px}
+  .sponsor-tiers .tavern-treasure {width:16cqi}
+  .sponsor-tiers :is(.treasure-place,strong) {align-self:center}
+  .sponsor-tiers strong {font-size:clamp(13px,4cqi,17px)}
+  .lantern-panel span::before {display:none}
+}
+@container(max-width:340px) {
+  .lantern-panel small {letter-spacing:0}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .lantern-panel::before {background:var(--light) center/cover;mix-blend-mode:screen}
+  .lantern-panel {animation:lantern-arrive .4s ease-out}
+  @keyframes lantern-arrive {from {opacity:.58} to {opacity:1}}
+  .sponsor-tiers li:has(:checked) .tavern-treasure {animation:lantern-lift 3s ease-in-out infinite alternate}
+  @keyframes lantern-lift {from {transform:translateY(1.5%) rotate(-2deg)} to {transform:translateY(-3%) rotate(2deg)}}
+}
 @media(max-width:1020px) {
   .achievement-display-list { grid-template-columns:minmax(0,1fr); gap:8px; }
   .achievement-display-item[data-award] { grid-template-columns:54px minmax(0,1fr) 62px; grid-template-rows:auto; gap:10px; padding:12px; min-height:90px; }
@@ -2181,7 +2382,6 @@ body:not(.admin-view) .live-shell .hall-hero {
   .achievement-display-copy small { font-size:13px; }
 }
 @media(max-width:600px) {
-  .sponsor-tiers li { flex-direction:column; gap:2px; }
   .achievement-display-panel > p { font-size:13px; }
 }
 @media(max-width:380px) {
@@ -2190,11 +2390,12 @@ body:not(.admin-view) .live-shell .hall-hero {
   .award-heading { gap:4px; }
 }
 @media(prefers-reduced-motion:no-preference) {
+  .sponsor-tiers .tavern-treasure::after,
   .is-unlocked .achievement-display-art .tavern-treasure::after {
     content:""; position:absolute; inset:0;
     mask:var(--relic) center/contain no-repeat;
     background:linear-gradient(115deg,transparent 43%,#fff9 49%,transparent 55%) 100% 0/350% 100%;
-    animation:relic-polish 5s ease-in-out infinite;
+    animation:relic-polish 5s ease-in-out var(--phase,0s) infinite;
   }
   @keyframes relic-polish { 0%,65% { background-position:100% 0; } 95%,100% { background-position:0 0; } }
 }
@@ -2219,50 +2420,114 @@ details.panel.ops { min-width:0; margin-block:12px; }
 .ops [role=status]:empty { display:none; }
 .ops[aria-busy=true] button { opacity:.65; pointer-events:none; }
 
-.crown-hall {container-type:inline-size;display:grid;gap:16px;min-width:0;color:#f9ead6}
+.crown-hall {container-type:inline-size;display:grid;gap:12px;min-width:0;color:#f9ead6}
 .crown-bar,.crown-throne {display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .crown-bar select {max-width:100%;width:auto;min-height:44px}
 .crown-hall summary,.crown-hall label {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 .crown-hall summary:before {content:"＋";color:#ffcd77}
 .crown-hall details[open] summary:before {content:"−"}
-.crown-hall input[type=checkbox] {width:20px;min-height:20px;height:20px;accent-color:#edba65}
 
 /* Scope scenery to the row, leaving the badge strip free to scroll. */
 [data-order=king],
 :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=king]) {
   --stone:#ffad49;--scenery:url("/tavern-realm-king.jpg");--drift:url("/crown-drift-fall.png");
+  --zenith:url("/tavern-realm-king-3.svg");
 }
 [data-order=kingSlayer],
 :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=kingSlayer]) {
-  --stone:#ff615b;--scenery:url("/tavern-realm-kingSlayer.jpg");--drift:url("/crown-drift-cut.png");
+  --stone:#ff615b;--scenery:url("/tavern-realm-kingSlayer-atlas.jpg");
+  --plate-1:url("/tavern-realm-kingSlayer-1.svg");--focus-1:76%;
+  --plate-2:url("/tavern-realm-kingSlayer-2.svg");--focus-2:73%;
+  --plate-3:url("/tavern-realm-kingSlayer-3.svg");--focus-3:76%;
 }
 [data-order=throne],
 :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=throne]) {
-  --stone:#bc83ff;--scenery:url("/tavern-realm-throne.jpg");--drift:url("/crown-drift-tide.png");
+  --stone:#bc83ff;--scenery:url("/tavern-realm-throne-atlas.jpg");
+  --plate-1:url("/tavern-realm-throne-1.svg");--focus-1:76%;
+  --plate-2:url("/tavern-realm-throne-2.svg");--focus-2:69%;
+  --plate-3:url("/tavern-realm-throne-3.svg");--focus-3:76%;
 }
 [data-order=comeback],
 :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=comeback]) {
-  --stone:#ff963c;--scenery:url("/tavern-realm-comeback.jpg");--drift:url("/crown-drift-flight.png");
-}
-[data-order=topFour],
-:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=topFour]) {
-  --stone:#38e2c1;--scenery:url("/tavern-realm-topFour.jpg");--drift:url("/crown-drift-glade.png");
+  --stone:#ff963c;--scenery:url("/tavern-realm-comeback-atlas.jpg");
+  --plate-1:url("/tavern-realm-comeback-1.svg");--focus-1:70%;
+  --plate-2:url("/tavern-realm-comeback-2.svg");--focus-2:85%;
+  --plate-3:url("/tavern-realm-comeback-3.svg");--focus-3:74%;
 }
 [data-order=runnerUp],
 :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=runnerUp]) {
-  --stone:#75c5ff;--scenery:url("/tavern-realm-runnerUp.jpg");--drift:url("/crown-drift-moon.png");
+  --stone:#75c5ff;--scenery:url("/tavern-realm-runnerUp-atlas.jpg");
+  --plate-1:url("/tavern-realm-runnerUp-1.svg");--focus-1:76%;
+  --plate-2:url("/tavern-realm-runnerUp-2.svg");--focus-2:90%;
+  --plate-3:url("/tavern-realm-runnerUp-3.svg");--focus-3:87%;
+}
+/* The triptychs use a 1086×175 window over a 1774×887 painting.
+   The selected scene, not other worn medals, determines the light and focal point. */
+:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour]),
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm]:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour])) {
+  --realm-edge:url("/tavern-realm-atlas-edge.svg");
+  --realm-size:auto 310.286%;--drift-size:auto 100%;--zenith:none;
+}
+:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour])[data-level="1"],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm]:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour])[data-level="1"]) {
+  --drift:var(--plate-1);--realm-y:.66%;--atlas-x:var(--focus-1);
+}
+:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour])[data-level="2"],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm]:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour])[data-level="2"]) {
+  --drift:var(--plate-2);--realm-y:49.74%;--atlas-x:var(--focus-2);
+}
+:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour])[data-level="3"],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm]:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour])[data-level="3"]) {
+  --drift:var(--plate-3);--realm-y:99.15%;--atlas-x:var(--focus-3);
+}
+[data-order=topFour],
+:is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=topFour]) {
+  --stone:#38e2c1;--scenery:url("/tavern-realm-topFour-atlas.jpg");
+  --plate-1:url("/tavern-realm-topFour-1.svg");--focus-1:74%;
+  --plate-2:url("/tavern-realm-topFour-2.svg");--focus-2:72%;
+  --plate-3:url("/tavern-realm-topFour-3.svg");--focus-3:68%;
 }
 [data-order=rollerCoaster],
 :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=rollerCoaster]) {
   --stone:#ff63b5;--scenery:url("/tavern-realm-rollerCoaster.jpg");--drift:url("/crown-drift-koi.png");
+  --zenith:url("/tavern-realm-rollerCoaster-3.svg");
 }
 [data-order=allRanks],
 :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has([data-realm][data-order=allRanks]) {
   --stone:#ffca5b;--scenery:url("/tavern-realm-allRanks.jpg");--drift:url("/crown-drift-rise.png");
+  --zenith:url("/tavern-realm-allRanks-3.svg");
 }
 .crown-throne {justify-content:flex-start;flex-wrap:nowrap;gap:18px;padding:14px 20px;border-radius:16px;background:#251624;border:1px solid #deab6069;overflow-wrap:anywhere}
 .crown-throne h3 {margin:4px 0;color:#ffe5aa;font-size:clamp(18px,2vw,23px)}
+.crown-throne .reign-time {display:flex;flex-wrap:wrap;gap:0 14px;font-variant-numeric:tabular-nums}
+.reign-time span {white-space:nowrap}
 .crown-hall p,.crown-hall small {font-size:14px;color:#d3cbd8;margin:0;line-height:1.55}
+.crown-group,.order-progress {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px}
+.crown-group {padding-top:12px;border-top:1px solid #f7d8ad29}
+.crown-group h3,.crown-bar h2 {margin:0}
+.crown-unlocks {display:grid;gap:6px;flex:1;max-width:240px}
+.crown-unlocks h2 {font-size:16px;color:#f5e8d6;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.crown-unlocks h2 span {font:700 15px/1.3 system-ui;color:#ffda8e;font-variant-numeric:tabular-nums}
+.crown-unlocks div {display:flex;gap:4px}
+.crown-unlocks i {height:5px;border-radius:4px;background:#4e475f;flex:1}
+.crown-unlocks .lit {background:linear-gradient(90deg,#e9a04e,#ffe8ab);box-shadow:0 0 6px #f9b94d36}
+.crown-tools {display:grid;align-items:start;grid-template-columns:1fr auto;font-size:14px;color:#e3dbe4;margin-block:-4px}
+.crown-tools details {grid-area:1/1/2/-1}
+.crown-tools summary {width:fit-content;color:#ffe1a6;gap:6px}
+.crown-tools label {grid-area:1/2;justify-self:end;position:relative;margin:0;color:inherit;font-size:inherit}
+.crown-tools p {padding:6px 0}
+@container(max-width:242px) {
+  .crown-tools {display:flex;flex-wrap:wrap;justify-content:space-between}
+}
+.order-selected {display:inline-flex;align-items:center;margin-left:8px;border-radius:6px;color:#ffe4ae;background:#513426;border:1px solid #b9824f;padding:1px 7px;font-size:12px}
+.order-selected::before {content:"✓";margin-right:4px;font-weight:bold}
+.order-heading>.order-mark {width:76px;height:76px}
+.order-meter {height:5px;background:#080a19ab;border-radius:5px;overflow:hidden}
+.order-meter span {display:block;height:100%;background:linear-gradient(90deg,var(--stone,#eda860),#ffe3a7);border-radius:inherit}
+.order-progress small:last-child,.crown-entry[data-worn=true] .order-heading small {color:#ffe0a3}
+.crown-hall .order-progress small {font-size:13px}
+.crown-hall [data-crown-history] {scroll-margin-top:80px}
+.crown-hall [data-crown-history] p {padding:8px 0;border-bottom:1px solid #ffdbbb1f;font-variant-numeric:tabular-nums}
 .crown-throne small {color:#ffda93;letter-spacing:.08em}
 .crown-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .crown-grid.secondary {grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -2275,14 +2540,32 @@ details.panel.ops { min-width:0; margin-block:12px; }
 @container(max-width:490px) {
   .crown-grid,.crown-grid.secondary {grid-template-columns:minmax(0,1fr)}
   .crown-throne {gap:10px;padding:12px}
-  .crown-hall .crown-throne .order-showcase {width:74px}
+  .crown-hall .crown-throne .order-showcase {width:clamp(58px,21cqw,74px)}
+  .crown-hall .crown-bar select {max-width:52%;font-size:14px;padding-inline:9px 22px}
+  .crown-hall .crown-throne .reign-time {font-size:13px;gap:0 10px}
+  .crown-hall .crown-throne .reign-time span {white-space:normal}
+  .crown-entry .order-heading {gap:2px 12px}
+  .crown-entry .order-heading > :first-child {grid-row:1 / 3}
+  .crown-entry .order-heading > div {align-self:end}
+  .crown-entry .order-heading > p {grid-column:2;align-self:start;font-size:13px;color:#ece2ed}
+  .crown-grid .crown-entry {padding:12px;gap:8px}
+}
+@container(max-width:270px) {
+  .crown-tools,.crown-hall .crown-group small {font-size:13px}
+  .crown-tools label {gap:6px}
+  .crown-bar {gap:6px}
+  .crown-unlocks h2 {font-size:14px;gap:5px}
 }
 .crown-entry {min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #ffffff21;border-radius:16px;background:#15172a}
 .crown-entry[data-lit=true],.crown-medal {--tint:color-mix(in srgb,var(--stone) 19%,transparent);background:radial-gradient(ellipse at 12% 0%,var(--tint),transparent 66%),#191729;border-color:color-mix(in srgb,var(--stone) 42%,#332940)}
 .crown-entry[data-worn=true] {border-color:#efc77b;box-shadow:inset 0 0 0 3px #ffbb451a}
 .crown-entry button[data-crown] {min-height:44px;margin-top:auto;width:100%}
 .crown-entry button[data-crown][aria-pressed=true] {border-color:#edba6570;color:#ffde95;background:#ffbf4710}
-.order-heading {display:flex;align-items:center;gap:12px}
+.order-heading {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 12px}
+.order-heading > p {grid-column:1/-1}
+@container(min-width:491px) {
+  .crown-grid:not(.secondary) .order-heading > p {min-height:3.1em}
+}
 .order-heading strong,.order-heading small {display:block}
 .order-heading strong {font-size:18px;color:#fff0ce}
 .order-heading small {margin-top:3px}
@@ -2308,9 +2591,20 @@ details.panel.ops { min-width:0; margin-block:12px; }
 .order-dialog form button[aria-label] {width:44px;height:44px;padding:0;font-size:26px;background:transparent;border:none;color:#ffdda5;box-shadow:none}
 .order-dialog small {letter-spacing:.12em;color:#efce99}
 .order-dialog h2 {margin:6px 0;font-size:26px}
-.order-dialog p {margin:10px auto 6px;font-size:16px;color:#f6e8e5}
+.order-dialog p {margin:10px auto 6px;font-size:16px;color:#f6e8e5;text-wrap:balance}
 .order-dialog strong {color:#ffde9b;font-size:14px}
-.order-portrait {position:relative;isolation:isolate;width:min(49vw,24dvh,184px);aspect-ratio:1;margin:36px auto}
+.order-dialog[data-order] {width:min(544px,calc(100vw - 24px));padding-inline:clamp(14px,4vw,24px)}
+.order-stage {
+  position:relative;isolation:isolate;display:flex;align-items:center;overflow:hidden;
+  margin:16px 0 12px;height:clamp(126px,min(38vw,25dvh),180px);
+  border:1px solid #ffe5ad50;border-radius:16px;background:#131225;
+}
+.order-portrait {position:relative;isolation:isolate;width:min(28%,17dvh,124px);aspect-ratio:1;margin-left:6%}
+.order-dialog[data-order=runnerUp] .order-stage {height:clamp(92px,min(28vw,25dvh),148px)}
+.order-dialog[data-order=runnerUp] .order-portrait {width:min(22%,16dvh,98px);margin-left:3%}
+.realm-caption {display:flex;align-items:center;justify-content:center;gap:12px;font-size:15px;letter-spacing:.13em;color:#ffe6b6}
+.realm-caption::before,.realm-caption::after {content:"";width:12%;height:1px;background:linear-gradient(90deg,transparent,var(--stone))}
+.realm-caption::after {transform:rotate(180deg)}
 .order-portrait::before {content:"";position:absolute;inset:-6%;z-index:-1;border-radius:50%;background:repeating-conic-gradient(transparent 0deg 11deg,var(--stone) 14deg 15deg,transparent 18deg 24deg);mask-image:radial-gradient(#000 10%,transparent 70%);opacity:.52}
 .order-levels {display:flex;gap:8px;margin-top:20px}
 .order-dialog .order-levels button {flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:14px;padding:9px 0;background:#121127;border:1px solid #ffffff22;color:#f4dfdc;font-size:14px}
@@ -2326,31 +2620,100 @@ details.panel.ops { min-width:0; margin-block:12px; }
   .crown-entry:nth-child(even) .order-showcase::after {animation-delay:-1.8s}
 }
 
+/* Keep the flash on the painted jewel or glint at each level. */
+[data-order=throne][data-level="1"] {--beacon-x:53.5%;--beacon-y:81.5%}
+[data-order=throne][data-level="2"] {--beacon-x:50%;--beacon-y:44%}
+[data-order=throne][data-level="3"] {--beacon-x:50.5%;--beacon-y:15%}
+[data-order=kingSlayer][data-level="1"] {--beacon-x:68%;--beacon-y:33%;--blade-angle:225deg}
+[data-order=kingSlayer][data-level="2"] {--beacon-x:60.5%;--beacon-y:32%;--blade-angle:195deg}
+[data-order=kingSlayer][data-level="3"] {--beacon-x:51.5%;--beacon-y:41.5%;--blade-angle:180deg}
+[data-order=runnerUp][data-level="1"] {--beacon-x:79%;--beacon-y:25%}
+[data-order=runnerUp][data-level="2"] {--beacon-x:52%;--beacon-y:18%}
+[data-order=runnerUp][data-level="3"] {--beacon-x:81.5%;--beacon-y:24.5%}
+[data-order=topFour][data-level="1"] {--beacon-x:50%;--beacon-y:44.5%}
+[data-order=topFour][data-level="2"] {--beacon-x:50.6%;--beacon-y:80.5%}
+[data-order=topFour][data-level="3"] {--beacon-x:50.5%;--beacon-y:28.3%}
+[data-order=comeback][data-level="1"] {--beacon-x:22.5%;--beacon-y:72%}
+[data-order=comeback][data-level="2"] {--beacon-x:80.5%;--beacon-y:43%}
+[data-order=comeback][data-level="3"] {--beacon-x:50%;--beacon-y:45%}
+@keyframes beaconRay {
+  0%,50%,100% {opacity:0;transform:scale(.45)}
+  62% {opacity:.94;transform:scale(1.05)}
+  78% {opacity:.3;transform:scale(.72)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .order-dialog:is([data-order=runnerUp],[data-order=throne],[data-order=kingSlayer],[data-order=comeback],[data-order=topFour]) .order-portrait::after,
+  .crown-entry[data-lit=true] .order-showcase:is([data-order=runnerUp],[data-order=throne],[data-order=kingSlayer],[data-order=comeback],[data-order=topFour])::after {
+    left:var(--beacon-x);top:var(--beacon-y);width:28%;height:28%;margin:-14%;
+    background:#fffced;animation:beaconRay 4.5s ease-in-out infinite;
+  }
+}
+
 /* Both the normal roster and the enlarged viewer use the same 6:1 composition. */
 .crown-throne,.crown-entry {position:relative;isolation:isolate}
 .order-landscape {position:absolute;z-index:-1;inset:0;border-radius:inherit;pointer-events:none}
-.order-landscape,.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm])::before {
+.order-landscape,.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm])::before {
   content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:inherit;
   background:
     var(--shade,linear-gradient(90deg,#0b081cde,#100c20af 36%,#15102408 64%,#140f2609 78%,#100c21b0)),
-    var(--particles,none) 75% 50% / cover no-repeat,
-    var(--scenery) 75% 50% / cover no-repeat #121125;
+    var(--realm-finale,none) var(--realm-focus,75%) 50% / cover no-repeat,
+    var(--realm-edge,none) var(--art-x) 50% / auto 100% no-repeat,
+    var(--particles,none) var(--art-x) var(--drift-y,50%) / var(--drift-size,cover) no-repeat,
+    var(--realm-trail,none) var(--realm-focus,75%) 50% / cover no-repeat,
+    var(--scenery) var(--art-x) var(--realm-y,50%) / var(--realm-size,cover) no-repeat #121125;
+  --art-x:var(--atlas-x,var(--realm-focus,75%));
   animation:none;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm]) {
-  position:relative;isolation:isolate;text-shadow:0 1px 3px #070518,0 0 6px #070518;
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm]) {
+  position:relative;isolation:isolate;border-radius:12px;text-shadow:0 1px 3px #070518,0 0 6px #070518;
 }
-.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm])::before {
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm])::before {
   inset:1px;box-shadow:inset 2px 0 var(--stone),inset 0 0 0 1px #ecd6ff20;
 }
+/* Resolve the tier on the selected scene only, never on a neighbouring medal. */
+[data-level="1"] .order-landscape,
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm][data-level="1"])::before {
+  filter:saturate(.76) brightness(.87);
+}
+:is([data-level="2"],[data-level="3"]) .order-landscape,
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm]:is([data-level="2"],[data-level="3"]))::before {
+  --realm-trail:var(--motion-aura,none);
+}
+[data-level="3"] .order-landscape,
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm][data-level="3"])::before {
+  --realm-finale:var(--motion-zenith,radial-gradient(ellipse at 73% 43%,color-mix(in srgb,var(--stone) 32%,transparent),transparent 45%));
+}
+/* A sponsor rank is a placement, not the level of a crown medal. */
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm][data-order=sponsor][data-level="1"]) {
+  --stone:#ffcb75; --scenery:url("/tavern-lantern-row-1.jpg"); --drift:url("/tavern-lantern-1.svg#row");
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm][data-order=sponsor][data-level="2"]) {
+  --stone:#abdeff; --scenery:url("/tavern-lantern-row-2.jpg"); --drift:url("/tavern-lantern-2.svg#row");
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm][data-order=sponsor][data-level="3"]) {
+  --stone:#ff9573; --scenery:url("/tavern-lantern-row-3.jpg"); --drift:url("/tavern-lantern-3.svg#row");
+}
+.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm][data-order=sponsor])::before {
+  filter:none; --realm-trail:none; --realm-finale:none; --atlas-x:62%; --realm-y:38%; --drift-y:38%;
+  --shade:linear-gradient(90deg,#080a1ce6,#0c0b21ac 37%,#090d2444 63%,#13112744 78%,#070a20de);
+}
 .crown-entry .order-landscape {
-  height:106px;
-  --shade:linear-gradient(90deg,#13112163,#16142ec2 54%,#1815262b 82%);
-  background-position:50% 50%,68% 50%,68% 50%;
-  mask-image:linear-gradient(black 15%,#0008 56%,transparent);
+  height:120px;--realm-focus:68%;
+  --shade:linear-gradient(90deg,#1311216b,#16142ec7 52%,#18152624 81%);
+  mask-image:linear-gradient(black 26%,#000a 60%,transparent);
 }
 .crown-throne .order-landscape {--shade:linear-gradient(90deg,#200f1eb8,#200d1db5 38%,#1a0c1809 66%,#1a0f187a)}
-.order-dialog .order-landscape {position:relative;z-index:0;display:block;width:100%;height:clamp(65px,11dvh,92px);border:1px solid #f7ce864d;border-radius:9px 9px 18px 18px;margin:38px auto 12px;--shade:linear-gradient(90deg,#0e0e2727,transparent 70%);box-shadow:inset 0 0 0 1px #fff2}
+@container(max-width:760px) {
+  .crown-throne .order-landscape {--shade:linear-gradient(90deg,#200f1e80,#200d1dd9 39%,#160e2099)}
+}
+.order-dialog:is([data-order=kingSlayer],[data-order=throne],[data-order=comeback],[data-order=runnerUp],[data-order=topFour]) .order-landscape {
+  --shade:radial-gradient(ellipse 31% 84% at 19% 53%,#180916ab,transparent);
+}
+.order-stage .order-landscape {
+  --realm-focus:73%;
+  --shade:linear-gradient(90deg,#0e0e2794,transparent 54%);
+  box-shadow:inset 0 0 0 1px #fff1,inset 0 -12px 24px #100d214d;
+}
 .order-portrait .order-gilt {position:absolute;width:146%;height:146%;inset:-23%;z-index:-1;pointer-events:none;opacity:.82}
 .order-dialog[data-level="1"] .order-gilt {opacity:.45;filter:grayscale(1)}
 .order-dialog[data-level="2"] .order-gilt {opacity:.6}
@@ -2364,18 +2727,13 @@ details.panel.ops { min-width:0; margin-block:12px; }
 }
 @keyframes orderLight {0%,100% {opacity:.2;transform:rotate(0deg) scale(.9)}50% {opacity:.8;transform:rotate(18deg) scale(1.09)}}
 @keyframes orderGlimmer {0%,43% {transform:translateX(-110%)} 68%,100% {transform:translateX(110%)}}
-@keyframes orderAurora {from {opacity:.28;background-position:30% 25%} to {opacity:.8;background-position:80% 75%}}
 @media(prefers-reduced-motion:no-preference) {
-  .order-landscape,.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm])::before {--particles:var(--drift)}
+  .order-landscape,.player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.achievement-scene[data-realm])::before {
+    --particles:var(--drift);--motion-aura:var(--aura,none);--motion-zenith:var(--zenith);
+  }
   .order-showcase[data-level="2"]::before,.order-showcase[data-level="3"]::before {animation:orderLight 4.8s ease-in-out infinite}
   .crown-medal::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 29%,#fff3 48%,transparent 67%);animation:orderGlimmer 7s ease-in-out infinite}
   .crown-medal[data-level="3"]::after {animation-duration:4.7s}
-  [data-level="3"]>.order-landscape::after,
-  .player-shell :is(.live-roster .row,.score-entry,.registration-grid li,.event-draw-table li,.event-result-row,.wear-preview,.ranking-list li):has(.crown-medal[data-realm][data-level="3"])::after {
-    content:"";position:absolute;inset:1px;pointer-events:none;border-radius:inherit;z-index:-1;
-    background:radial-gradient(ellipse at 65% 72%,color-mix(in srgb,var(--stone) 33%,transparent),transparent 29%),radial-gradient(ellipse at 55% 20%,#fff6f929,transparent 19%);
-    background-size:145% 145%;animation:orderAurora 4s ease-in-out infinite alternate;
-  }
 }
 @container(max-width:490px) {
   .crown-throne .order-landscape {--shade:linear-gradient(90deg,#160e2091,#160d1fb3)}
@@ -2397,4 +2755,50 @@ details.panel.ops { min-width:0; margin-block:12px; }
   }
   .order-showcase[data-level="1"] .order-enamel::after {animation-duration:9s}
   .crown-entry:nth-child(even) .order-enamel::after {animation-delay:-2.6s}
+}
+
+/* Glints stay inside the alpha silhouette, including between the individual feathers. */
+.order-dialog[data-order=topFour] .order-stage {height:clamp(84px,min(26vw,25dvh),142px)}
+.order-dialog[data-order=topFour] .order-portrait {width:min(22%,16dvh,100px);margin-left:3%}
+.order-dialog[data-order=topFour] .order-stage .order-landscape {
+  --shade:radial-gradient(ellipse 27% 77% at 14% 50%,#021b1de8 12%,#042123af 46%,transparent 94%);
+}
+.order-dialog:is([data-order=throne],[data-order=kingSlayer],[data-order=comeback]) .order-portrait {
+  width:min(31%,18dvh,128px);margin-left:4%;
+}
+.order-dialog:is([data-order=throne],[data-order=kingSlayer],[data-order=comeback]) .order-stage .order-landscape {
+  --shade:radial-gradient(ellipse 30% 74% at 18% 50%,#1a091bfa 16%,#210b21ce 45%,transparent 93%);
+}
+.order-dialog:is([data-order=throne],[data-order=kingSlayer],[data-order=comeback],[data-order=runnerUp],[data-order=topFour]) .order-gilt {opacity:.35}
+@keyframes relicBloom {
+  0%,50% {background-size:6% 6%;opacity:0}
+  62% {opacity:1}
+  80% {opacity:.86}
+  94%,100% {background-size:238% 238%;opacity:0}
+}
+@keyframes relicBlade {
+  0%,45% {background-position:0% 100%;opacity:0}
+  62%,74% {opacity:1}
+  87%,100% {background-position:100% 0%;opacity:0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-order=throne] {--relic-color:#bb7bff73;--relic-glint:#fff0ffc4}
+  [data-order=throne][data-level="3"] {--relic-color:#ffbf4770;--relic-glint:#fff2b7cd}
+  [data-order=topFour] {--relic-color:#44ffb977;--relic-glint:#e4ffcbbb}
+  [data-order=topFour][data-level="2"] {--relic-color:#26d6ff77;--relic-glint:#c0fcffbf}
+  [data-order=topFour][data-level="3"] {--relic-color:#ffd15780;--relic-glint:#fff7c6cb}
+  [data-order=runnerUp] {--relic-color:#66cfff6b;--relic-glint:#ccfaffb8}
+  .order-dialog:is([data-order=throne],[data-order=runnerUp],[data-order=comeback],[data-order=topFour]) .order-enamel::after,
+  .crown-entry[data-lit=true] .order-showcase:is([data-order=throne],[data-order=runnerUp],[data-order=comeback],[data-order=topFour]) .order-enamel::after {
+    background:radial-gradient(circle farthest-corner at var(--beacon-x) var(--beacon-y),
+      transparent 25%,var(--relic-color,#ff852b5c) 42%,var(--relic-glint,#fff1adba) 51%,transparent 68%)
+      var(--beacon-x) var(--beacon-y) no-repeat;
+    animation:relicBloom 4.5s ease-out infinite;
+  }
+  .order-dialog[data-order=kingSlayer] .order-enamel::after,
+  .crown-entry[data-lit=true] .order-showcase[data-order=kingSlayer] .order-enamel::after {
+    background:linear-gradient(var(--blade-angle),transparent 42%,#ffe6ad61 48%,#fffef4e3 50%,#ffbc494d 52%,transparent 58%) 0 100% / 255% 255% no-repeat;
+    animation:relicBlade 4.5s ease-in-out infinite;
+  }
+  .crown-entry[data-lit=true] .order-showcase:is([data-order=runnerUp],[data-order=throne],[data-order=kingSlayer],[data-order=comeback],[data-order=topFour])::after {animation-delay:0s}
 }

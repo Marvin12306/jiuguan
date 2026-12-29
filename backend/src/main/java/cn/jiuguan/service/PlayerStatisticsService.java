@@ -1,5 +1,7 @@
 package cn.jiuguan.service;
 
+import cn.jiuguan.dto.AchievementPresentation;
+
 import cn.jiuguan.dto.PlayerAchievements;
 import cn.jiuguan.dto.AchievementDisplaySettings;
 import cn.jiuguan.dto.PlayerPerformance;
@@ -58,5 +60,9 @@ public class PlayerStatisticsService {
 
     public void setAchievementDisplay(String authorization, AchievementDisplaySettings settings) {
         achievements.setDisplay(accounts.requirePlayer(authorization).id(), settings);
+    }
+
+    public void setPresentation(String authorization, AchievementPresentation preference) {
+        achievements.setPresentation(accounts.requirePlayer(authorization).id(), preference);
     }
 }

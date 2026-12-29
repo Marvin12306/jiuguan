@@ -118,8 +118,6 @@ public class AccountOperations {
         db.update("DELETE FROM account_merge_consents WHERE source_id IN(?,?) OR target_id IN(?,?)",s,t,s,t);
         ops.rebuild(List.of(t));
         ledger.merge(s,t);
-        if(ops.count("SELECT COUNT(*) FROM car_rounds r JOIN car_sessions c ON c.id=r.car_id WHERE COALESCE(r.confirmed_by,c.captain_id)=? AND r.status='confirmed' AND (SELECT COUNT(DISTINCT p.`rank`) FROM car_round_players p WHERE p.round_id=r.id AND p.excluded_at IS NULL)=8",t)>=10)
-            ops.progress.awardGoldenDriver(t);
         ops.audit(actor,"account.merged","player",t,"来源 #"+s+" → #"+t+" "+form.reason());
         return Map.of("merged",true);
     }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1086" height="175" viewBox="0 0 1086 175">
+  <defs>
+    <linearGradient id="edge" x1="0" x2="1">
+      <stop stop-color="#121125"/>
+      <stop offset=".16" stop-color="#121125" stop-opacity="0"/>
+      <stop offset=".89" stop-color="#121125" stop-opacity="0"/>
+      <stop offset=".995" stop-color="#121125"/>
+    </linearGradient>
+  </defs>
+  <rect width="1086" height="175" fill="url(#edge)"/>
+</svg>

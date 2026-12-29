@@ -3,6 +3,7 @@ package cn.jiuguan.achievement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -12,7 +13,24 @@ public final class CrownRules {
     private CrownRules() {}
 
     private static final Set<Integer> RANKS = Set.of(1,2,3,4,5,6,7,8);
-    private static final Duration INACTIVITY = Duration.ofDays(7);
+    public static final int CURRENT_VERSION = 2;
+
+    /** Old snapshots must keep their original lapse rule during a correction or account merge. */
+    public static Duration inactivity(int version) {
+        return switch (version) {
+            case 1 -> Duration.ofDays(7);
+            case 2 -> Duration.ofHours(24);
+            default -> throw new IllegalStateException("未知王冠规则版本 " + version);
+        };
+    }
+
+    // 结算、成就进度和预览共用分级门槛。
+    public static final Map<String, List<Integer>> GOALS = Map.of(
+        "kingSlayer", List.of(1, 5, 15),
+        "throne", List.of(1, 5, 10),
+        "comeback", List.of(1, 5, 10),
+        "topFour", List.of(5, 10, 20),
+        "runnerUp", List.of(2, 3, 5));
 
     public enum Change { CLAIM, DEFEND, TRANSFER, UNCHANGED }
 
@@ -22,8 +40,16 @@ public final class CrownRules {
             Objects.requireNonNull(lastPlayed);
         }
 
+        public Instant expiresAt(int version) {
+            return lastPlayed.plus(inactivity(version));
+        }
+
         public boolean expiredAt(Instant at) {
-            return !at.isBefore(lastPlayed.plus(INACTIVITY));
+            return expiredAt(at, CURRENT_VERSION);
+        }
+
+        public boolean expiredAt(Instant at, int version) {
+            return !at.isBefore(expiresAt(version));
         }
     }
 
@@ -44,18 +70,22 @@ public final class CrownRules {
 
         /** Tier 0 is locked. The live crown is read separately from Reign. */
         public Map<String,Integer> tiers() {
-            return Map.of("kingSlayer", tier(takeovers,1,5,15),
-                "throne", tier(bestDefenses,1,3,5),
-                "comeback", tier(comebacks,1,5,10),
-                "topFour", tier(bestTopFour,5,10,20),
-                "runnerUp", tier(bestSeconds,2,3,5),
+            return Map.of("kingSlayer", tier("kingSlayer",takeovers),
+                "throne", tier("throne",bestDefenses),
+                "comeback", tier("comeback",comebacks),
+                "topFour", tier("topFour",bestTopFour),
+                "runnerUp", tier("runnerUp",bestSeconds),
                 "rollerCoaster", rollerCoaster ? 1 : 0,
                 "allRanks", rankMask == 255 ? 1 : 0);
         }
     }
 
-    private static int tier(int count, int first, int second, int third) {
-        return count >= third ? 3 : count >= second ? 2 : count >= first ? 1 : 0;
+    private static int tier(String key, int count) {
+        List<Integer> goals = GOALS.get(key);
+        for (int i=goals.size(); i>0; i--) {
+            if (count >= goals.get(i-1)) return i;
+        }
+        return 0;
     }
 
     /** Only the eight participating players are returned. A lapse precedes the new claim. */
@@ -63,7 +93,13 @@ public final class CrownRules {
 
     public static Result settle(Instant at, Reign previous, Map<Long,Integer> ranks,
                                 Map<Long,Progress> progress) {
+        return settle(at, previous, ranks, progress, CURRENT_VERSION);
+    }
+
+    public static Result settle(Instant at, Reign previous, Map<Long,Integer> ranks,
+                                Map<Long,Progress> progress, int version) {
         Objects.requireNonNull(at);
+        if (previous == null) inactivity(version); // Reject unknown versions even on the first claim.
         if (ranks.size() != 8 || !Set.copyOf(ranks.values()).equals(RANKS)
                 || ranks.keySet().stream().anyMatch(id -> id <= 0))
             throw new IllegalArgumentException("需要八名不同选手和完整的 1 至 8 名");
@@ -71,7 +107,7 @@ public final class CrownRules {
             throw new IllegalArgumentException("结算时间早于最近一次持冠对局");
         long winner = ranks.entrySet().stream().filter(e -> e.getValue() == 1)
             .findFirst().orElseThrow().getKey();
-        boolean lapsed = previous != null && previous.expiredAt(at);
+        boolean lapsed = previous != null && previous.expiredAt(at, version);
         Change change;
         Reign next;
         if (previous == null || lapsed) {

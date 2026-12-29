@@ -2,6 +2,9 @@ package cn.jiuguan.achievement;
 
 import cn.jiuguan.common.Problems;
 import cn.jiuguan.achievement.CrownRules.Progress;
+import cn.jiuguan.achievement.CrownRules.Reign;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,12 +15,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class CrownViews {
     static final Set<String> MAIN=Set.of("kingSlayer","throne","comeback","topFour");
     static final Set<String> OTHER=Set.of("runnerUp","rollerCoaster","allRanks");
+    private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneOffset.ofHours(8));
     private final JdbcTemplate db;
     public CrownViews(JdbcTemplate db) { this.db=db; }
 
     public record Wear(String season,boolean hideCrown,String main,List<String> extras) {}
-    public record Badge(boolean king,String main,Map<String,Integer> medals) {}
-    private record Record(long id,Progress progress,Wear wear,boolean king) {
+    public record Badge(boolean king,String main,Map<String,Integer> medals) {
+        public Badge withoutMain() {
+            if (main==null) return this;
+            var extra=new LinkedHashMap<>(medals);
+            extra.remove(main);
+            return king||!extra.isEmpty()?new Badge(king,null,extra):null;
+        }
+    }
+    private record Record(long id,Progress progress,Wear wear,Reign reign,int version) {
+        boolean king() { return reign!=null && reign.holder()==id; }
         Badge badge() {
             var tiers=progress.tiers();
             var medals=new LinkedHashMap<String,Integer>();
@@ -25,7 +37,7 @@ public class CrownViews {
             if(main!=null && tiers.getOrDefault(main,0)>0) medals.put(main,tiers.get(main));
             else main=null;
             for(var key:wear.extras()) if(tiers.getOrDefault(key,0)>0) medals.put(key,tiers.get(key));
-            return new Badge(king&&!wear.hideCrown(),main,medals);
+            return new Badge(king()&&!wear.hideCrown(),main,medals);
         }
     }
 
@@ -36,7 +48,8 @@ public class CrownViews {
         params.addAll(ids);
         String query="""
             SELECT u.id,s.season_id,p.state_json,d.main_key,d.extras,d.hide_crown,
-                s.holder_id=u.id AND s.last_played_at+INTERVAL 7 DAY>COALESCE(c.ends_at,UTC_TIMESTAMP(6)) AS is_king
+                s.holder_id,s.last_played_at,s.defenses,s.archived_rules_version,c.ends_at,
+                COALESCE(c.ends_at,UTC_TIMESTAMP(6)) AS as_of
             FROM crown_season s JOIN community_seasons c ON c.id=s.season_id JOIN app_users u ON u.status='active'
             LEFT JOIN crown_progress p ON p.season_id=s.season_id AND p.user_id=u.id
             LEFT JOIN crown_display d ON d.user_id=u.id
@@ -46,9 +59,15 @@ public class CrownViews {
         return db.query(query,(r,i)->{
             var state=r.getString("state_json");
             var extra=r.getString("extras");
+            int version=r.getObject("ends_at")==null?CrownRules.CURRENT_VERSION:r.getInt("archived_rules_version");
+            Reign reign=null;
+            if(r.getObject("holder_id")!=null) {
+                var holder=new Reign(r.getLong("holder_id"),CrownLedger.utc(r,"last_played_at"),r.getInt("defenses"));
+                if(!holder.expiredAt(CrownLedger.utc(r,"as_of"),version)) reign=holder;
+            }
             return new Record(r.getLong("id"),state==null?Progress.EMPTY:CrownLedger.JSON.readValue(state,Progress.class),
                 new Wear(r.getString("season_id"),r.getBoolean("hide_crown"),r.getString("main_key"),
-                    extra==null||extra.isEmpty()?List.of():List.of(extra.split(","))),r.getBoolean("is_king"));
+                    extra==null||extra.isEmpty()?List.of():List.of(extra.split(","))),reign,version);
         },params.toArray());
     }
 
@@ -61,12 +80,23 @@ public class CrownViews {
         return result;
     }
 
-    @Transactional
-    public void wear(long user,Wear form) {
+    private long lockSeason(String expected) {
         var season=db.queryForObject("SELECT active_season_id FROM community_season_clock WHERE id=1 FOR SHARE",Long.class);
-        if(season==null || !season.toString().equals(form.season()) ||
+        if(season==null || !season.toString().equals(expected) ||
             db.queryForList("SELECT season_id FROM crown_season WHERE season_id=? FOR UPDATE",Long.class,season).isEmpty())
             throw Problems.of(HttpStatus.CONFLICT,"赛季已变更，请刷新成就中心");
+        return season;
+    }
+
+    @Transactional
+    public void clearMain(long user, String expectedSeason) {
+        lockSeason(expectedSeason);
+        db.update("UPDATE crown_display SET main_key=NULL WHERE user_id=?",user);
+    }
+
+    @Transactional
+    public void wear(long user,Wear form) {
+        long season=lockSeason(form.season());
         var record=rows(List.of(user),season).getFirst();
         var tiers=record.progress().tiers();
         var extras=form.extras()==null?List.<String>of():form.extras();
@@ -101,25 +131,40 @@ public class CrownViews {
         var badge=row.badge();
         result.put("season",""+id);
         result.put("progress",p);
-        result.put("tiers",p.tiers());
+        var tiers=p.tiers();
+        result.put("tiers",tiers);
+        result.put("goals",CrownRules.GOALS);
         result.put("wear",new Wear(""+id,row.wear().hideCrown(),badge.main(),
-            row.wear().extras().stream().filter(k->p.tiers().getOrDefault(k,0)>0).toList()));
+            row.wear().extras().stream().filter(k->tiers.getOrDefault(k,0)>0).toList()));
         result.put("mine",row.king());
         result.put("badge",badge);
-        result.put("reign",db.queryForMap("""
-            SELECT IF(s.holder_id IS NULL OR s.last_played_at+INTERVAL 7 DAY<=COALESCE(c.ends_at,UTC_TIMESTAMP(6)),NULL,
-                     IF(d.hide_crown OR u.status<>'active','匿名王者',u.display_name)) AS holder,
-                   s.defenses,DATE_FORMAT(s.last_played_at+INTERVAL 7 DAY+INTERVAL 8 HOUR,'%Y-%m-%d %H:%i') AS expires,
-                   DATE_FORMAT((SELECT MAX(occurred_at) FROM crown_change WHERE season_id=s.season_id
-                       AND kind IN ('CLAIM','TRANSFER'))+INTERVAL 8 HOUR,'%m-%d %H:%i') AS since
-            FROM crown_season s JOIN community_seasons c ON c.id=s.season_id
-            LEFT JOIN app_users u ON u.id=s.holder_id LEFT JOIN crown_display d ON d.user_id=u.id WHERE s.season_id=?
-            """,id));
+        result.put("inactivityHours",CrownRules.inactivity(row.version()).toHours());
+        var reign=row.reign();
+        if(reign==null) {
+            var empty=new HashMap<String,Object>();
+            empty.put("holder",null);
+            empty.put("defenses",0);
+            empty.put("since",null);
+            empty.put("expires",null);
+            result.put("reign",empty);
+        } else {
+            var info=db.queryForMap("""
+                SELECT IF(d.hide_crown OR NOT prefs.is_visible OR u.status<>'active','匿名王者',u.display_name) AS holder,
+                       DATE_FORMAT((SELECT MAX(occurred_at) FROM crown_change WHERE season_id=?
+                           AND kind IN ('CLAIM','TRANSFER'))+INTERVAL 8 HOUR,'%m-%d %H:%i') AS since
+                FROM app_users u LEFT JOIN crown_display d ON d.user_id=u.id
+                LEFT JOIN player_achievement_presentation prefs ON prefs.user_id=u.id WHERE u.id=?
+                """,id,reign.holder());
+            info.put("defenses",reign.defenses());
+            info.put("expires",LOCAL_TIME.format(reign.expiresAt(row.version())));
+            result.put("reign",info);
+        }
         var changes=db.queryForList("""
             SELECT x.kind,DATE_FORMAT(x.occurred_at+INTERVAL 8 HOUR,'%m-%d %H:%i') AS stamp,
-              IF(d.hide_crown OR u.status<>'active','匿名王者',u.display_name) AS name,x.defenses
+              IF(d.hide_crown OR NOT prefs.is_visible OR u.status<>'active','匿名王者',u.display_name) AS name,x.defenses
             FROM crown_change x JOIN app_users u ON u.id=COALESCE(x.holder_id,x.previous_id)
-            LEFT JOIN crown_display d ON d.user_id=u.id WHERE x.season_id=?
+            LEFT JOIN crown_display d ON d.user_id=u.id
+            LEFT JOIN player_achievement_presentation prefs ON prefs.user_id=u.id WHERE x.season_id=?
             ORDER BY x.seq DESC,x.step DESC LIMIT 11 OFFSET ?
             """,id,(page-1)*10);
         result.put("changes",changes.stream().limit(10).toList());

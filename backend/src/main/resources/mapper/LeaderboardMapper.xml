@@ -3,6 +3,30 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.jiuguan.mapper.LeaderboardMapper">
 
+    <!-- 发车榜与黄金车夫共用按局统计的口径。只有尚未建季的初始 S1 读取完整对局。 -->
+    <sql id="HostingTotals">
+        SELECT captain_id AS user_id, 0 AS points, COUNT(*) AS games
+        <choose>
+            <when test="season != null">
+                FROM season_hosted_rounds WHERE season_id = #{season}
+            </when>
+            <otherwise>
+                FROM (<include refid="cn.jiuguan.mapper.PlayerStatisticsMapper.HostedRounds"/>) hosted
+                WHERE NOT EXISTS (SELECT 1 FROM community_seasons)
+            </otherwise>
+        </choose>
+        GROUP BY captain_id
+    </sql>
+
+    <!-- 先在所有有效玩家中排名，再决定哪些徽章可见。匿名与隐藏均不让名次顺延。 -->
+    <select id="leadingHosts" resultType="long">
+        SELECT user_id FROM (
+            SELECT t.user_id, RANK() OVER (ORDER BY t.games DESC) AS place
+            FROM (<include refid="HostingTotals"/>) t
+            JOIN app_users u ON u.id = t.user_id AND u.status = 'active'
+        ) ranked_hosts WHERE place = 1
+    </select>
+
     <select id="ranked" resultType="cn.jiuguan.mapper.LeaderboardMapper$Entry">
         WITH totals AS (
             <choose>
@@ -16,14 +40,8 @@
                     WHERE e.status &lt;&gt; 'cancelled'
                     GROUP BY r.user_id
                 </when>
-                <when test="mode == 'hosting' and season != null">
-                    SELECT captain_id AS user_id, 0 AS points, COUNT(*) AS games
-                    FROM season_hosted_rounds WHERE season_id = #{season} GROUP BY captain_id
-                </when>
                 <when test="mode == 'hosting'">
-                    SELECT captain_id AS user_id, 0 AS points, COUNT(*) AS games
-                    FROM (<include refid="cn.jiuguan.mapper.PlayerStatisticsMapper.HostedRounds"/>) hosted
-                    GROUP BY captain_id
+                    <include refid="HostingTotals"/>
                 </when>
                 <otherwise>
                     SELECT user_id, SUM(points) AS points, COUNT(*) AS games

@@ -9,12 +9,13 @@ import cn.jiuguan.dto.PlayerBadges;
 import cn.jiuguan.dto.PlayerStreak;
 import cn.jiuguan.dto.PlayerStreakSet;
 import cn.jiuguan.dto.AchievementDisplaySettings;
+import cn.jiuguan.dto.AchievementPresentation;
 import cn.jiuguan.mapper.CarRoundMapper;
 import cn.jiuguan.mapper.AchievementDisplayMapper;
 import cn.jiuguan.mapper.EventGameMapper;
 import cn.jiuguan.mapper.PlayerAchievementMapper;
 import cn.jiuguan.mapper.PlayerAchievementMapper.Placement;
-import cn.jiuguan.mapper.PlayerStatisticsMapper;
+import cn.jiuguan.mapper.LeaderboardMapper;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,24 +35,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlayerAchievementService implements ApplicationRunner {
     private final CrownLedger ledger;
     private final CrownViews crowns;
-    private static final int GOLDEN_DRIVER_GOAL = 10;
     private static final Set<String> TOGGLEABLE = Set.of("wins", "eighths", "goldenDriver", "belowMao", "sponsor");
     private static final Set<String> PRIMARY = Set.of("wins", "eighths");
     private final PlayerAchievementMapper progress;
     private final AchievementDisplayMapper display;
-    private final PlayerStatisticsMapper statistics;
+    private final LeaderboardMapper boards;
     private final CarRoundMapper carRounds;
     private final EventGameMapper eventGames;
     private final String initialReference;
 
-    public PlayerAchievementService(CrownLedger ledger, CrownViews crowns, PlayerAchievementMapper progress, PlayerStatisticsMapper statistics,
+    public PlayerAchievementService(CrownLedger ledger, CrownViews crowns, PlayerAchievementMapper progress, LeaderboardMapper boards,
                                     CarRoundMapper carRounds, EventGameMapper eventGames, AchievementDisplayMapper display,
                                     @Value("${jiuguan.achievements.below-mao-game-id:}") String reference) {
         this.ledger=ledger;
         this.crowns=crowns;
         this.progress = progress;
         this.display = display;
-        this.statistics = statistics;
+        this.boards = boards;
         this.carRounds = carRounds;
         this.eventGames = eventGames;
         this.initialReference = reference.strip();
@@ -97,7 +97,6 @@ public class PlayerAchievementService implements ApplicationRunner {
         progress.lockProgress(ids);
         requireConfirmed(carRounds.markConfirmed(round, actor, actor == null));
         record(ids, placements, reference);
-        awardDriver(captain);
         ledger.confirm("car",round,placements);
     }
 
@@ -152,14 +151,8 @@ public class PlayerAchievementService implements ApplicationRunner {
 
     private void rebuild(long user, String reference) {
         progress.replaceStreaks(user, progress.rebuildStreaks(user));
-        awardDriver(user);
         if (!reference.isEmpty()) progress.backfillReferenceAwards(reference, user);
         progress.clearPending(user);
-    }
-
-    private void awardDriver(long user) {
-        if (statistics.selectCompletedCarsByCaptain(List.of(user)).stream()
-            .anyMatch(row -> row.total() >= GOLDEN_DRIVER_GOAL)) progress.awardGoldenDriver(user);
     }
 
     private static void requireConfirmed(int updated) {
@@ -173,13 +166,19 @@ public class PlayerAchievementService implements ApplicationRunner {
         var streaks = new PlayerStreakSet(streak(current.winsCurrent(), current.winsBest()),
             streak(current.eighthsCurrent(), current.eighthsBest()));
         var hidden = display.hidden(ids).stream().map(AchievementDisplayMapper.Hidden::achievement).sorted().toList();
-        var primary = display.primary(id);
-        if (primary == null) primary = "wins";
+        var primary = display.primaries(ids).getFirst();
         var history = includeHistory ? display.archive(id).stream()
             .map(season -> new PlayerAchievements.ArchivedSeason(season.id(), season.name(), level(season.winsBest()), level(season.eighthsBest())))
             .toList() : List.<PlayerAchievements.ArchivedSeason>of();
-        return new PlayerAchievements(streaks, row.goldenDriver(), row.belowMao(), current.season(),
-            sponsorPlaces().get(id), hidden, primary, history);
+        boolean driver = boards.leadingHosts(current.seasonId()).contains(id);
+        return new PlayerAchievements(streaks, driver, row.belowMao(), current.season(),
+            sponsorPlaces().get(id), hidden, primary.achievement(), primary.presentation(), history);
+    }
+
+    @Transactional
+    public void setPresentation(long user, AchievementPresentation presentation) {
+        if (!presentation.validUpdate()) throw Problems.of(HttpStatus.BAD_REQUEST, "请选择有效的成就展示设置");
+        display.updatePresentation(user,presentation);
     }
 
     @Transactional
@@ -189,6 +188,7 @@ public class PlayerAchievementService implements ApplicationRunner {
             throw Problems.of(HttpStatus.BAD_REQUEST, "请选择有效的成就");
         if (settings.primary() == null || !PRIMARY.contains(settings.primary()))
             throw Problems.of(HttpStatus.BAD_REQUEST, "请选择连冠或连八作为主成就");
+        if (settings.replaceCrownSeason() != null) crowns.clearMain(user, settings.replaceCrownSeason());
         display.lockPlayer(user);
         display.setPrimary(user, settings.primary());
         display.clearHidden(user);
@@ -206,13 +206,21 @@ public class PlayerAchievementService implements ApplicationRunner {
     }
 
     public Map<String, PlayerBadges> badges(List<String> ids, boolean competition) {
+        return badgesWithLeaders(ids, competition ? Set.of() : null);
+    }
+
+    // 发车榜直接复用同一次查询的名次，避免结算或切季时榜单与徽章来自不同快照。
+    Map<String, PlayerBadges> badgesWithLeaders(List<String> ids, Set<Long> rankedLeaders) {
         if (ids.isEmpty()) return Map.of();
         var users = ids.stream().map(Long::valueOf).distinct().toList();
         var hidden = display.hidden(users).stream().collect(Collectors.groupingBy(AchievementDisplayMapper.Hidden::userId,
             Collectors.mapping(AchievementDisplayMapper.Hidden::achievement, Collectors.toSet())));
         var selected = display.primaries(users).stream().collect(Collectors.toMap(
-            AchievementDisplayMapper.Primary::userId, AchievementDisplayMapper.Primary::achievement));
-        var current = display.current(users).stream().collect(Collectors.toMap(AchievementDisplayMapper.Current::userId, row -> row));
+            AchievementDisplayMapper.Primary::userId, preference -> preference));
+        var scores = display.current(users);
+        if (scores.isEmpty()) return Map.of();
+        var current = scores.stream().collect(Collectors.toMap(AchievementDisplayMapper.Current::userId, row -> row));
+        var leaders = rankedLeaders != null ? rankedLeaders : boards.leadingHosts(scores.getFirst().seasonId());
         var sponsors = sponsorPlaces();
         var crownsById=crowns.badges(users);
         Map<String, PlayerBadges> badges = new HashMap<>();
@@ -220,16 +228,20 @@ public class PlayerAchievementService implements ApplicationRunner {
             long id = Long.parseLong(row.playerId());
             var disabled = hidden.getOrDefault(id, Set.of());
             var score = current.get(id);
-            var primary = selected.getOrDefault(id, "wins");
+            var preference = selected.get(id);
+            if (preference==null || !preference.visible()) return;
+            var primary = preference.primaryVisible() ? preference.achievement() : "";
             int wins = !primary.equals("wins") || disabled.contains("wins") ? 0 : level(score.winsBest());
             int eighths = !primary.equals("eighths") || disabled.contains("eighths") ? 0 : level(score.eighthsBest());
-            boolean driver = !competition && !disabled.contains("goldenDriver") && row.goldenDriver();
+            boolean driver = leaders.contains(id) && !disabled.contains("goldenDriver");
             boolean below = !disabled.contains("belowMao") && row.belowMao();
             Integer sponsor = disabled.contains("sponsor") ? null : sponsors.get(id);
             var crown=crownsById.get(id);
+            if(crown!=null && !preference.primaryVisible()) crown=crown.withoutMain();
             if(crown!=null && crown.main()!=null) { wins=0; eighths=0; }
             if (wins > 0 || eighths > 0 || driver || below || sponsor != null || crown!=null)
-                badges.put(row.playerId(), new PlayerBadges(wins, eighths, driver, below, sponsor,crown));
+                badges.put(row.playerId(), new PlayerBadges(wins, eighths, driver, below, sponsor,crown,
+                    preference.presentation().resolve(wins,eighths,driver,crown,sponsor)));
         });
         return badges;
     }

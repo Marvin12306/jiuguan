@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1086 175" width="1086" height="175">
+<defs>
+<radialGradient id="mist"><stop stop-color="white"/><stop offset=".19" stop-color="#fff588" stop-opacity=".82"/><stop offset=".5" stop-color="#cdff52" stop-opacity=".45"/><stop offset="1" stop-color="#cdff52" stop-opacity="0"/></radialGradient>
+<linearGradient id="silk"><stop stop-color="#cdff52" stop-opacity="0"/><stop offset=".34" stop-color="#cdff52"/><stop offset=".62" stop-color="#fff588"/><stop offset="1" stop-color="#cdff52" stop-opacity="0"/></linearGradient>
+</defs>
+<style>@media(prefers-reduced-motion:no-preference){@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}@keyframes twinkle{0%,100%{opacity:.25;transform:scale(.54)}38%{opacity:1;transform:scale(1.12)}65%{opacity:.62;transform:scale(.8)}}}</style>
+<g fill="#fff588"><g opacity="0.82" transform="translate(898 77) rotate(28)"><ellipse rx="37" ry="19" fill="url(#mist)" style="animation:breathe 4.8s ease-in-out -0.3333333333333333s infinite"/></g>
+<g opacity="0.52" transform="translate(797 85) rotate(0)"><ellipse rx="58" ry="28" fill="url(#mist)" style="animation:breathe 4.8s ease-in-out -1.3333333333333333s infinite"/></g>
+<g><animateMotion path="M712 134C752 116 611 97 691 61S760 59 712 134" dur="7s" begin="-3s" repeatCount="indefinite"/><g style="animation:twinkle 3.9s ease-in-out -3s infinite"><circle r="12" fill="url(#mist)"/><circle r="1.56"/></g></g>
+<g><animateMotion path="M863 141C988 100 944 91 934 87S909 93 863 141" dur="6s" begin="-2s" repeatCount="indefinite"/><g style="animation:twinkle 3.9s ease-in-out -2s infinite"><circle r="11" fill="url(#mist)"/><circle r="1.43"/></g></g>
+<g><animateMotion path="M562 114C591 62 665 128 601 86S536 148 562 114" dur="11s" begin="-5s" repeatCount="indefinite"/><g style="animation:twinkle 3.9s ease-in-out -5s infinite"><circle r="9" fill="url(#mist)"/><circle r="1.17"/></g></g>
+<g transform="translate(836 66) scale(0.6)"><g style="animation:twinkle 4.8s ease-in-out -0.38s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(797 85) scale(0.8)"><g style="animation:twinkle 4.2s ease-in-out -1.5s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(748 40) scale(0.5)"><g style="animation:twinkle 3.4s ease-in-out -0.63s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+<g transform="translate(901 78) scale(0.5)"><g style="animation:twinkle 3.4s ease-in-out -2.75s infinite"><circle r="17" fill="url(#mist)" opacity=".73"/><path d="M0 -14Q1 -1 9 0Q1 1 0 14Q-1 1 -9 0Q-1 -1 0 -14" fill="#fffceb"/></g></g>
+</g>
+</svg>

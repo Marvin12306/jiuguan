@@ -1,7 +1,7 @@
 import {bindCrown} from "./crown.js";
 import { operations, bindOperations } from "./operations.js";
 import { changeRoster } from "./car-roster.js";
-import { previewBadges, achievementCenter, achievementTags, nameOrnaments } from "./achievements.js";
+import { updatePreview, switchWearMode, viewBadges, previewStreak, achievementCenter, achievementTags, nameOrnaments } from "./achievements.js";
 import { poolAmount, poolDetail, poolDetailLabels, poolLeaderboard, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals } from "./prize-pool-ui.js";
 import { bindRankPicker, focusRankPicker, updateScoreContent, renderRankPicker } from "./rank-picker.js";
 import { escape, nav, action, copyablePlayerName, badge, pageHead, scoreProgress } from "./player-ui.js";
@@ -78,40 +78,74 @@ const achievementNames = {wins:"连冠", eighths:"连八", goldenDriver:"黄金�
 /** 保存完整的展示状态，避免主成就选择与其他开关互相覆盖。 */
 async function saveAchievementDisplay(control) {
   const center = control.closest(".achievement-center");
-  if (!center || center.dataset.saving === "true") return;
+  if (!center || center.hasAttribute("aria-busy")) return;
   const controls = [...center.querySelectorAll("[data-achievement-primary],[data-achievement-display]")];
   const checkedBefore = new Map(controls.map(input => [input, input.defaultChecked]));
-  const marksBefore = new Map([...center.querySelectorAll(".achievement-primary-check")]
-    .map(mark => [mark, mark.textContent]));
-  const primary = center.querySelector("[data-achievement-primary]:checked")?.value || "wins";
+  const primary = center.querySelector("[data-achievement-primary]:checked")?.value || center.dataset.primary;
+  const preview=center.querySelector("[data-wear]");
+  const badges=JSON.parse(preview.dataset.wear);
+  const pref=control.dataset.pref;
+  const replace=control.hasAttribute("data-achievement-primary") && badges.crown?.main;
   const hidden = [...center.querySelectorAll("[data-achievement-display]")]
     .filter(input => !input.checked).map(input => input.dataset.achievementDisplay);
   const changed = control.hasAttribute("data-achievement-primary")
     ? primary : control.dataset.achievementDisplay;
-  center.dataset.saving = "true";
   center.setAttribute("aria-busy", "true");
-  controls.forEach(input => { input.disabled = true; });
-  center.querySelectorAll(".achievement-primary-check").forEach(mark => {
-    mark.textContent = mark.closest(".achievement-primary-option")?.querySelector("input")?.checked ? "✓" : "";
-  });
+  const enabled=[...center.querySelectorAll("input:enabled,select:enabled,button:enabled")];
+  enabled.forEach(input => { input.disabled = true; });
   try {
-    await api("/me/achievements/display", "PUT", {primary, hidden});
+    if(pref) {
+      const value=control.type==="checkbox"?control.checked:control.value;
+      await api("/me/achievements/presentation","PUT",{[pref]:value});
+      if(!center.isConnected) return;
+      badges.presentation[pref]=value;
+      updatePreview(center,badges,primary,hidden);
+      showNotice(pref==="background"?"背景偏好已保存":pref==="visible"?
+        (value?"已恢复公开展示":"已隐藏全部成就"):(value?"已开启主成就展示":"已隐藏主成就"));
+      if(pref==="visible" && center.querySelector(".crown-hall")) {
+        await render();
+        root.querySelector('.appearance-options[open] [data-pref="visible"]')?.focus({preventScroll:true});
+      }
+      return;
+    }
+    const form={primary, hidden};
+    if(replace) {
+      if(!center.dataset.activeCrown) throw new Error("请先在王冠殿堂卸下主成就");
+      form.replaceCrownSeason=center.dataset.activeCrown;
+    }
+    await api("/me/achievements/display", "PUT", form);
+    if(!center.isConnected) return;
+    center.dataset.primary=primary;
     controls.forEach(input => { input.defaultChecked = input.checked; });
-    const preview=center.querySelector("[data-wear]");
-    if(preview) preview.innerHTML=previewBadges(JSON.parse(preview.dataset.wear),primary,hidden);
-    const state = center.querySelector("[data-achievement-state]");
-    if (state) state.textContent = (preview && JSON.parse(preview.dataset.wear).crown?.main?"卸下王冠主成就后展示":"已展示 ") + achievementNames[primary];
-    showNotice(control.hasAttribute("data-achievement-primary")
-      ? `主成就已切换为${achievementNames[primary]}`
-      : `${achievementNames[changed]}已${control.checked ? "开启展示" : "隐藏"}`);
+    if(replace) {
+      delete badges.crown.medals[badges.crown.main];
+      badges.crown.main=null;
+      preview.dataset.wear=JSON.stringify(badges);
+    }
+    updatePreview(center,badges,primary,hidden);
+    const visible=badges.presentation?.visible!==false;
+    if(control.hasAttribute("data-achievement-primary")) {
+      showNotice(visible && badges.presentation?.primaryVisible!==false
+        ? center.querySelector("[data-achievement-state]").textContent
+        : `已选择${achievementNames[primary]}，暂未公开`);
+    } else {
+      showNotice(visible ? `${achievementNames[changed]}已${control.checked?"开启":"隐藏"}` : "偏好已保存，暂未公开");
+    }
+    if(replace) {
+      await render();
+      root.querySelector("[data-achievement-primary]:checked")?.focus({preventScroll:true});
+    }
   } catch (error) {
+    if(pref) {
+      if(control.type==="checkbox") control.checked=badges.presentation[pref];
+      else control.value=badges.presentation[pref];
+    }
     checkedBefore.forEach((checked, input) => { input.checked = checked; });
-    marksBefore.forEach((text, mark) => { mark.textContent = text; });
     showNotice(error.message || "成就展示设置保存失败", true);
   } finally {
-    controls.forEach(input => { input.disabled = false; });
-    delete center.dataset.saving;
+    enabled.forEach(input => { input.disabled = false; });
     center.removeAttribute("aria-busy");
+    if(control.isConnected) control.focus({preventScroll:true});
   }
 }
 
@@ -343,7 +377,20 @@ root.addEventListener("change",event=>{
     row.hidden=!!status && row.dataset.recordStatus!==status;
 });
 
+root.addEventListener("toggle",event=>{
+  const panel=event.target;
+  if(panel.matches(".appearance-options")&&!panel.open&&panel.querySelector('[data-wear-mode="event"][aria-pressed="true"]')) {
+    switchWearMode(panel.closest(".achievement-center"),"daily");
+  }
+},true);
+
 root.addEventListener("click",async event=>{
+  const mode=event.target.closest("[data-wear-mode]");
+  if(mode) return switchWearMode(mode.closest(".achievement-center"),mode.dataset.wearMode);
+  const tier=event.target.closest("[data-streak-view]");
+  if(tier) return previewStreak(tier);
+  const more=event.target.closest("[data-more-awards]");
+  if(more) return viewBadges(more);
   const button=event.target.closest("[data-record-score]");
   if (!button || button.disabled) return;
   const result=button.nextElementSibling;
@@ -1697,7 +1744,8 @@ async function render() {
     else if (["me/history/cars","me/events"].includes(route.split("?")[0])) html = await personalHistory(route);
     else if (route === "me/achievements") {
       const [center,hallData]=await Promise.all([api("/me/achievements"),api("/me/crown")]);
-      html=achievementCenter(center,me.displayName,hallData);
+      const group=root.querySelector('[data-ach-tab][aria-pressed="true"]')?.dataset.achTab;
+      html=achievementCenter(center,me.displayName,hallData,group,root.querySelector(".appearance-options")?.open);
     }
     else if (route === "me/messages" || route.startsWith("me/messages?")) html = await reminderInbox(route.split("?")[1]);
     else if (route === "me/cars") html = await myActiveCars();
@@ -2450,7 +2498,7 @@ bindDateTimeFields(root,{
 });
 
 root.addEventListener("change",event=>{
-  const achievementControl = event.target.closest?.("[data-achievement-primary],[data-achievement-display]");
+  const achievementControl = event.target.closest?.("[data-achievement-primary],[data-achievement-display],[data-pref]");
   if (achievementControl) {
     saveAchievementDisplay(achievementControl);
     return;

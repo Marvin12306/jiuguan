@@ -6,8 +6,7 @@ import org.apache.ibatis.annotations.*;
 public interface PlayerAchievementMapper {
     record Placement(long userId, int placement, String gameId) {}
     record StreakCounts(long winsCurrent, long winsBest, long eighthsCurrent, long eighthsBest) {}
-    record Progress(String playerId, long winsCurrent, long winsBest, int winsLevel,
-                    long eighthsCurrent, long eighthsBest, int eighthsLevel, boolean goldenDriver, boolean belowMao) {}
+    record Progress(String playerId, boolean belowMao) {}
 
     @Insert("""
         INSERT IGNORE INTO player_achievement_reference_setting(id, reference_game_id) VALUES (1, #{reference})
@@ -61,9 +60,6 @@ public interface PlayerAchievementMapper {
         WHERE user_id = #{user}
         """)
     void record(long user, int placement);
-
-    @Update("UPDATE player_achievement_progress SET golden_driver = TRUE WHERE user_id = #{user}")
-    void awardGoldenDriver(long user);
 
     @Insert("""
         INSERT IGNORE INTO player_achievement_reference_awards(user_id, reference_game_id)

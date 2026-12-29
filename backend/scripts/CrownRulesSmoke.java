@@ -22,12 +22,34 @@ public class CrownRulesSmoke {
     public static void main(String[] args) {
         Result r = play(null,1);
         check(r.change()==Change.CLAIM && r.updates().get(1L).takeovers()==0);
-        for(int i=0;i<5;i++) r=play(r,1);
-        check(r.change()==Change.DEFEND && r.reign().defenses()==5);
+        check(r.updates().get(1L).tiers().get("throne")==0);
+        int[] throneTiers = {0,1,1,1,1,2,2,2,2,2,3,3};
+        for(int i=1;i<throneTiers.length;i++) {
+            r=play(r,1);
+            check(r.change()==Change.DEFEND && r.reign().defenses()==i);
+            check(r.updates().get(1L).tiers().get("throne")==throneTiers[i]);
+            if(i==5) {
+                // 两次持冠各卫冕五次，不能累加解锁三阶。
+                Result second=play(play(r,8),1);
+                for(int j=0;j<5;j++) second=play(second,1);
+                var progress=second.updates().get(1L);
+                check(progress.bestDefenses()==5 && progress.tiers().get("throne")==2);
+            }
+        }
         var absent = new Reign(100,START,2);
         check(CrownRules.settle(START,absent,table(1),Map.of()).reign().equals(absent));
-        var expiry = START.plus(Duration.ofDays(7));
+        var expiry = START.plus(Duration.ofHours(24));
         check(!absent.expiredAt(expiry.minusNanos(1)));
+        check(absent.expiredAt(expiry) && absent.expiredAt(expiry.plusSeconds(1)));
+        check(CrownRules.settle(expiry.minusSeconds(1),absent,table(1),Map.of()).reign().equals(absent));
+        var oldKing = new Reign(1,START,5);
+        var defense = CrownRules.settle(expiry.minusSeconds(1),oldKing,table(1),Map.of());
+        check(defense.change()==Change.DEFEND && defense.reign().defenses()==6);
+        check(!defense.reign().expiredAt(expiry));
+        var reclaim = CrownRules.settle(expiry,oldKing,table(1),Map.of());
+        check(reclaim.lapsed() && reclaim.change()==Change.CLAIM && reclaim.reign().defenses()==0);
+        check(CrownRules.settle(expiry,oldKing,table(1),Map.of(),1).change()==Change.DEFEND);
+        check(CrownRules.settle(START.plus(Duration.ofDays(7)),oldKing,table(1),Map.of(),1).lapsed());
         var claim=CrownRules.settle(expiry,absent,table(1),Map.of());
         check(claim.lapsed() && claim.change()==Change.CLAIM && claim.updates().get(1L).takeovers()==0);
         for(int i=0;i<15;i++) {
