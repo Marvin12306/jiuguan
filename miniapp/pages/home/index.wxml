@@ -77,10 +77,8 @@
     <view class="card profile-performance">
       <view class="stats-heading">
         <view class="heading">战绩概览</view>
-        <picker wx:if="{{seasons.length}}" class="stats-season" mode="selector" range="{{seasons}}" range-key="name"
-          value="{{seasonIndex}}" disabled="{{statsBusy || seasons.length === 1}}" bindchange="selectStatsSeason" aria-label="选择战绩赛季">
-          <view class="stats-selection"><text>{{seasons[seasonIndex].name}}</text><view wx:if="{{seasons.length > 1}}" class="stats-chevron"></view></view>
-        </picker>
+        <tavern-select wx:if="{{seasons.length}}" class="stats-season" compact label="战绩赛季" range="{{seasons}}" range-key="name"
+          value="{{seasonIndex}}" disabled="{{statsBusy || seasons.length === 1}}" bind:change="selectStatsSeason"/>
       </view>
       <view wx:if="{{stats.length}}" class="stats-tabs">
         <button wx:for="{{stats}}" wx:key="title" class="stats-tab {{statsIndex === index ? 'stats-tab-selected' : ''}}" aria-pressed="{{statsIndex === index}}" data-index="{{index}}" bindtap="selectStats">{{item.title}}</button>

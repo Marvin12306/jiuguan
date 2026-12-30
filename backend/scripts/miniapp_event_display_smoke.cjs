@@ -1,0 +1,99 @@
+// 让小程序页面实际加载共享 API 的含资金数据。检查 setData、分享路径以及所有请求。
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const {createRequire} = require("node:module");
+const root = path.resolve(__dirname, "../../miniapp");
+const {eventForDisplay} = require(path.join(root, "event-display"));
+const calls = [];
+const event = {
+  id:"42", title:"10元奶茶赛", status:"registration_open", capacity:24, confirmed:12,
+  teamMode:"individual", startsAt:"2031-03-12T12:00:00Z", signupClosesAt:"2031-03-12T11:00:00Z",
+  template:"BO5", instructions:"提前上线。赞助池 120 元。以总积分晋级。\n奖金按名次发放。",
+  poolFen:12000, initialFen:10000, initialPrizeSource:"pool", sponsors:[{amountFen:2000}]
+};
+const routes = {
+  "/me":{id:"3"}, "/events":[event], "/events/mine/history":[event],
+  "/events/42":{event,registrants:[],rounds:[],roundStartsAt:{1:event.startsAt}},
+  "/events/42/scores":{desks:[],results:[]}, "/events/42/wechat-reminder":{reason:"closed"},
+  "/cars/invitations/mine":[], "/events/reserve-invitations/mine":[{eventId:event.id,title:event.title}],
+  "/event-rule-templates":[{id:"1",title:"奖金池 100 元"},{id:"2",title:"BO5"}]
+};
+const api = {
+  signedIn:()=>true,requireLogin:()=>true,beijingTime:value=>value,sessionKey:"fixture",
+  carStatus:{},eventStatus:{},async request(url) {
+    calls.push(url);
+    if (!Object.hasOwn(routes,url)) throw new Error("未预期的请求 "+url);
+    return routes[url];
+  }
+};
+
+function loadPage(name) {
+  const filename=path.join(root,"pages",name,"index.js");
+  const localRequire=createRequire(filename);
+  let page;
+  vm.runInNewContext(fs.readFileSync(filename,"utf8"),{
+    Page:definition=>{page=definition;},
+    wx:{getStorageSync:()=>true, setNavigationBarTitle:()=>{}, showToast:()=>{}},
+    require:id=>id==="../../api" ? api : id.includes("vant/dialog") ? {default:{}} : localRequire(id)
+  },{filename});
+  page.setData=patch=>Object.assign(page.data,patch);
+  return page;
+}
+
+function check(data) {
+  assert.doesNotMatch(JSON.stringify(data),/poolFen|initialFen|initialPrizeSource|sponsors|amountFen|rewardPlan|奖金|奖品|赞助池|10元|120 元|待退款/);
+}
+
+(async()=>{
+  const clean=eventForDisplay({...event,title:"2026元旦杯",instructions:"首轮 24 人，前 8 名晋级。"});
+  assert.equal(clean.title,"2026元旦杯");
+  assert.equal(clean.instructions,"首轮 24 人，前 8 名晋级。");
+  const mixed=eventForDisplay({...event,title:"奖金 200 元",instructions:"开赛前签到，奖金200元，20点开始。"});
+  assert.equal(mixed.title,"赛事 #42");
+  assert.equal(mixed.instructions,"开赛前签到，20点开始。");
+  const home=loadPage("home");
+  home.onLoad({tab:"events"});
+  await home.load();
+  assert.equal(home.data.eventGroups[0].items[0].title,"奶茶赛");
+  check(home.data);
+
+  const detail=loadPage("detail");
+  detail.onLoad({type:"events",id:"42"});
+  for(const status of ["registration_open","running","results_public","completed","cancelled"]) {
+    event.status=status;
+    detail.data.activeSection="prizes";
+    assert.equal(await detail.load(status!=="registration_open"),true,detail.data.error);
+    await detail.reminderLoad;
+    check(detail.data);
+    assert.deepEqual(Array.from(detail.data.registrationNotice.sections,s=>s.title),
+      ["正式报名与候补","赛程与分桌","弃权与比赛纪律","成绩登记与确认"]);
+    assert.equal(detail.data.record.instructions,"提前上线。以总积分晋级。");
+    assert(!detail.data.sections.includes("prizes"));
+    assert(detail.data.sections.includes(detail.data.activeSection));
+    if(status==="registration_open")assert.equal(detail.data.button,"报名参赛");
+    if(status==="completed")assert(detail.data.sections.includes("play"));
+    const share=detail.onShareAppMessage();
+    check(share);
+    if(status!=="cancelled")assert.equal(share.path,"/pages/detail/index?type=events&id=42");
+  }
+
+  const history=loadPage("records");
+  history.onLoad({type:"events"});
+  await history.load();
+  assert.equal(history.data.items[0].title,"奶茶赛");
+  check(history.data);
+  const invites=loadPage("invitations");
+  await invites.load();
+  assert.equal(invites.data.items[0].carTitle,"奶茶赛");
+  check(invites.data);
+  const templates=loadPage("event-form");
+  await templates.loadRules();
+  assert.equal(templates.data.rules[1].title,"BO5");
+  check(templates.data);
+  assert.equal(event.poolFen,12000);
+  assert.equal(event.title,"10元奶茶赛");
+  assert.deepEqual(calls.filter(url=>!Object.hasOwn(routes,url)),[]);
+  console.log("PASS: event display, notice, refresh, sharing, history, invitations and templates without prize data or requests");
+})().catch(error=>{console.error(error);process.exitCode=1;});

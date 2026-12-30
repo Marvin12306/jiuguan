@@ -24,14 +24,21 @@ function achievementLook(badges,full=false) {
   const shown=full?items:items.slice(0,2);
   return {scene,level,shown,more:items.length-shown.length};
 }
-function backgroundChoices(tiers,preferred) {
-  const choices=[{key:"auto",name:"自动 · 主成就优先"}];
+function backgroundChoices(tiers,preferred,sponsorPlace) {
+  const spirit=["","dragon","fox","koi"][sponsorPlace] || "dragon";
+  const icons={
+    king:"tavern-order-king-1.svg", runnerUp:"crown-runnerUp-"+(tiers?.runnerUp||1)+".png",
+    rollerCoaster:tiers?.rollerCoaster?"tavern-order-rollerCoaster-1.svg":"tavern-order-secret-1.svg",
+    allRanks:"tavern-order-allRanks-1.svg", goldenDriver:"crown-treasure-driver.png",
+    sponsor:"crown-treasure-"+spirit+".png"
+  };
+  const choices=[{key:"auto",name:"自动 · 主成就优先",icon:"layers"}];
   for(const key of [...backgrounds,"sponsor"]) {
     if(key==="rollerCoaster"&&!tiers?.rollerCoaster&&preferred!==key) continue;
     const name=key==="rollerCoaster"&&!tiers?.rollerCoaster?"隐藏成就":badgeNames[key];
-    choices.push({key,name:name+"优先"});
+    choices.push({key,name:name+"优先",icon:icons[key]});
   }
-  choices.push({key:"none",name:"不显示背景"});
+  choices.push({key:"none",name:"不显示背景",icon:"off"});
   return choices;
 }
 

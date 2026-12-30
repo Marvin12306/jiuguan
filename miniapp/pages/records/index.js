@@ -1,3 +1,4 @@
+const {eventTitle}=require("../../event-display");
 const {request, requireLogin, carStatus, eventStatus, beijingTime} = require("../../api");
 
 Page({
@@ -20,7 +21,7 @@ Page({
     try {
       const rows = await request("/"+type+"/mine/history"+cursor);
       const records = rows.map(row => ({
-        id:row.id, title:row.title, status:(cars ? carStatus : eventStatus)[row.status] || row.status,
+        id:row.id, title:cars ? row.title : eventTitle(row.title,row.id), status:(cars ? carStatus : eventStatus)[row.status] || row.status,
         time:row.startsAt ? beijingTime(row.startsAt) : "车号 "+row.id
       }));
       this.setData({items:previous.concat(records),more:records.length === 30});

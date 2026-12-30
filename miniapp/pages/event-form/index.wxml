@@ -27,12 +27,12 @@
   <button wx:if="{{!newRule && !working && !rules.length}}" bindtap="loadRules">重新加载赛制</button>
   <form wx:if="{{newRule}}" class="card stack event-form" bindsubmit="saveRule">
     <label>模板名称<input name="title" maxlength="160" placeholder="填写模板名称" /></label>
-    <label>赛制类型<picker range="{{formats}}" value="{{formatIndex}}" data-field="formatIndex" bindchange="selectTemplateField"><view class="event-field">{{formatIndex === 0 ? '多轮晋级赛' : '8 人单桌赛'}} ›</view></picker></label>
-    <label>参赛模式<picker range="{{modes}}" value="{{modeIndex}}" data-field="modeIndex" bindchange="selectTemplateField"><view class="event-field">{{modes[modeIndex]}} ›</view></picker></label>
-    <label wx:if="{{modeIndex > 0}}">每队人数<picker range="{{sizes}}" value="{{sizeIndex}}" data-field="sizeIndex" bindchange="selectTemplateField"><view class="event-field">{{sizes[sizeIndex]}} ›</view></picker></label>
-    <label wx:if="{{modeIndex > 0 && !rotating}}">同队选手分桌<picker range="{{placements}}" value="{{placementIndex}}" data-field="placementIndex" bindchange="selectTemplateField"><view class="event-field">{{placements[placementIndex]}} ›</view></picker></label>
+    <label>赛制类型<tavern-select label="赛制类型" range="{{formats}}" value="{{formatIndex}}" data-field="formatIndex" bind:change="selectTemplateField"/></label>
+    <label>参赛模式<tavern-select label="参赛模式" range="{{modes}}" value="{{modeIndex}}" data-field="modeIndex" bind:change="selectTemplateField"/></label>
+    <label wx:if="{{modeIndex > 0}}">每队人数<tavern-select label="每队人数" range="{{sizes}}" value="{{sizeIndex}}" data-field="sizeIndex" bind:change="selectTemplateField"/></label>
+    <label wx:if="{{modeIndex > 0 && !rotating}}">同队选手分桌<tavern-select label="同队选手分桌" range="{{placements}}" value="{{placementIndex}}" data-field="placementIndex" bind:change="selectTemplateField"/></label>
     <block wx:if="{{formatIndex === 0}}">
-      <label wx:if="{{modeIndex > 0 && !overall}}">团队赛晋级方式<picker range="{{teamAdvancementModes}}" value="{{teamAdvancementIndex}}" data-field="teamAdvancementIndex" bindchange="selectTemplateField"><view class="event-field">{{teamAdvancementModes[teamAdvancementIndex]}} ›</view></picker><text wx:if="{{teamAdvancementIndex === 1 && placementIndex === 1}}" class="muted">同队同桌仅适用于首轮。</text></label>
+      <label wx:if="{{modeIndex > 0 && !overall}}">团队赛晋级方式<tavern-select label="团队赛晋级方式" range="{{teamAdvancementModes}}" value="{{teamAdvancementIndex}}" data-field="teamAdvancementIndex" bind:change="selectTemplateField"/><text wx:if="{{teamAdvancementIndex === 1 && placementIndex === 1}}" class="muted">同队同桌仅适用于首轮。</text></label>
       <view class="rule-section">常规赛</view>
       <view class="choice-label">晋级方式</view>
       <view class="rule-switch">
@@ -41,13 +41,13 @@
       </view>
       <view wx:if="{{overall}}" class="plan-box stack">
         <view class="plan-grid">
-          <label>建议参赛人数<picker range="{{capacityLabels}}" value="{{capacityIndex}}" data-field="capacityIndex" bindchange="selectTemplateField"><view class="event-field">{{capacityLabels[capacityIndex]}} ›</view></picker></label>
-          <label>赛程轮数<picker range="{{roundLabels}}" value="{{roundIndex}}" data-field="roundIndex" bindchange="selectTemplateField"><view class="event-field">{{roundLabels[roundIndex]}} ›</view></picker></label>
+          <label>建议参赛人数<tavern-select label="建议参赛人数" range="{{capacityLabels}}" value="{{capacityIndex}}" data-field="capacityIndex" bind:change="selectTemplateField"/></label>
+          <label>赛程轮数<tavern-select label="赛程轮数" range="{{roundLabels}}" value="{{roundIndex}}" data-field="roundIndex" bind:change="selectTemplateField"/></label>
         </view>
         <view wx:for="{{stages}}" wx:key="number" class="plan-stage">
           <view>第 {{item.number}} 轮<view class="muted">{{item.count}} 人 · {{item.tables}} 桌</view></view>
           <text class="muted">晋级</text>
-          <picker wx:if="{{item.options.length>1}}" range="{{item.options}}" value="{{item.index}}" data-index="{{index}}" bindchange="changeCut"><view class="event-field">{{item.options[item.index]}} ›</view></picker>
+          <tavern-select label="第 {{item.number}} 轮晋级人数" wx:if="{{item.options.length>1}}" range="{{item.options}}" value="{{item.index}}" data-index="{{index}}" bind:change="changeCut"/>
           <text wx:else class="plan-fixed">{{item.options[0]}}</text>
         </view>
         <view class="plan-path">共 {{totalRounds}} 轮 · {{path}}</view>
@@ -59,14 +59,14 @@
         <button class="{{rotate?'chosen':''}}" aria-pressed="{{rotate}}" data-field="rotate" data-value="yes" bindtap="chooseMode">智能轮换</button>
       </view>
       <view class="plan-grid">
-        <label>常规轮每桌局数<picker range="{{gameCounts}}" value="{{gameIndex}}" data-field="gameIndex" bindchange="selectTemplateField"><view class="event-field">{{gameIndex+1}} 局 ›</view></picker></label>
-        <label wx:if="{{rotating}}">换桌频率<picker range="{{frequencies}}" value="{{frequencyIndex}}" data-field="frequencyIndex" bindchange="selectTemplateField"><view class="event-field">{{frequencies[frequencyIndex]}} ›</view></picker></label>
+        <label>常规轮每桌局数<tavern-select label="常规轮每桌局数" range="{{gameCounts}}" value="{{gameIndex}}" data-field="gameIndex" bind:change="selectTemplateField" unit=" 局"/></label>
+        <label wx:if="{{rotating}}">换桌频率<tavern-select label="换桌频率" range="{{frequencies}}" value="{{frequencyIndex}}" data-field="frequencyIndex" bind:change="selectTemplateField"/></label>
       </view>
       <text wx:if="{{rotating}}" class="muted">至少打 2 局。换桌前等待所有桌确认，轮内积分保留。</text>
-      <label wx:if="{{!overall}}">晋级名额（每桌）<picker range="{{advances}}" value="{{advanceIndex}}" data-field="advanceIndex" bindchange="selectTemplateField"><view class="event-field">{{advances[advanceIndex]}} ›</view></picker></label>
+      <label wx:if="{{!overall}}">晋级名额（每桌）<tavern-select label="晋级名额（每桌）" range="{{advances}}" value="{{advanceIndex}}" data-field="advanceIndex" bind:change="selectTemplateField"/></label>
     </block>
     <view class="rule-section">{{formatIndex?"单桌结算":"决赛"}}</view>
-    <label>结算方式<picker range="{{finalKinds}}" value="{{finalIndex}}" data-field="finalIndex" bindchange="selectTemplateField"><view class="event-field">{{finalKinds[finalIndex]}} ›</view></picker></label>
+    <label>结算方式<tavern-select label="结算方式" range="{{finalKinds}}" value="{{finalIndex}}" data-field="finalIndex" bind:change="selectTemplateField"/></label>
     <label wx:if="{{finalIndex === 0}}">决赛或单桌赛局数<input name="finalGames" type="number" value="3" maxlength="2" /></label>
     <label wx:elif="{{finalIndex === 1}}">积分门槛<input name="finalThreshold" type="number" value="20" maxlength="3" /></label>
     <label wx:else>听牌积分<input name="checkThreshold" type="number" value="16" maxlength="3" /></label>

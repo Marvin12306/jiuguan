@@ -36,7 +36,7 @@ const primaryAchievements = [
 ];
 const displayAchievements = [
   {key:"goldenDriver", title:"黄金车夫", description:"本赛季发车次数最多，并列第一同享。仅日常展示。"},
-  {key:"sponsor", title:"赞助商", description:"公共池公开赞助榜前三，守护灵和背景随名次变化。"},
+  {key:"sponsor", title:"赞助商", description:"解锁后可佩戴专属守护灵和灯会背景。"},
   {key:"belowMao", title:"毛之下", description:"同局名次低于小毛大王"}
 ];
 
@@ -81,7 +81,7 @@ function crownView(d,page=1) {
       meter:levels.length?crownProgress(d,key,value,goals,tier,d.seasons[index]?.active):null,
       selected:d.seasons[index]?.active && (d.wear.main===key||d.wear.extras.includes(key))};
   });
-  return {...d,page,index,cards,earnedCount:cards.filter(c=>c.tier>0).length,active:d.seasons[index]?.active,seasonName:d.seasons[index]?.name,
+  return {...d,page,index,cards,seasonChoices:d.seasons.map(s=>s.name+(s.active?" · 当前":"")),earnedCount:cards.filter(c=>c.tier>0).length,active:d.seasons[index]?.active,seasonName:d.seasons[index]?.name,
     changes:d.changes.map((c,i)=>({...c,i,label:labels[c.kind]})),
     ranks:Array.from({length:8},(_,i)=>({rank:i+1,on:!!(p.rankMask&(1<<i))}))};
 }
@@ -99,7 +99,7 @@ function achievementCenter(center) {
     const unlocked = item.key === "goldenDriver" ? Boolean(center.goldenDriver)
       : item.key === "sponsor" ? !!sponsor : Boolean(center.belowMao);
     const visible = !hidden.has(item.key);
-    const status = item.key==="sponsor" && sponsor ? `第 ${sponsor.place} 名 · ${sponsor.name}` : unlocked ? "已解锁" : "未解锁";
+    const status = item.key==="sponsor" && sponsor ? sponsor.name : unlocked ? "已解锁" : "未解锁";
     return {...item, unlocked, visible, status,
       switchLabel:visible && prefs?.visible===false ? "已保留" : (unlocked ? "已" : "解锁后") + (visible ? "开启" : "隐藏")};
   });
@@ -133,7 +133,7 @@ function achievementCenter(center) {
   const sceneCaption=prefs?.visible===false?"对外仅显示名字，王冠记录匿名":
     shown.scene!==eventScene?"日常 · "+names[shown.scene]+"　赛事 · "+names[eventScene]:
     shown.scene==="none"?"无成就背景":"当前背景 · "+names[shown.scene];
-  const options=backgroundChoices(center.crownTiers,prefs?.background);
+  const options=backgroundChoices(center.crownTiers,prefs?.background,sponsor?.place);
   const selection=Math.max(0,options.findIndex(item=>item.key===prefs?.background));
   const primaryStatus=prefs?.visible===false?"全部已隐藏":prefs?.primaryVisible===false?
     primaryName+"已隐藏":(worn?"已佩戴 ":"已预选 ")+primaryName;

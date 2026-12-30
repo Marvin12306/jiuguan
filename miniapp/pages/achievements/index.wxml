@@ -31,12 +31,14 @@
       <view class="row"><text>展示主成就</text>
         <switch color="#ac7642" aria-label="展示主成就" data-pref="primaryVisible" checked="{{achievementCenter.presentation.primaryVisible}}" disabled="{{achievementSaving || crownBusy}}" bindchange="changePresentation"/>
       </view>
-      <picker data-pref="background" range="{{achievementCenter.options}}" range-key="name" value="{{achievementCenter.selection}}" bindchange="changePresentation" disabled="{{achievementSaving || crownBusy}}">
-        <view class="row appearance-setting"><text>背景偏好</text><text class="wear-status">{{achievementCenter.options[achievementCenter.selection].name}} ›</text></view>
-      </picker>
+      <view class="row appearance-setting"><text>背景偏好</text>
+        <tavern-select class="background-choice" label="背景偏好" data-pref="background" compact decorated
+          range="{{achievementCenter.options}}" range-key="name" value="{{achievementCenter.selection}}"
+          bind:change="changePresentation" disabled="{{achievementSaving || crownBusy}}"/>
+      </view>
       <button class="award-guide" data-key="appearance" bindtap="toggleGuide" aria-expanded="{{openGuide==='appearance'}}">展示顺序和隐私<text>{{openGuide==='appearance'?'收起':'展开'}}</text></button>
       <block wx:if="{{openGuide==='appearance'}}">
-        <view class="muted">自动顺序为主成就、酒馆之王、附加成就、黄金车夫。优先项未佩戴、已隐藏或不可用时自动顺延。</view>
+        <view class="muted">自动顺序为主成就、酒馆之王、附加成就、黄金车夫、赞助商。优先项未佩戴、已隐藏或不可用时自动顺延。</view>
         <view class="muted">每行显示前两枚徽章，点「+数字」查看全部。毛之下和赞助商跟随名字，不占徽章位。黄金车夫仅在日常展示。</view>
         <view class="muted">关闭公开展示后，王冠归属和交接记录也会匿名。已选徽章和背景偏好会保留。</view>
       </block>
@@ -54,9 +56,8 @@
         <view>已解锁 <text>{{crown.earnedCount}} / {{crown.cards.length}}</text></view>
         <view class="crown-track" aria-hidden="true"><view wx:for="{{crown.cards}}" wx:key="key" class="{{crown.earnedCount>index?'lit':''}}"></view></view>
       </view>
-      <picker disabled="{{crownBusy || achievementSaving}}" range="{{crown.seasons}}" range-key="name" value="{{crown.index}}" bindchange="browseCrown">
-        <view class="season-picker" aria-label="切换赛季">{{crown.seasonName}}{{crown.active?' · 当前':''}} <view class="appearance-chevron" aria-hidden="true"></view></view>
-      </picker>
+      <tavern-select class="crown-season" label="查看赛季" compact disabled="{{crownBusy || achievementSaving}}"
+        range="{{crown.seasonChoices}}" value="{{crown.index}}" bind:change="browseCrown"/>
     </view>
     <view class="dynasty">
       <template is="orderRealm" data="{{scene:'king',level:3}}"/>
@@ -171,7 +172,7 @@
       </view>
       <button class="award-guide" data-key="sponsor" bindtap="toggleGuide" aria-expanded="{{openGuide === 'sponsor'}}">酒馆灯会 · 赞助商外观预览<text>{{openGuide === 'sponsor' ? '收起' : '展开'}}</text></button>
       <block wx:if="{{openGuide === 'sponsor'}}">
-        <text class="muted">仅统计已确认到账的公开赞助。离开前三后，挂饰和背景自动收起。可在展示设置中选择「赞助商优先」。</text>
+        <text class="muted">点选守护灵预览外观。预览不会改变当前佩戴设置。</text>
         <block wx:for="{{achievementCenter.sponsorTiers}}" wx:key="place">
           <view wx:if="{{(spiritPreview || achievementCenter.spiritPlace) === item.place}}" class="lantern-stage treasure-{{item.place}}">
             <image class="lantern-image" src="/assets/tavern-lantern-{{item.place}}.jpg" mode="aspectFill" aria-hidden="true"/>
@@ -179,7 +180,6 @@
             <view class="lantern-glow"/>
             <image class="lantern-motes" src="/assets/crown-drift-rise.png" mode="scaleToFill" aria-hidden="true"/>
             <view class="lantern-title">
-              <text class="treasure-place">赞助榜 · 第 {{item.place}} 名</text>
               <text class="lantern-name">{{item.name}}</text>
               <text>{{item.verse}}</text>
             </view>
@@ -187,9 +187,9 @@
         </block>
         <view class="sponsor-tiers">
           <view wx:for="{{achievementCenter.sponsorTiers}}" wx:key="place" class="sponsor-tier treasure-{{item.place}} {{item.place === achievementCenter.sponsorPlace ? 'mine' : ''}} {{item.place === (spiritPreview || achievementCenter.spiritPlace) ? 'lit' : ''}}"
-            aria-role="button" aria-label="预览第{{item.place}}名{{item.name}}" aria-pressed="{{item.place === (spiritPreview || achievementCenter.spiritPlace)}}" bindtap="selectSpirit" data-place="{{item.place}}">
+            aria-role="button" aria-label="预览{{item.name}}" aria-pressed="{{item.place === (spiritPreview || achievementCenter.spiritPlace)}}" bindtap="selectSpirit" data-place="{{item.place}}">
             <template is="sponsorArt" data="{{place:item.place}}" />
-            <text class="treasure-place">第 {{item.place}} 名{{item.place === achievementCenter.sponsorPlace?' · 我':''}}</text>
+            <text class="treasure-place">{{item.place === achievementCenter.sponsorPlace?'已解锁':'外观预览'}}</text>
             <text class="treasure-name">{{item.name}}</text>
           </view>
         </view>

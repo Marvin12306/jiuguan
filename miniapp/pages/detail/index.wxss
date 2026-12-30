@@ -1,4 +1,3 @@
-.team-choice { padding:16rpx; background:#15192f; border-radius:12rpx; color:#ffdcaa; }
 .team-tag { display:inline-block; margin-left:8rpx; padding:2rpx 10rpx; border:1px solid currentColor; border-radius:8rpx; font-size:22rpx; color:#a6ebd3; background:#203b36; }
 .team-tag.tone-1 { color:#ffd190; background:#4c341e; }
 .team-tag.tone-2 { color:#ecbaff; background:#482e51; }
@@ -214,31 +213,6 @@
   background: linear-gradient(145deg, #4b3423, #2b2030 70%);
 }
 .screen button.withdraw-action { width: 100%; margin: 0 0 20rpx; }
-
-.prize-pool-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 16rpx; }
-.prize-pool-total .heading { margin: 0; }
-.prize-pool-amount {
-  color: #ffdf9f;
-  font-size: 44rpx;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.prize-list { display: flex; flex-direction: column; margin-top: 8rpx; border: 1rpx solid #545371; border-radius: 18rpx; overflow: hidden; }
-.prize-section-title { margin: 0; padding: 14rpx 16rpx; background: #252944; font-size: 28rpx; }
-.prize-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-  min-height: 96rpx;
-  box-sizing: border-box;
-  padding: 12rpx 16rpx;
-  border-top: 1rpx solid #545371;
-}
-.prize-row-copy { display: flex; flex: 1; flex-direction: column; gap: 4rpx; min-width: 0; overflow-wrap: anywhere; }
-.prize-row-name { color: #fff1df; font-weight: 650; }
-.prize-row-amount { flex: none; color: #ffdf9f; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .car-history-game { border: 1rpx solid #545371; border-radius: 18rpx; overflow: hidden; }
 .car-history-game + .car-history-game { margin-top: 8rpx; }

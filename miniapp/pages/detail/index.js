@@ -1,12 +1,11 @@
 const {decorateBadges,showAwards,closeAwards}=require("../../ui/achievement-look");
-const {historyGroups,liveRanking,tableLabel,carHistoryGroups,yuan}=require("./standings");
+const {eventForDisplay}=require("../../event-display");
+const {historyGroups,liveRanking,tableLabel,carHistoryGroups}=require("./standings");
 
 const SECTION_LABELS = {
-  play:"赛况", roster:"名单", schedule:"赛程", prizes:"奖金",
+  play:"赛况", roster:"名单", schedule:"赛程",
   score:"本局", members:"成员", past:"历史"
 };
-const SPONSOR_STATUS = {confirmed:"已确认",pending:"待确认",rejected:"已关闭",refunded:"已退款"};
-const PAYOUT_STATUS = {pending:"待发放",issued:"已发放",exception:"异常"};
 
 // 每个栏目的内容是否真的存在；不存在的栏目不出现在切换条里。
 function availableSections(data) {
@@ -16,7 +15,6 @@ function availableSections(data) {
       || data.desks.length > 0 || data.seating || data.roundWaiting),
     roster: !isCar && (data.record || data.registrations.length > 0 || data.teams.length > 0),
     schedule: !isCar && (Object.keys(data.roundSchedule || {}).length > 0 || data.rounds.length > 0 || !!data.drawIssue),
-    prizes: !isCar && data.poolFen != null,
     score: isCar && data.carScores.length > 0,
     members: isCar && (data.members.length > 0 || data.canInvite || (!data.carScores.length && data.carActions.length > 0)),
     past: isCar && (data.carHistory.length > 0 || data.historyError)
@@ -29,7 +27,7 @@ function resolveSection(data, sections) {
   if (sections.includes(data.activeSection)) return data.activeSection;
   const preferred = data.kind === "cars"
     ? ["score","members","past"]
-    : data.beforeDraw ? ["roster","schedule","prizes","play"] : ["play","roster","schedule","prizes"];
+    : data.beforeDraw ? ["roster","schedule","play"] : ["play","roster","schedule"];
   return preferred.find(key => sections.includes(key)) || sections[0] || "";
 }
 
@@ -50,13 +48,6 @@ function filteredRoster(groups, search = "") {
   })).filter(group=>group.people.length);
 }
 
-function describeReward(item) {
-  return item.kind === "cash" ? yuan(item.amountFen) : item.goodsName+" × "+item.quantity;
-}
-function cancelledPoolFen(sponsors=[]) {
-  return sponsors.filter(sponsor=>sponsor.kind==="additional"&&sponsor.status==="confirmed")
-    .reduce((sum,sponsor)=>sum+(Number(sponsor.amountFen)||0),0);
-}
 const registrationNotice = {
   "intro": "请在报名之前阅读以下须知，确认能按赛程参赛后再报名。",
   "sections": [
@@ -66,8 +57,7 @@ const registrationNotice = {
       "<strong>如临时无法参赛，请尽早在赛事页提交弃权，或联系主办方。已分桌后需要换人，由主办方安排补位，请勿私下换人。</strong>",
       "<strong>任一轮比赛进行期间，严禁无故中途退赛。</strong> 如遇断线、身体不适或其他突发情况，请尽快联系本桌队长或主办方说明。<strong>经主办方核实为无故中途退赛的，将封禁其平台账号，并移出赛事群聊。</strong>"
     ]},
-    {"title": "成绩登记与确认", "paragraphs": ["每局结束后，请在赛事页登记实际名次。选手可填写自己的名次，本桌队长可协助本桌选手填写、更正或取消名次。全桌名次填齐后，由队长或赛事管理人员确认。如有争议，请在确认前提出。"]},
-    {"title": "奖金与奖品", "paragraphs": ["如赛事设有奖金或奖品，以赛事页公示的奖励方案为准。主办方按公示方案线下发放，平台登记奖励分配和发放状态。"]}
+    {"title": "成绩登记与确认", "paragraphs": ["每局结束后，请在赛事页登记实际名次。选手可填写自己的名次，本桌队长可协助本桌选手填写、更正或取消名次。全桌名次填齐后，由队长或赛事管理人员确认。如有争议，请在确认前提出。"]}
   ]
 };
 const {shareDetail, shareLobby} = require("../../share-card");
@@ -123,7 +113,7 @@ Page({
   showAwards,closeAwards,
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
   data:{ rememberHint,reminderPreference:"",registrationNotice, showRegistrationNotice:false, busy:false,error:"",record:null,desks:[],results:[],rounds:[],members:[],kind:"",button:"",carScores:[],carActions:[],selectedRow:"",rankError:"",history:[],carHistory:[],scoreLoadError:"",showFinalScores:false,openHistory:"",registrations:[],reminder:null,reminderBusy:false,reminderError:"",reminderAuthorized:false,reminderHint:"",showInvite:false,inviteBusy:false,
-    sections:[],sectionTabs:[],activeSection:"",poolFen:null,poolLabel:"",poolTitle:"人民币奖金池",sponsors:[],rewardPlan:null,prizeLoadError:"" },
+    sections:[],sectionTabs:[],activeSection:"" },
   async openOperations(e) {
     if(this.data.opsBusy) return;
     const host=e.currentTarget.dataset.mode==="manage";
@@ -227,20 +217,16 @@ Page({
     const signedIn = Boolean(wx.getStorageSync(sessionKey));
     try {
       const isCar = this.data.kind === "cars";
-      const [detail,scores,me,extras] = await Promise.all([
+      const [detail,scores,me,history] = await Promise.all([
         request(this.path),
         isCar ? null : request(this.path+"/scores").then(board=>({board}),error=>({error})),
         signedIn ? request("/me") : null,
-        isCar ? request(this.path+"/history").then(rows=>({history:rows}),()=>({history:null}))
-          : Promise.all([
-              request(this.path+"/sponsors").catch(()=>null),
-              request(this.path+"/rewards").catch(()=>null)
-            ]).then(([sponsors,rewards])=>({sponsors,rewards}))
+        isCar ? request(this.path+"/history").catch(()=>null) : null
       ]);
       const board = scores?.board;
-      const carHistory = isCar ? carHistoryGroups(extras.history || []) : [];
+      const carHistory = isCar ? carHistoryGroups(history || []) : [];
       const scoreLoadError = scores?.error?.message || "";
-      const record = isCar ? detail.car : detail.event;
+      const record = isCar ? detail.car : eventForDisplay(detail.event);
       const showFinalScores = !isCar && ["results_public","completed"].includes(record.status);
       const myMembership = isCar ? detail.members.find(member => member.id === me?.id) || null : null;
       const joined = isCar ? !!myMembership :
@@ -302,20 +288,6 @@ Page({
         const current=board.desks.find(d=>d.id===old.id);
         return !current||current.nextGame!==old.nextGame||current.myTable!==old.myTable;
       });
-      const cancelled = !isCar && record.status === "cancelled";
-      // 取消赛事只展示追加赞助；已确认且尚未退款的部分构成“待登记退款”。
-      const sponsors = isCar ? [] : (extras.sponsors || []).filter(sponsor => !cancelled || sponsor.kind === "additional")
-        .map(sponsor=>({...sponsor,amountLabel:yuan(sponsor.amountFen),
-          statusLabel:cancelled&&sponsor.status==="confirmed" ? "待退款" : SPONSOR_STATUS[sponsor.status]||sponsor.status}));
-      const refundableFen = cancelledPoolFen(sponsors);
-      const rewardPlan = isCar ? null : extras.rewards ? {
-        ...extras.rewards,
-        allocatedLabel:yuan(extras.rewards.allocatedFen),
-        items:(extras.rewards.items || []).map(item=>({...item,key:item.id,description:describeReward(item)})),
-        payouts:(extras.rewards.payouts || []).map(payout=>({...payout,key:payout.id,
-          description:describeReward(payout),statusLabel:PAYOUT_STATUS[payout.status]||payout.status}))
-      } : null;
-      const prizeLoadError = isCar ? "" : extras.rewards ? "" : "奖励方案暂时无法读取";
       // 报名阶段没有赛况可看，先给名单；分桌或开赛后再切回赛况。
       const beforeDraw = !isCar && !detail.rounds?.length && !board?.desks?.length;
       const nextData = {
@@ -392,10 +364,7 @@ Page({
         button:canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
         joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":"",
         signupPercent:record.capacity ? Math.round(100 * (record.confirmed || 0) / record.capacity) : 0,
-        carHistory, historyError:isCar && extras.history === null,
-        sponsorError:!isCar && extras.sponsors === null, poolFen:isCar?null:record.poolFen,
-        poolLabel:isCar?"":cancelled && !extras.sponsors ? "—" : yuan(cancelled?refundableFen:record.poolFen),
-        poolTitle:cancelled?"待登记退款":"人民币奖金池", sponsors, rewardPlan, prizeLoadError
+        carHistory, historyError:isCar && history === null
       };
       if (!isCar) {
         const groups = nextData.registrations;
@@ -826,7 +795,7 @@ Page({
 });
 
 
-// 供回归脚本直接验证栏目和金额规则，不影响小程序页面注册。
+// 供回归脚本直接验证栏目切换和报分逻辑，不影响小程序页面注册。
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = {openScore, filteredRoster, scoreDesk, availableSections, resolveSection, describeReward, cancelledPoolFen};
+  module.exports = {openScore, filteredRoster, scoreDesk, availableSections, resolveSection};
 }

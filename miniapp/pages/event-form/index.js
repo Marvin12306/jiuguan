@@ -1,3 +1,4 @@
+const {templateTitle}=require("../../event-display");
 const {plan,preview,gameCounts,capacityLabels}=require("./planner");
 const {request,sessionKey,requireLogin}=require("../../api");
 
@@ -16,7 +17,10 @@ Page({
   },
   async loadRules() {
     this.setData({working:true,error:""});
-    try {this.setData({rules:(await request("/event-rule-templates")).map(preview)});}
+    try {
+      const rules=await request("/event-rule-templates");
+      this.setData({rules:rules.map(rule=>preview({...rule,title:templateTitle(rule.title)}))});
+    }
     catch(error) {this.setData({error:error.message});}
     finally {this.setData({working:false});}
   },

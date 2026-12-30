@@ -62,9 +62,4 @@ function carHistoryGroups(history=[]) {
   }));
 }
 
-// 分转元，最多两位小数，去掉无意义的尾随零。
-function yuan(fen) {
-  return "¥"+((Number(fen)||0)/100).toFixed(2).replace(/\.?0+$/,"");
-}
-
-module.exports={historyGroups,liveRanking,tableLabel,carHistoryGroups,yuan};
+module.exports={historyGroups,liveRanking,tableLabel,carHistoryGroups};

@@ -248,51 +248,13 @@
       <block wx:if="{{teamSignup}}">
         <text class="muted">创建或加入战队即完成报名。报名截止时战队须满员。</text>
         <block wx:if="{{joinableTeams.length}}">
-          <picker range="{{joinableTeams}}" range-key="name" value="{{teamIndex}}" bindchange="selectTeam"><view class="team-choice">{{joinableTeams[teamIndex].name}} ›</view></picker>
+          <tavern-select label="选择战队" range="{{joinableTeams}}" range-key="name" value="{{teamIndex}}" disabled="{{busy}}" bind:change="selectTeam"/>
           <button class="primary" data-team-action="join" bindtap="join" loading="{{pendingJoin === 'join'}}" disabled="{{busy}}">加入并报名</button>
         </block>
         <form wx:if="{{createTeam}}" class="stack" data-team-action="create" bindsubmit="join">
           <input name="teamName" maxlength="40" placeholder="战队名称" />
           <button class="primary" form-type="submit" loading="{{pendingJoin === 'create'}}" disabled="{{busy}}">创建并报名</button>
         </form>
-      </block>
-    </view>
-    <view wx:if="{{kind === 'events' && activeSection === 'prizes'}}" class="card stack prize-pool-card">
-      <image class="scene-inset" src="/assets/tavern-treasury.jpg" mode="aspectFill" aria-hidden="true" />
-      <view class="prize-pool-total"><text class="heading">{{poolTitle}}</text><text class="prize-pool-amount">{{poolLabel}}</text></view>
-      <text class="muted">{{record.status === 'cancelled' ? '上方为尚未登记退款的追加赞助总额。主办方完成线下退款后登记。' : '赞助只做登记，主办方确认到账后计入奖金池。'}}</text>
-      <view wx:if="{{sponsorError}}" class="stack">
-        <text class="error">赞助记录加载失败</text><button bindtap="load" disabled="{{busy}}">重试</button>
-      </view>
-      <view wx:elif="{{sponsors.length}}" class="prize-list">
-        <view class="heading prize-section-title">赞助记录</view>
-        <view wx:for="{{sponsors}}" wx:key="id" class="prize-row">
-          <view class="prize-row-copy"><text class="prize-row-name">{{item.name}}</text><text class="muted">{{item.statusLabel}}</text></view>
-          <text class="prize-row-amount">{{item.amountLabel}}</text>
-        </view>
-      </view>
-      <text wx:else class="muted">暂无赞助记录。</text>
-    </view>
-    <view wx:if="{{kind === 'events' && activeSection === 'prizes'}}" class="card stack reward-plan-card">
-      <view class="row card-title-row"><text class="heading">奖励分配与发放</text><text wx:if="{{rewardPlan}}" class="status-pill">{{rewardPlan.locked ? '方案已锁定' : '方案未锁定'}}</text></view>
-      <view wx:if="{{prizeLoadError}}" class="stack"><text class="error">{{prizeLoadError}}</text><button bindtap="load" disabled="{{busy}}">重试</button></view>
-      <block wx:elif="{{rewardPlan}}">
-        <text>已分配奖金 {{rewardPlan.allocatedLabel}}。主办方在线下发放，系统登记状态。</text>
-        <text class="muted">{{rewardPlan.locked ? '奖励分配已锁定。' : '比赛开始时自动锁定奖励分配。'}}{{rewardPlan.payouts.length ? '' : '成绩公示后才可登记发放。'}}</text>
-        <view wx:if="{{rewardPlan.items.length}}" class="prize-list">
-          <view class="heading prize-section-title">奖励方案</view>
-          <view wx:for="{{rewardPlan.items}}" wx:key="key" class="prize-row">
-            <view class="prize-row-copy"><text class="prize-row-name">第 {{item.rank}} 名 · {{item.description}}</text><text wx:if="{{item.sponsor}}" class="muted">{{item.sponsor}} 提供</text></view>
-          </view>
-        </view>
-        <text wx:else class="muted">暂无奖励方案。</text>
-        <view wx:if="{{rewardPlan.payouts.length}}" class="prize-list">
-          <view class="heading prize-section-title">发放清单</view>
-          <view wx:for="{{rewardPlan.payouts}}" wx:key="key" class="prize-row">
-            <view class="prize-row-copy"><text class="prize-row-name">第 {{item.rank}} 名 · {{item.name}}</text><text class="muted">{{item.description}}</text></view>
-            <text class="status-pill">{{item.statusLabel}}</text>
-          </view>
-        </view>
       </block>
     </view>
     <view wx:if="{{drawIssue && activeSection === 'schedule'}}" class="card">{{drawIssue}}</view>

@@ -1,0 +1,26 @@
+<button class="trigger {{compact ? 'compact' : ''}} {{decorated ? 'decorated' : ''}}" hover-class="pressed"
+  disabled="{{disabled || !items.length}}" aria-label="{{label}}，{{display || items[value].name || '请选择'}}"
+  aria-expanded="{{expanded}}" bindtap="open">
+  <view wx:if="{{decorated}}" class="layers" aria-hidden="true"><view/><view/><view/></view>
+  <text>{{display || items[value].name || '请选择'}}</text>
+  <view wx:if="{{!disabled && items.length}}" class="arrow" aria-hidden="true"/>
+</button>
+<van-popup show="{{expanded}}" root-portal="{{true}}" position="bottom" z-index="{{3100}}" duration="{{180}}"
+  bind:close="close" custom-style="border-radius:22px 22px 0 0;background:#191b31;color:#fff2dd;">
+  <view class="heading">
+    <text>{{label || '请选择'}}</text>
+    <button class="close" aria-label="关闭选择器" bindtap="close" hover-class="pressed"></button>
+  </view>
+  <scroll-view wx:if="{{expanded}}" scroll-y class="options" style="height:{{items.length*51+22}}px" scroll-into-view="{{anchor}}" aria-role="listbox" aria-label="{{label}}">
+    <view class="rows">
+      <button wx:for="{{items}}" wx:key="index" id="item-{{index}}" class="entry {{value===index?'selected':''}}"
+        aria-role="option" aria-selected="{{value===index}}" disabled="{{item.disabled}}" data-index="{{index}}" bindtap="choose" hover-class="pressed">
+        <view wx:if="{{item.icon==='layers'}}" class="icon" aria-hidden="true"><view class="layers"><view/><view/><view/></view></view>
+        <view wx:elif="{{item.icon==='off'}}" class="icon" aria-hidden="true"><view class="off"/></view>
+        <image wx:elif="{{item.icon}}" class="icon" src="/assets/{{item.icon}}" mode="aspectFit" aria-hidden="true"/>
+        <text>{{item.name}}</text>
+        <view wx:if="{{value===index}}" class="check" aria-hidden="true"/>
+      </button>
+    </view>
+  </scroll-view>
+</van-popup>

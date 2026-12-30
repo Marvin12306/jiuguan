@@ -1,3 +1,4 @@
+const {eventForDisplay}=require("../../event-display");
 const {shareLobby} = require("../../share-card");
 const { copyGameId, request, sessionKey, saveSession, clearSession, signedIn, takePendingRoute,
   carStatus, eventStatus, beijingTime, openRecruitingCar } = require("../../api");
@@ -67,7 +68,14 @@ Page({
         const locked = tab === "cars" && authed ? await request("/cars/mine/locked").catch(() => {lockedError=true; return [];}) : [];
         if (revision !== this.revision) return;
         const statuses = tab === "cars" ? carStatus : eventStatus;
-        const cards=items.map(item => ({ ...item, label:tab==="events"&&item.status==="registration_open"&&item.signupOpensAt&&Date.now()<Date.parse(item.signupOpensAt)?"待报名":statuses[item.status] || item.status, startsLabel:item.instantEvent&&["registration_open","draw_blocked"].includes(item.status)?"满员自动开赛":beijingTime(item.startsAt), fill:Math.min(100,Math.round(100*(item.memberCount ?? item.confirmed)/item.capacity)) }));
+        const cards=items.map(item => ({
+          ...(tab==="events" ? eventForDisplay(item) : item),
+          label:tab==="events" && item.status==="registration_open" && item.signupOpensAt
+            && Date.now()<Date.parse(item.signupOpensAt) ? "待报名" : statuses[item.status] || item.status,
+          startsLabel:item.instantEvent && ["registration_open","draw_blocked"].includes(item.status)
+            ? "满员自动开赛" : beijingTime(item.startsAt),
+          fill:Math.min(100,Math.round(100*(item.memberCount ?? item.confirmed)/item.capacity))
+        }));
         const archived = item => ["results_public","completed"].includes(item.status);
         const eventGroups = tab === "events" ? [
           { title:"待开赛与进行中", items:cards.filter(item=>!archived(item)) },

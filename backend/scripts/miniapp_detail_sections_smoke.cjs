@@ -13,36 +13,27 @@ vm.runInNewContext(fs.readFileSync(path.join(detail, "index.js"), "utf8"), {
   Page: definition => { page = definition; },
   wx: {showToast: () => {}}
 });
-const {availableSections, resolveSection, describeReward, cancelledPoolFen} = moduleShim.exports;
+const {availableSections, resolveSection} = moduleShim.exports;
 
 const base = {
   kind: "events", results: [], showFinalScores: false, liveRanking: null, desks: [], seating: null,
   roundWaiting: false, registrations: [], teams: [], rounds: [], roundSchedule: {}, drawIssue: "",
-  poolFen: null, members: [], canInvite: false, carScores: [], carActions: [], carHistory: []
+  members: [], canInvite: false, carScores: [], carActions: [], carHistory: []
 };
 assert.deepEqual(Array.from(availableSections({...base})), []);
 assert.deepEqual(Array.from(availableSections({...base, registrations: [{}]})), ["roster"]);
 assert.deepEqual(Array.from(availableSections({...base, registrations: [{}], roundSchedule: {1: "2026-12-14T10:00:00Z"}})),
   ["roster", "schedule"]);
-assert.deepEqual(Array.from(availableSections({...base, desks: [{}], poolFen: 25000})), ["play", "prizes"]);
+assert.deepEqual(Array.from(availableSections({...base, desks: [{}], poolFen: 25000})), ["play"]);
 assert.deepEqual(Array.from(availableSections({...base, registrations: [], members: [{}], carScores: [{}], carHistory: [{}], kind: "cars"})),
   ["score", "members", "past"]);
 
 assert.equal(resolveSection({...base, registrations: [{}], activeSection: "roster", beforeDraw: true}, ["roster"]), "roster");
-assert.equal(resolveSection({...base, activeSection: "play", beforeDraw: true}, ["roster", "prizes"]), "roster");
+assert.equal(resolveSection({...base, activeSection: "play", beforeDraw: true}, ["roster", "schedule"]), "roster");
 assert.equal(resolveSection({...base, activeSection: "roster", beforeDraw: false}, ["play", "roster"]), "roster");
 assert.equal(resolveSection({...base, activeSection: "prizes", beforeDraw: false}, ["play", "roster"]), "play");
 assert.equal(resolveSection({...base, kind: "cars", activeSection: "past"}, ["score", "members"]), "score");
 assert.equal(resolveSection({...base, activeSection: "play"}, []), "");
-
-assert.equal(describeReward({kind: "cash", amountFen: 25000}), "¥250");
-assert.equal(describeReward({kind: "goods", goodsName: "冠军徽章", quantity: 2}), "冠军徽章 × 2");
-assert.equal(cancelledPoolFen([
-  {kind: "additional", status: "confirmed", amountFen: 10000},
-  {kind: "additional", status: "pending", amountFen: 20000},
-  {kind: "additional", status: "refunded", amountFen: 30000},
-  {kind: "pool", status: "confirmed", amountFen: 40000}
-]), 10000);
 
 assert.deepEqual(Array.from(standings.carHistoryGroups([
   {roundNo: 1, playerId: "a", displayName: "A", rank: 3, points: 6},
@@ -65,16 +56,13 @@ assert.equal(page.data.activeSection, "roster");
 
 const wxml = fs.readFileSync(path.join(detail, "index.wxml"), "utf8");
 assert.match(wxml, /activeSection === 'play' && \(record\.championTeam\.name \|\| record\.champion\)/);
-assert.match(wxml, /activeSection === 'prizes'/);
+assert.doesNotMatch(wxml, /prizes|赞助|奖金|奖励分配|发放清单|退款/);
 assert.match(wxml, /activeSection === 'past'/);
 assert.match(wxml, /role="tablist"/);
 assert.match(wxml, /aria-selected="\{\{item\.active\}\}"/);
-assert.match(wxml, /奖励分配与发放/);
-assert.match(wxml, /赞助记录/);
-assert.match(wxml, /发放清单/);
 assert.match(wxml, /历史战绩/);
 assert.doesNotMatch(wxml, /id="match-links"|href="#/);
-console.log("PASS: detail sections, defaults, refresh fallback, rewards, cancelled refunds and car history");
+console.log("PASS: detail sections, defaults, refresh fallback, no prize tabs and car history");
 
 const {openScore, filteredRoster, scoreDesk} = moduleShim.exports;
 const roster = [{people:[{number:1,displayName:"AAA#1"},{number:2,displayName:"Sol#53939"}]}];

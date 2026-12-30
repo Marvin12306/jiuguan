@@ -1,3 +1,4 @@
+const {eventTitle}=require("../../event-display");
 const {request,requireLogin,beijingTime,openRecruitingCar}=require("../../api");
 const statuses={pending:"待回应",accepted:"已接受",declined:"已拒绝",expired:"已失效",revoked:"已撤回"};
 
@@ -14,7 +15,7 @@ Page({
         request("/cars/invitations/mine"), request("/events/reserve-invitations/mine")
       ]);
       const items=records.map(invite=>({...invite,actionable:invite.status==="pending",label:statuses[invite.status]||invite.status,startLabel:beijingTime(invite.startsAt)}))
-        .concat(reserves.map(invite=>({...invite,id:"event-"+invite.eventId,carTitle:invite.title,startLabel:"赛事替补",
+        .concat(reserves.map(({title,...invite})=>({...invite,id:"event-"+invite.eventId,carTitle:eventTitle(title,invite.eventId),startLabel:"赛事替补",
           actionable:invite.status==="pending" && invite.available,
           label:invite.status==="pending" && !invite.available ? "已失效" : statuses[invite.status]||invite.status})));
       const groups=[
