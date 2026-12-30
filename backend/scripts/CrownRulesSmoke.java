@@ -19,7 +19,23 @@ public class CrownRulesSmoke {
         return CrownRules.settle(START, before==null ? null : before.reign(),
             table(rank), before==null ? Map.of() : before.updates());
     }
+    static void otherTableDoesNotInheritDefenses(int version) {
+        // A winner with a real earlier defense keeps it, even if another king has ten.
+        var once = play(play(null,1),1).updates().get(1L);
+        for (int count : new int[]{1,5,10}) {
+            var king = new Reign(100,START,count);
+            var other = CrownRules.settle(START.plusSeconds(10),king,table(1),Map.of(),version);
+            check(other.change()==Change.UNCHANGED && other.reign().equals(king));
+            check(other.updates().values().stream().allMatch(p->p.bestDefenses()==0 && p.tiers().get("throne")==0));
+            var again = CrownRules.settle(START.plusSeconds(20),king,table(1),other.updates(),version);
+            check(again.updates().get(1L).bestDefenses()==0 && again.updates().get(1L).topFour()==2);
+            var veteran = CrownRules.settle(START.plusSeconds(30),king,table(1),Map.of(1L,once),version);
+            check(veteran.updates().get(1L).bestDefenses()==1);
+        }
+    }
     public static void main(String[] args) {
+        otherTableDoesNotInheritDefenses(1);
+        otherTableDoesNotInheritDefenses(CrownRules.CURRENT_VERSION);
         Result r = play(null,1);
         check(r.change()==Change.CLAIM && r.updates().get(1L).takeovers()==0);
         check(r.updates().get(1L).tiers().get("throne")==0);

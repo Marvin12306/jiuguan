@@ -453,3 +453,40 @@ assert achievements(original_token)["goldenDriver"] and hosting_board()[0]["game
 sql(f"UPDATE app_users SET status='active' WHERE id={int(captain)}")
 assert not achievements(original_token).get("goldenDriver")
 print("PASS: hosting ties, transfer, legacy flags, hidden and anonymous badges, ineligible users and season reset")
+
+# Keep the reigning player off this table. Neither first place may inherit their two defenses.
+request(ahead+"/disband","POST",token,expected=204)
+other_table = users[1:] + [register(9)]
+car = request("/cars","POST",token,{"title":"跨桌卫冕验收","capacity":8},201)
+car_path = "/cars/"+car["car"]["id"]
+for _, teammate in other_table[1:]:
+    request(car_path+"/join","POST",teammate,expected=204)
+request(car_path+"/recruitment","PUT",token,{"locked":True},204)
+royal = hall(original_token)
+assert royal["mine"] and royal["reign"]["defenses"] == 2
+for i in range(2):
+    if i: advance(other_game)
+    other_game, _ = report_round(other_table[i:] + other_table[:i])
+    request(other_game+"/confirm","POST",token)
+assert hall(original_token) == royal
+winners = [hall(who) for _,who in other_table[:2]]
+assert all(h["progress"]["bestDefenses"] == 0 and h["tiers"]["throne"] == 0 for h in winners)
+
+# Reproduce old snapshots, with one selected medal and one player without a display row.
+sid = int(royal["season"])
+sql(f"""UPDATE crown_progress SET state_json=JSON_SET(state_json,'$.bestDefenses',2)
+    WHERE season_id={sid} AND user_id IN ({int(captain)},{int(other_table[1][0])})""")
+request("/me/crown/display","PUT",token,dict(season=str(sid),main="throne",extras=[],hideCrown=True),204)
+with open(os.path.join(os.path.dirname(__file__), "repair_throne.sql"), encoding="utf-8") as source:
+    repair = source.read()
+assert "ROLLBACK" in sql(repair)
+settings = f"SET @expect_season={sid}, @expect_seq=5, @expect_progress=2, @expect_clear=1;\n"
+assert "ROLLBACK" in sql(settings+"SET @expect_seq=4;\n"+repair)
+assert hall(token)["wear"]["main"] == "throne"
+assert "COMMIT" in sql(settings+repair)
+assert "ROLLBACK" in sql(settings+repair)
+assert hall(original_token) == royal and hall(token)["wear"]["hideCrown"]
+assert hall(token)["wear"].get("main") is None
+for i, (_,who) in enumerate(other_table[:2]):
+    assert hall(who)["progress"] == winners[i]["progress"]
+print("PASS: other tables cannot inherit defenses; guarded repair preserves legitimate progress and privacy")

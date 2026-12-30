@@ -124,9 +124,11 @@ public final class CrownRules {
             next = new Reign(winner, at, 0);
         }
         var updates = new HashMap<Long,Progress>();
+        // UNCHANGED carries another table's reigning king and their defense count.
         ranks.forEach((id,rank) -> updates.put(id,
             progress.getOrDefault(id, Progress.EMPTY).play(rank,
-                rank == 1 && change == Change.TRANSFER, rank == 1 ? next.defenses() : 0)));
+                change == Change.TRANSFER && id == winner,
+                change == Change.DEFEND && id == winner ? next.defenses() : 0)));
         return new Result(next, lapsed, change, Map.copyOf(updates));
     }
 }
