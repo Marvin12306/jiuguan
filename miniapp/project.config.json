@@ -28,6 +28,7 @@
   "simulatorPluginLibVersion": {},
   "packOptions": {
     "ignore": [
+      {"type":"file","value":"assets/tavern-order-king-1.svg"},
       {"type":"file","value":"assets/tavern-order-comeback-1.svg"},
       {"type":"file","value":"assets/tavern-order-comeback-2.svg"},
       {"type":"file","value":"assets/tavern-order-comeback-3.svg"},

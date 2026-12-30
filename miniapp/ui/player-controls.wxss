@@ -11,6 +11,7 @@
   overflow:hidden;background:#1f1b32e8;color:#fff0ce;border:1px solid #aa95bb88
 }
 .order-chip image {width:40rpx;height:40rpx;flex:none}
+.order-chip.sovereign {color:#ffe2a1;background:linear-gradient(110deg,#631722,#28121f 74%);border-color:#ce914b}
 
 .order-theme {position:relative;isolation:isolate;border-radius:14rpx;text-shadow:0 1px 4px #0b0921}
 .realm {position:absolute;inset:1px;z-index:-1;border-radius:inherit;pointer-events:none;overflow:hidden;background:#111024}
@@ -41,7 +42,11 @@
 .realm-level-3 .triptych-art {top:-208.50%}
 .realm-comeback .realm-motes,.realm-kingSlayer .realm-motes,.realm-throne .realm-motes,.realm-runnerUp .realm-motes,.realm-topFour .realm-motes {opacity:.55}
 .realm .realm-motes {position:absolute;inset:0;width:100%;height:100%}
-.realm-king .realm-motes {transform:scaleY(-1)}
+.realm-king {background:linear-gradient(112deg,#301522,#151222 44%,#471420)}
+.realm-king .realm-art {
+  height:139%;top:-16%;left:73%;transform:translateX(-73%);
+  mask-image:linear-gradient(90deg,transparent,#000 24%,#000 86%,transparent);
+}
 .realm-kingSlayer.realm-level-1 .realm-motes {filter:hue-rotate(178deg);transform:rotate(206deg) scale(1.2,3)}
 .realm-kingSlayer.realm-level-3 .realm-motes {transform:rotate(147deg) scale(1.4,3)}
 .realm-throne.realm-level-1 .realm-motes {transform:scaleY(-1);filter:hue-rotate(174deg)}
@@ -49,6 +54,7 @@
 .realm-throne.realm-level-3 .realm-motes {transform:rotate(157deg) scale(1.26,2.6)}
 .realm-runnerUp .realm-motes,.realm-topFour.realm-level-2 .realm-motes {filter:hue-rotate(168deg)}
 .realm::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0b081cde,#100c20af 36%,#15102408 64%,#140f2609 78%,#100c21b0)}
+.realm.realm-king::after {background:linear-gradient(90deg,#160b21e0 8%,#180d22ba 43%,#1d0d1e22 68%,#280d2099)}
 @media (prefers-reduced-motion:no-preference){
   /* Keep the lights moving when a client decodes SVG into a still image. */
   .realm .triptych-light {animation:realm-flare 3.8s ease-in-out infinite alternate}

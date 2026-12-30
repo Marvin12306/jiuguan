@@ -2,7 +2,7 @@ const {decorateBadges,backgroundChoices,badgeNames}=require("../../ui/achievemen
 const {request, requireLogin} = require("../../api");
 const {apiOrigin}=require("../../config");
 const realmNames={
-  king:["加冕之光"],
+  king:["狮心加冕"],
   kingSlayer:["寒锋出鞘","一剑碎冕","日蚀加冕"],
   throne:["月下孤城","紫晶壁垒","永恒王座"],
   comeback:["烬中火羽","赤凤掠水","浴火重生"],
@@ -81,7 +81,8 @@ function crownView(d,page=1) {
       meter:levels.length?crownProgress(d,key,value,goals,tier,d.seasons[index]?.active):null,
       selected:d.seasons[index]?.active && (d.wear.main===key||d.wear.extras.includes(key))};
   });
-  return {...d,page,index,cards,seasonChoices:d.seasons.map(s=>s.name+(s.active?" · 当前":"")),earnedCount:cards.filter(c=>c.tier>0).length,active:d.seasons[index]?.active,seasonName:d.seasons[index]?.name,
+  const [holderName,holderTag]=String(d.reign?.holder||"虚位以待").split(/(?=#\d+$)/);
+  return {...d,page,index,cards,holderName,holderTag:holderTag||"",seasonChoices:d.seasons.map(s=>s.name+(s.active?" · 当前":"")),earnedCount:cards.filter(c=>c.tier>0).length,active:d.seasons[index]?.active,seasonName:d.seasons[index]?.name,
     changes:d.changes.map((c,i)=>({...c,i,label:labels[c.kind]})),
     ranks:Array.from({length:8},(_,i)=>({rank:i+1,on:!!(p.rankMask&(1<<i))}))};
 }
@@ -209,7 +210,8 @@ Page({
     const card=key==="king"?{key,title:"酒馆之王",rule:"王冠无主时，首个有效局的第一名登基。王者在桌时，夺得第一名即可加冕或卫冕。",tier:1,levels:[]}:
       this.data.crown?.cards.find(item=>item.key===key);
     if(!card||card.hidden) return;
-    const panorama=apiOrigin?apiOrigin+"/tavern-realm-"+key+(["comeback","kingSlayer","throne","runnerUp","topFour"].includes(key)?"-atlas":"")+".jpg":"";
+    // Keep the lion and its matching lights together across independent web releases.
+    const panorama=apiOrigin&&key!=="king"?apiOrigin+"/tavern-realm-"+key+(["comeback","kingSlayer","throne","runnerUp","topFour"].includes(key)?"-atlas":"")+".jpg":"";
     this.setData({orderPreview:{...card,effects:realmNames[key],panorama},orderTier:card.tier||1});
   },
   previewTier(e) {

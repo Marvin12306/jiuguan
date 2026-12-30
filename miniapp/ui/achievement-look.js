@@ -27,7 +27,7 @@ function achievementLook(badges,full=false) {
 function backgroundChoices(tiers,preferred,sponsorPlace) {
   const spirit=["","dragon","fox","koi"][sponsorPlace] || "dragon";
   const icons={
-    king:"tavern-order-king-1.svg", runnerUp:"crown-runnerUp-"+(tiers?.runnerUp||1)+".png",
+    king:"crown-king-1.png", runnerUp:"crown-runnerUp-"+(tiers?.runnerUp||1)+".png",
     rollerCoaster:tiers?.rollerCoaster?"tavern-order-rollerCoaster-1.svg":"tavern-order-secret-1.svg",
     allRanks:"tavern-order-allRanks-1.svg", goldenDriver:"crown-treasure-driver.png",
     sponsor:"crown-treasure-"+spirit+".png"

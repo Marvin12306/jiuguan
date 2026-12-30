@@ -4,7 +4,7 @@
   <view wx:if="{{achievementCenter}}" class="card wear-panel">
     <image class="wear-art" src="/assets/tavern-orrery.jpg" mode="aspectFill" aria-hidden="true" />
     <view class="wear-heading"><text>成就中心</text><text class="wear-season">{{achievementCenter.activeSeason || '赛季前累计'}}</text></view>
-    <view class="wear-preview {{achievementCenter.preview.theme}}" aria-label="佩戴预览">
+    <view class="wear-preview {{achievementCenter.preview.theme}} {{achievementCenter.preview.scene==='king'?'wear-king':''}}" aria-label="佩戴预览">
       <template is="achievementBackdrop" data="{{badges:achievementCenter.preview}}" />
       <view class="wear-player">
         <view class="wear-name"><text>{{displayName || '我'}}</text><template is="nameOrnaments" data="{{badges:achievementCenter.preview}}" /></view>
@@ -59,20 +59,21 @@
       <tavern-select class="crown-season" label="查看赛季" compact disabled="{{crownBusy || achievementSaving}}"
         range="{{crown.seasonChoices}}" value="{{crown.index}}" bind:change="browseCrown"/>
     </view>
-    <view class="dynasty">
+    <view class="dynasty stone-king">
       <template is="orderRealm" data="{{scene:'king',level:3}}"/>
       <view class="order-zoom order-lit" aria-role="button" aria-label="查看酒馆之王徽章" bindtap="previewOrder" data-key="king">
-        <image class="dynasty-art" src="/assets/tavern-order-king-1.svg" mode="aspectFit" aria-hidden="true"/><text class="order-plus">＋</text>
+        <template is="orderInsignia" data="{{symbol:'king',rank:1,large:true}}"/><text class="order-plus">＋</text>
       </view>
       <view class="reign">
         <text class="reign-label">{{crown.active?'现任酒馆之王':'赛季结束时'}}</text>
-        <view class="heading">{{crown.reign.holder || '虚位以待'}}</view>
-        <view wx:if="{{crown.reign.holder}}" class="reign-time">
-          <text>{{crown.reign.since}} 登基</text><text>卫冕 {{crown.reign.defenses}} 次</text>
-          <text wx:if="{{crown.active}}">{{crown.reign.expires}} 到期</text>
-        </view>
-        <view wx:else class="muted">{{crown.active?'下一场有效对局的第一名将获得王冠':'赛季结束时王冠无主'}}</view>
+        <view class="heading">{{crown.holderName}}<text wx:if="{{crown.holderTag}}">{{crown.holderTag}}</text></view>
       </view>
+      <view wx:if="{{crown.reign.holder}}" class="reign-time">
+        <view>登基<text>{{crown.reign.since}}</text></view>
+        <view>卫冕<text>{{crown.reign.defenses}} 次</text></view>
+        <view wx:if="{{crown.active}}">到期<text>{{crown.reign.expires}}</text></view>
+      </view>
+      <view wx:else class="reign-time">{{crown.active?'下一场有效对局的第一名将获得王冠':'赛季结束时王冠无主'}}</view>
     </view>
     <view class="row crown-tools">
       <button class="award-guide" data-key="crown" bindtap="toggleGuide" aria-expanded="{{openGuide==='crown'}}">{{openGuide==='crown'?'−':'＋'}} 王冠规则</button>

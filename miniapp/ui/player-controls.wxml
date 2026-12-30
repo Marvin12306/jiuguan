@@ -23,7 +23,7 @@
   </view>
 </template>
 <template name="orderInsignia">
-  <block wx:if="{{symbol==='comeback'||symbol==='throne'||symbol==='runnerUp'||symbol==='kingSlayer'||symbol==='topFour'}}">
+  <block wx:if="{{symbol==='king'||symbol==='comeback'||symbol==='throne'||symbol==='runnerUp'||symbol==='kingSlayer'||symbol==='topFour'}}">
     <image aria-hidden="true" mode="aspectFit" class="{{large?'dynasty-art':''}}" src="/assets/crown-{{symbol}}-{{rank}}.png"/>
     <image wx:if="{{large && rank}}" aria-hidden="true" mode="aspectFit" class="relic-light" src="/assets/crown-{{symbol}}-{{rank}}.png"/>
   </block>
@@ -34,7 +34,7 @@
     <template is="streakEmblem" data="{{kind:award.key,tier:award.level}}" /><text>{{award.title}}</text>
   </view>
   <view wx:elif="{{award.key==='goldenDriver'}}" class="worn-badge achievement-badge driver"><template is="driverEmblem" /><text>{{award.title}}</text></view>
-  <view wx:else class="worn-badge tag order-chip"><template is="orderInsignia" data="{{symbol:award.key,rank:award.level}}"/><text>{{award.title}}</text></view>
+  <view wx:else class="worn-badge tag order-chip {{award.key==='king'?'sovereign':''}}"><template is="orderInsignia" data="{{symbol:award.key,rank:award.level}}"/><text>{{award.title}}</text></view>
 </template>
 <template name="achievementBadges">
   <template wx:for="{{badges.shown}}" wx:for-item="award" wx:key="key" is="achievementBadge" data="{{award:award}}" />
@@ -72,7 +72,7 @@
       <image wx:if="{{level>=2 && scene!=='king' && scene!=='rollerCoaster' && scene!=='allRanks'}}" class="realm-art realm-aura" mode="heightFix" src="/assets/tavern-realm-{{scene}}-2.svg"/>
       <image wx:if="{{level===3}}" class="realm-art realm-zenith" mode="heightFix" src="/assets/tavern-realm-{{scene}}-3.svg"/>
     </block>
-    <image class="realm-motes" mode="scaleToFill" src="/assets/crown-drift-rise.png"/>
+    <image wx:if="{{scene!=='king'}}" class="realm-motes" mode="scaleToFill" src="/assets/crown-drift-rise.png"/>
   </view>
 </template>
 <template name="achievementBackdrop">

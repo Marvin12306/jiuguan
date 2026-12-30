@@ -112,6 +112,14 @@
 .wear-name { min-width:0; font-size:14px; font-weight:700; overflow-wrap:anywhere; color:#fff6e2; }
 .wear-player .wear-status { font-weight:600; font-size:13px; background:#18142bc7; border-radius:12rpx; padding:0 10rpx; }
 .wear-items { flex-wrap:wrap; gap:5px; margin-top:7px; }
+.wear-king .wear-items,.wear-king .wear-player {max-width:68%;justify-content:flex-start}
+.wear-king .realm .realm-art {height:104%;top:-1.64%;left:52%;transform:translateX(-52%)}
+@media(max-width:360px) {
+  .wear-king .realm .realm-art {left:60%;transform:translateX(-60%)}
+}
+@media(min-width:601px) {
+  .wear-king .realm .realm-art {height:114%;top:-5.74%;left:83%;transform:translateX(-83%)}
+}
 .screen button.appearance-summary {
   width:100%; margin:8rpx 0 0; padding:0; min-height:44px; justify-content:space-between; gap:16rpx;
   text-align:left; background:transparent; border:0; box-shadow:none; font-weight:400; white-space:normal;
@@ -209,12 +217,22 @@
 .screen .crown-tools button.award-guide { margin:0; width:auto; }
 .crown-tools label { min-height:44px; }
 .reign { min-width:0; }
-.reign-label { font-size:14px; color:#ffda93; }
-.reign .heading { margin:6rpx 0; color:#ffe5aa; }
-.reign-time { display:flex; flex-wrap:wrap; gap:0 16rpx; font-size:13px; line-height:1.55; color:#e1dae9; }
-.reign-time text { white-space:nowrap; }
+.reign-label { font-size:13px; color:#ffda93; letter-spacing:.02em; }
+.reign .heading { margin:4rpx 0 0; font-size:19px; line-height:1.3; color:#fff1ce; }
+.reign .heading text {display:block;font-size:13px;line-height:1.4;font-weight:600;color:#efccbb}
+.reign-time {
+  grid-column:1/-1;display:flex;justify-content:center;text-align:center;line-height:1.5;font-size:12px;
+  border-top:1px solid #ffce8a40;padding-top:7px;color:#e7c99e;font-variant-numeric:tabular-nums;word-break:normal;
+}
+.reign-time view {flex:1 1 auto;min-width:0;padding:0 3px}
+.reign-time view+view {border-left:1px solid #ffcf8f40}
+.reign-time text {display:block;font-size:clamp(12px,26rpx,14px);font-weight:600;color:#fff4eb}
 .order-selected { margin-left:14rpx; background:#513426; color:#ffe4ae; border:1px solid #b9824f; border-radius:10rpx; padding:2rpx 10rpx; font-size:12px; }
-.dynasty {display:flex;align-items:center;gap:20rpx;padding:22rpx;background:linear-gradient(125deg,#533327,#1b1931);border:1px solid #905827;border-radius:26rpx;word-break:break-all}
+.dynasty {
+  display:grid;grid-template-columns:auto minmax(0,1fr) 30%;align-items:center;gap:10px;padding:14px 12px 10px;
+  background:#271523;border:1px solid #eeaf5c8c;border-radius:16px;word-break:break-all;
+}
+.dynasty .order-zoom {width:clamp(58px,134rpx,80px);height:clamp(58px,134rpx,80px)}
 
 .dynasty-card {padding:22rpx;display:flex;flex-direction:column;gap:12rpx;border-radius:20rpx;background:#ffffff09}
 .dynasty-ranks {display:flex;gap:6rpx}
@@ -285,13 +303,21 @@
 @media (prefers-reduced-motion:reduce){.order-lit .dynasty-art,.order-lit::after {animation:none}.order-lit::after {opacity:0}}
 
 .dynasty,.dynasty-card,.order-sample {position:relative;isolation:isolate;text-shadow:0 1px 4px #08081a}
-.dynasty .realm {opacity:.66}
-.dynasty .realm::after {background:linear-gradient(90deg,#200f1e80,#200d1dd9 39%,#160e2099)}
+.dynasty .realm {inset:0}
+.dynasty .realm .realm-art {height:103%;top:-1.23%;left:50%;transform:translateX(-50%)}
+.dynasty .realm::after {
+  background:linear-gradient(0deg,#110c1ced 3%,#180b1ee0 29%,transparent 53%),
+    linear-gradient(90deg,#180d1a72,#180c20ab 40%,transparent 75%);
+}
 .dynasty-card .realm {height:222rpx;max-height:126px;opacity:.86;mask-image:linear-gradient(#000 26%,#000a 60%,transparent)}
 .order-viewer .order-gilt {position:absolute;inset:-23%;width:146%;height:146%;opacity:.84}
 .order-sample {display:flex;align-items:center;height:38vw;min-height:120px;max-height:168px;border-radius:16px;overflow:hidden;margin:14px 0 10px;border:1px solid #ffe5ad50}
 .order-sample .realm .realm-art {left:73%;transform:translateX(-73%)}
 .order-sample .realm::after {background:linear-gradient(90deg,#0e0e2794,transparent 54%);box-shadow:inset 0 -12px 24px #100d214d}
+.stone-king .order-sample .realm-art {height:106%;top:-2.46%;left:70%;transform:translateX(-70%)}
+.stone-king .order-sample .realm::after {background:radial-gradient(ellipse 30% 85% at 19% 54%,#300b1da8,transparent)}
+.stone-king .order-portrait .order-gilt {width:131%;height:131%;inset:-15.5%;animation:none;opacity:.56}
+.order-viewer.stone-king {background:radial-gradient(ellipse at 60% 0%,#57212b,transparent 63%),#191424}
 .stone-topFour .order-sample {height:26vw;min-height:84px;max-height:142px}
 .stone-topFour .order-sample .order-portrait {width:17vw;height:17vw;max-width:100px;max-height:100px;margin-left:3%}
 .stone-topFour .order-sample .realm::after {background:radial-gradient(ellipse 27% 77% at 14% 50%,#021b1de8 12%,#042123af 46%,transparent 94%)}
@@ -325,7 +351,7 @@
   87%,100% {mask-position:100% 0%;opacity:0}
 }
 @media (prefers-reduced-motion:no-preference) {
-  .stone-kingSlayer .order-lit .dynasty-art,.stone-throne .order-lit .dynasty-art,
+  .stone-king .order-lit .dynasty-art,.stone-kingSlayer .order-lit .dynasty-art,.stone-throne .order-lit .dynasty-art,
   .stone-runnerUp .order-lit .dynasty-art,.stone-topFour .order-lit .dynasty-art,.stone-comeback .order-lit .dynasty-art {animation:dynasty-glow 4.5s ease-in-out infinite}
   .order-lit .relic-light {
     display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
@@ -337,6 +363,19 @@
     mask:linear-gradient(var(--blade-angle),transparent 42%,#0005 48%,black 50%,#0005 52%,transparent 58%) 0 100% / 255% 255% no-repeat;
     animation:dynasty-glow 4.5s ease-in-out infinite,relicBlade 4.5s ease-in-out infinite;
   }
+  .stone-king .order-lit .relic-light {
+    mask:linear-gradient(112deg,transparent 40%,#0005 46%,#000b 49%,#0003 51%,#0006 52%,transparent 58%) 110% 50% / 300% 100% no-repeat;
+    animation:dynasty-glow 4.5s ease-in-out infinite,royal-polish 4.5s ease-in-out infinite;
+  }
+  .stone-king .order-lit::after {
+    left:53%;top:50%;width:30%;height:30%;margin:-15%;background:#fffde5;
+    animation:beaconRay 4.5s ease-in-out infinite;
+  }
+}
+@keyframes royal-polish {
+  0%,56% {mask-position:110% 50%;opacity:0}
+  68%,75% {opacity:1}
+  85%,100% {mask-position:-10% 50%;opacity:0}
 }
 @keyframes metal-shine {0%,54%,92%,100%{filter:drop-shadow(0 5rpx 6rpx #0a00189e)}72%{filter:drop-shadow(0 0 14rpx var(--stone)) brightness(1.16)}}
 .screen .award-nav {margin-bottom:20rpx;display:flex;gap:6rpx;padding:8rpx;background:#161327ed;border:1px solid #ffddac33;border-radius:26rpx}

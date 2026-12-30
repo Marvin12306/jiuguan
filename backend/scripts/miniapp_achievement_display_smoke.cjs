@@ -115,12 +115,14 @@ page.setData = patch => Object.assign(page.data, patch);
   hall={
     enabled:true,season:"7",seasons:[{id:"7",name:"S1",active:true}],mine:true,
     progress:{takeovers:0,bestDefenses:5,comebacks:0,topFour:2,bestTopFour:4,seconds:0,bestSeconds:2,rankMask:9},
-    tiers:{throne:2,runnerUp:1},goals:{throne:[1,5,10]},reign:{defenses:2},changes:[],
+    tiers:{throne:2,runnerUp:1},goals:{throne:[1,5,10]},reign:{defenses:2,holder:"星夜旅人#2026"},changes:[],
     badge:{king:false,main:"throne",medals:{throne:2,runnerUp:1}},wear:{season:"7",hideCrown:true,main:"throne",extras:["runnerUp"]}
   };
   page.data.section="";
   await page.loadAchievementCenter();
   assert.equal(page.data.section,"crown");
+  assert.equal(page.data.crown.holderName,"星夜旅人");
+  assert.equal(page.data.crown.holderTag,"#2026");
   const beforePreview=calls.length;
   const chosen=page.data.achievementCenter;
   const tierEvent=(key,tier)=>({currentTarget:{dataset:{key,tier}}});
@@ -173,7 +175,14 @@ page.setData = patch => Object.assign(page.data, patch);
     page.closeOrder();
   }
   page.previewOrder(tierEvent("king"));
-  assert.equal(page.data.orderPreview.effects[0],"加冕之光");
+  assert.equal(page.data.orderPreview.effects[0],"狮心加冕");
+  assert.equal(page.data.orderPreview.panorama,"");
+  const icon=look.backgroundChoices({},"king").find(item=>item.key==="king").icon;
+  assert.equal(icon,"crown-king-1.png");
+  for(const asset of [icon,"tavern-realm-king.jpg","tavern-realm-king-3.svg"]) {
+    assert(fs.existsSync(path.join(centerPath,"../../assets",asset)));
+    assert(!require("../../miniapp/project.config.json").packOptions.ignore.some(item=>item.value==="assets/"+asset));
+  }
   assert.equal(page.data.orderTier,1);
   page.closeOrder();
   assert.equal(page.data.achievementCenter,chosen);
