@@ -9,7 +9,7 @@
     <view class="row invite-heading"><text class="heading">{{group.title}}</text><text class="muted">{{group.items.length}} 条</text></view>
     <view wx:for="{{group.items}}" wx:key="id" class="card stack invite-card {{item.actionable ? 'invite-pending' : ''}}">
       <view class="row card-title-row"><text class="record-title">{{item.carTitle}}</text><text class="status-pill">{{item.label}}</text></view>
-      <view class="row invite-meta"><text class="muted">邀请人 {{item.inviter}}</text><text class="muted">{{item.startLabel}}</text></view>
+      <view class="row invite-meta"><text class="muted">{{item.status === 'added' ? '添加人' : '邀请人'}} {{item.inviter}}</text><text class="muted">{{item.startLabel}}</text></view>
       <view wx:if="{{item.actionable}}" class="action-grid">
         <button data-id="{{item.id}}" data-decision="decline" disabled="{{!!actionId || busy}}" bindtap="respond">拒绝</button>
         <button class="primary" data-id="{{item.id}}" data-decision="accept" disabled="{{!!actionId || busy}}" bindtap="respond">{{item.eventId ? '接受并加入候补' : '接受并上车'}}</button>

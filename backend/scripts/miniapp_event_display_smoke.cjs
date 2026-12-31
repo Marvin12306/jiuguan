@@ -36,7 +36,7 @@ function loadPage(name) {
   vm.runInNewContext(fs.readFileSync(filename,"utf8"),{
     Page:definition=>{page=definition;},
     wx:{getStorageSync:()=>true, setNavigationBarTitle:()=>{}, showToast:()=>{}},
-    require:id=>id==="../../api" ? api : id.includes("vant/dialog") ? {default:{}} : localRequire(id)
+    require:id=>id==="../../api" ? api : id.includes("vant/dialog") ? {default:{confirm:async()=>true}} : localRequire(id)
   },{filename});
   page.setData=patch=>Object.assign(page.data,patch);
   return page;
@@ -79,14 +79,79 @@ function check(data) {
     if(status!=="cancelled")assert.equal(share.path,"/pages/detail/index?type=events&id=42");
   }
 
+  Object.assign(event,{status:"draw_blocked",capacity:32,confirmed:30,teamMode:"free",teamSize:2});
+  const entry=routes["/events/42"];
+  Object.assign(entry,{reserveSignupOpen:true,editVersion:"v2",
+    cutoffPlan:{tables:3,players:24,toWaitlist:["候补#1234"],snapshot:"v1"}});
+  assert(await detail.load(),detail.data.error);
+  assert.equal(detail.data.button,"报名替补");
+  assert.equal(detail.data.teamSignup,false);
+  assert.equal(detail.data.cutoffPlan.tables,3);
+  await detail.join({currentTarget:{dataset:{}}});
+  assert.equal(detail.data.reserveNotice,true);
+  assert.equal(detail.data.showRegistrationNotice,true);
+  entry.myRegistration="waitlisted";
+  routes["/events/42/reserve-registration"]={status:"waitlisted"};
+  await detail.confirmRegistrationNotice();
+  assert(calls.includes("/events/42/reserve-registration"));
+  assert.equal(detail.data.button,"");
+  routes["/events/42/confirm-reduction?snapshot=v1"]={};
+  await detail.confirmReduction();
+  assert(calls.includes("/events/42/confirm-reduction?snapshot=v1"));
+  routes["/events/42/extend-signup"]={};
+  detail.toggleExtension();
+  assert.equal(detail.data.extending,true);
+  await detail.extendSignup();
+  assert(calls.includes("/events/42/extend-signup"));
+  check(detail.data);
+  for(const status of ["removed","confirmed"]) {
+    entry.myRegistration=status;
+    assert(await detail.load());
+    assert.equal(detail.data.button,"");
+  }
+  Object.assign(entry,{myRegistration:null,cutoffPlan:null,reserveSignupOpen:false});
+  event.status="running";
+  assert(await detail.load());
+  assert.equal(detail.data.button,"");
+  assert.equal(detail.data.extending,false);
+  assert(!calls.includes("/events/42/registration"));
+  console.log("PASS: reserve signup, host confirmation, extension and closed window");
+
+  const candidate={playerId:"9007199254740997",gameId:"旅人#2026"};
+  const searchUrl="/events/42/reserve-candidates?q="+encodeURIComponent(candidate.gameId);
+  detail.reserveQueryChanged({detail:{value:candidate.gameId}});
+  await detail.searchReserves();
+  assert(!calls.includes(searchUrl));
+  entry.canAddReserve=true;
+  assert(await detail.load());
+  detail.toggleReserves();
+  assert(detail.data.reserveExpanded);
+  routes[searchUrl]=[candidate];
+  detail.reserveQueryChanged({detail:{value:candidate.gameId}});
+  await detail.searchReserves();
+  assert.equal(detail.data.reserveCandidates[0].gameId,candidate.gameId);
+  detail.reserveQueryChanged({detail:{value:"另一个人"}});
+  assert.equal(detail.data.reserveCandidates.length,0);
+  detail.reserveQueryChanged({detail:{value:candidate.gameId}});
+  await detail.searchReserves();
+  routes["/events/42/reserves"]={};
+  const tap={currentTarget:{dataset:{id:candidate.playerId}}};
+  await Promise.all([detail.addReserve(tap),detail.addReserve(tap)]);
+  assert.equal(calls.filter(url=>url==="/events/42/reserves").length,1);
+  assert.equal(detail.data.reserveExpanded,false);
+  check(detail.data);
+  console.log("PASS: organizer search, stale result removal and direct addition without duplicate taps");
   const history=loadPage("records");
   history.onLoad({type:"events"});
   await history.load();
   assert.equal(history.data.items[0].title,"奶茶赛");
   check(history.data);
+  routes["/events/reserve-invitations/mine"][0].status="added";
   const invites=loadPage("invitations");
   await invites.load();
   assert.equal(invites.data.items[0].carTitle,"奶茶赛");
+  assert.equal(invites.data.items[0].actionable,false);
+  assert.equal(invites.data.items[0].label,"管理方添加");
   check(invites.data);
   const templates=loadPage("event-form");
   await templates.loadRules();

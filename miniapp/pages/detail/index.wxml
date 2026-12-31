@@ -61,12 +61,35 @@
       <text wx:if="{{automaticallyDisbanded}}" class="muted">招募未满且连续 30 分钟无成员变动，车队已自动解散。</text>
       <text wx:if="{{registrationPending}}" class="muted">报名开始 {{signupOpenLabel}}</text>
       <text wx:if="{{signupLabel}}" class="muted">报名截止 {{signupLabel}}（北京时间）</text>
+      <text wx:if="{{reserveOpen}}" class="muted">正式报名已截止，开赛前可报名替补。请等候补位通知。</text>
       <button wx:if="{{registrationPending}}" class="compact" bindtap="load" disabled="{{busy}}">刷新报名状态</button>
       <text wx:if="{{record.notes || record.instructions}}">{{record.notes || record.instructions}}</text>
       <view wx:if="{{button || shareable}}" class="detail-actions">
         <button wx:if="{{button}}" class="primary detail-main-action" bindtap="join" loading="{{pendingJoin === 'direct'}}" disabled="{{busy}}">{{button}}</button>
         <button wx:if="{{shareable}}" open-type="share" disabled="{{busy}}">{{canShare ? (kind === 'events' ? '分享参赛邀请' : '分享上车邀请') : '分享详情'}}</button>
       </view>
+    </view>
+    <view wx:if="{{cutoffPlan}}" class="card stack">
+      <view class="heading">报名已截止 · 已报 {{record.confirmed}} / {{record.capacity}} 人</view>
+      <text wx:if="{{cutoffPlan.issue}}">{{cutoffPlan.issue}}</text>
+      <block wx:else>
+        <text>建议开 {{cutoffPlan.tables}} 桌，每桌 8 人，共 {{cutoffPlan.players}} 人参赛。</text>
+        <text class="muted">{{record.teamMode === 'free' ? '按战队满员时间排序，未满队的选手转入候补。' : '按报名时间先后保留正式席位。'}}开赛时间和晋级规则不变。</text>
+        <view wx:if="{{cutoffPlan.toWaitlist.length}}" class="stack">
+          <text>将转为候补的选手（{{cutoffPlan.toWaitlist.length}} 人）</text>
+          <text wx:for="{{cutoffPlan.toWaitlist}}" wx:key="*this" class="muted">{{item}}</text>
+        </view>
+        <button wx:if="{{!extending}}" class="primary" disabled="{{busy}}" bindtap="confirmReduction">确认按 {{cutoffPlan.tables}} 桌分组</button>
+      </block>
+      <button bindtap="toggleExtension" disabled="{{busy}}">{{extending ? '取消延期' : '延长报名'}}</button>
+      <block wx:if="{{extending}}">
+        <text>新报名截止时间（北京时间，分钟为 5 的倍数）</text>
+        <view class="detail-actions">
+          <picker mode="date" value="{{extendDay}}" start="{{firstDay}}" end="{{lastDay}}" bindchange="setExtendDay"><button disabled="{{busy}}">{{extendDay}}</button></picker>
+          <picker mode="time" value="{{extendTime}}" bindchange="setExtendTime"><button disabled="{{busy}}">{{extendTime}}</button></picker>
+        </view>
+        <button class="primary" disabled="{{busy}}" bindtap="extendSignup">确认延长报名</button>
+      </block>
     </view>
     <view wx:if="{{reminderHint && !reminder.kind && !reminderError}}" class="reminder-note">{{reminderHint}}</view>
     <view wx:elif="{{reminder.kind || reminderError}}" class="card stack reminder-card">
@@ -205,6 +228,22 @@
         <text class="heading">报名名单</text>
         <text class="status-pill">候补 {{record.waiting}} 人</text>
       </view>
+      <button wx:if="{{canAddReserve}}" class="compact" bindtap="toggleReserves">{{reserveExpanded ? '收起替补搜索' : '添加赛事替补'}}</button>
+      <view wx:if="{{canAddReserve && reserveExpanded}}" class="stack reserve-box">
+        <text class="muted">确认后直接加入候补名单，无需选手接受。晋级轮优先按成绩顺延淘汰选手。</text>
+        <view class="reserve-row">
+          <input maxlength="100" placeholder="昵称或战网 ID" aria-label="搜索替补选手" value="{{reserveQuery}}"
+            confirm-type="search" bindinput="reserveQueryChanged" bindconfirm="searchReserves" disabled="{{!!reserveSending}}" />
+          <button class="compact primary" loading="{{reserveSearching}}" disabled="{{reserveSearching || !!reserveSending}}" bindtap="searchReserves">搜索</button>
+        </view>
+        <text wx:if="{{reserveError}}" class="error">{{reserveError}}</text>
+        <text wx:if="{{reserveHint}}" class="muted">{{reserveHint}}</text>
+        <view class="reserve-row" wx:for="{{reserveCandidates}}" wx:key="playerId">
+          <text>{{item.gameId}}</text>
+          <button class="compact" data-id="{{item.playerId}}" bindtap="addReserve" disabled="{{busy || !!reserveSending}}"
+            loading="{{reserveSending === item.playerId}}" aria-label="将 {{item.gameId}} 加入替补">加入替补</button>
+        </view>
+      </view>
       <view class="row signup-search">
         <input placeholder="搜索昵称或战网 ID" aria-label="搜索报名选手" value="{{rosterQuery}}" bindinput="searchRoster" />
         <button wx:if="{{hasRegistration}}" class="compact" bindtap="findMySeat">定位我</button>
@@ -268,15 +307,6 @@
           class="compact" bindtap="chooseEventTable" disabled="{{busy}}" data-stage="{{seating.stage}}" data-table="{{item.number}}">选这桌</button>
       </view>
       <button wx:if="{{seating.canFill}}" class="compact" bindtap="fillEventTables" disabled="{{busy}}" data-stage="{{seating.stage}}">系统补齐未选座位</button>
-    </view>
-    <view wx:if="{{canInviteReserve && activeSection === 'roster'}}" class="card stack">
-      <view class="heading">邀请赛事替补</view>
-      <text class="muted">玩家接受后进入候补名单。晋级轮优先从淘汰选手中顺延。</text>
-      <form class="stack" bindsubmit="sendReserveInvitation">
-        <input name="gameId" maxlength="100" placeholder="输入战网 ID，例如旅人#2026" value="{{reserveGameId}}" bindinput="reserveIdChanged" />
-        <text wx:if="{{reserveError}}" class="error">{{reserveError}}</text>
-        <button class="primary" form-type="submit" loading="{{reserveSending}}" disabled="{{reserveSending}}">发送替补邀请</button>
-      </form>
     </view>
     <view wx:if="{{roundSchedule.length && activeSection === 'schedule'}}" class="card stack">
       <view class="heading">各轮开赛时间</view>
@@ -362,14 +392,14 @@
     </view>
     <button bindtap="load" disabled="{{busy}}">刷新详情</button>
   </block>
-  <van-dialog show="{{showRegistrationNotice}}" title="报名须知" use-slot show-cancel-button
-    cancel-button-text="取消" confirm-button-text="同意并报名" close-on-click-overlay="{{false}}"
+  <van-dialog show="{{showRegistrationNotice}}" title="{{reserveNotice ? '替补报名须知' : '报名须知'}}" use-slot show-cancel-button
+    cancel-button-text="取消" confirm-button-text="{{reserveNotice ? '同意并报名替补' : '同意并报名'}}" close-on-click-overlay="{{false}}"
     cancel-button-color="#ebdbe5" confirm-button-color="#ffdb9d" width="88%"
     custom-style="max-width:420px;color:#fff1df;--dialog-border-radius:18px;--dialog-background-color:#292031;--dialog-button-height:48px;--button-default-background-color:#302436;--button-default-border-color:#61485c;"
     bind:confirm="confirmRegistrationNotice" bind:cancel="cancelRegistrationNotice">
     <scroll-view scroll-y class="registration-notice-body" aria-label="报名须知正文">
       <view class="registration-notice-content">
-        <view>{{registrationNotice.intro}}</view>
+        <view>{{reserveNotice ? '正式报名已截止。本次仅加入候补名单，有空位时按顺序补位，确认入座后再参赛。' : registrationNotice.intro}}</view>
         <view wx:for="{{registrationNotice.sections}}" wx:key="title" class="registration-notice-section">
           <view class="registration-notice-heading">{{index + 1}}. {{item.title}}</view>
           <rich-text wx:for="{{item.paragraphs}}" wx:for-item="paragraph" wx:key="*this"

@@ -1,6 +1,6 @@
 const {eventTitle}=require("../../event-display");
 const {request,requireLogin,beijingTime,openRecruitingCar}=require("../../api");
-const statuses={pending:"待回应",accepted:"已接受",declined:"已拒绝",expired:"已失效",revoked:"已撤回"};
+const statuses={pending:"待回应",accepted:"已接受",added:"管理方添加",declined:"已拒绝",expired:"已失效",revoked:"已撤回"};
 
 Page({
   data:{items:[],groups:[],busy:false,error:"",actionId:""},

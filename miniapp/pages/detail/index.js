@@ -51,7 +51,7 @@ function filteredRoster(groups, search = "") {
 const registrationNotice = {
   "intro": "请在报名之前阅读以下须知，确认能按赛程参赛后再报名。",
   "sections": [
-    {"title": "正式报名与候补", "paragraphs": ["提交报名后，请查看页面显示的是「已报名」还是「候补中」。候补选手请留意赛事页面和群内通知，确认补位后再按通知入桌。"]},
+    {"title": "正式报名与候补", "paragraphs": ["提交后请核对「已报名」或「候补中」。定时赛截止时未满员，主办方可延长报名或确认按每桌 8 人分组。确认缩桌时按报名顺序保留席位，自由组队按满队顺序保留完整战队，其余选手转为候补。","正式报名截止后至开赛前仍可报名替补。请留意赛事页和群内通知，确认补位后再入桌。"]},
     {"title": "赛程与分桌", "paragraphs": ["报名截止时间、开赛时间和赛制以赛事详情页为准。分桌公布后，请查看自己的轮次和桌号，提前上线联系同桌。对局局数、积分、晋级人数及同分判定按本场赛制执行。"]},
     {"title": "弃权与比赛纪律", "paragraphs": [
       "<strong>如临时无法参赛，请尽早在赛事页提交弃权，或联系主办方。已分桌后需要换人，由主办方安排补位，请勿私下换人。</strong>",
@@ -232,9 +232,11 @@ Page({
       const joined = isCar ? !!myMembership :
         ["confirmed","waitlisted"].includes(detail.myRegistration);
       const pending = !isCar && record.status==="registration_open" && record.signupOpensAt && Date.now()<Date.parse(record.signupOpensAt);
-      const eventOpen=!isCar && record.status==="registration_open" && !pending && Date.now()<Date.parse(record.signupClosesAt);
+      const reserveOpen=!isCar && detail.reserveSignupOpen===true;
+      const eventOpen=!isCar && !reserveOpen && record.status==="registration_open" && !pending && Date.now()<Date.parse(record.signupClosesAt);
+      const canReserve=reserveOpen && !joined && detail.myRegistration!=="removed";
       const canJoin = isCar ? record.status === "recruiting" && !joined && record.memberCount < record.capacity :
-        eventOpen && !joined;
+        eventOpen && !joined && detail.myRegistration!=="removed";
       const captain=isCar && record.captainId===me?.id;
       const captainOnBoard=captain&&joined;
       const round=detail.currentRound;
@@ -293,7 +295,9 @@ Page({
       const nextData = {
         myMembership, carVersion:detail.carVersion || "",
         scorecardVersion:detail.scorecardVersion||"",withdrawalVersion:detail.withdrawalVersion||"",
-        registrationStatus:detail.myRegistration||"",
+        registrationStatus:detail.myRegistration||"", reserveOpen, canReserve,
+        cutoffPlan:detail.cutoffPlan||null, editVersion:detail.editVersion||"",
+        ...(detail.cutoffPlan && this.data.editVersion===detail.editVersion ? {} : {extending:false}),
         ...(tableChanged || (isCar && round?.id !== this.data.round?.id) ?{selectedRow:"",rankError:""}:{}),
         achievementBadges, achievementThemes, carScores,carActions:carActions.filter(a=>a.key!=="leave"),
         leaveAction:carActions.find(a=>a.key==="leave")||null,
@@ -352,7 +356,8 @@ Page({
             .sort((a,b)=>Number(b.mine)-Number(a.mine))
         })), drawIssue:detail.drawIssue || "",
         seating:detail.seating || null,
-        canInviteReserve:!isCar && !!detail.reserveInvitationsOpen && !!board?.organizer,
+        canAddReserve:!isCar && !!detail.canAddReserve,
+        ...(!detail.canAddReserve ? {reserveExpanded:false,reserveCandidates:[],reserveQuery:"",reserveHint:"",reserveError:""} : {}),
         roundSchedule:Object.entries(detail.roundStartsAt || {}).map(([number, time]) => ({number, time:beijingTime(time)})),
         roundWaiting:!!board?.waitingForRound,
         currentRoundStart:board?.roundStartsAt ? beijingTime(board.roundStartsAt) : "",
@@ -361,7 +366,7 @@ Page({
           .sort((a,b)=>Number(b.myTable)-Number(a.myTable)||Number(b.open)-Number(a.open))
           .map(desk => ({...scoreDesk(desk,board.gameLimit),progress:desk.waitingForTables
             ? board.desks.filter(row=>row.complete||row.nextGame>=desk.nextGame).length+"/"+board.desks.length : ""})),
-        button:canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
+        button:canReserve ? "报名替补" : canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
         joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":"",
         signupPercent:record.capacity ? Math.round(100 * (record.confirmed || 0) / record.capacity) : 0,
         carHistory, historyError:isCar && history === null
@@ -393,9 +398,12 @@ Page({
       nextData.sectionTabs = sections.map(key => ({key,label:SECTION_LABELS[key],active:key===nextData.activeSection}));
       const inherited=captainOnBoard&&this.data.record?.id===record.id&&this.data.record.captainId!==record.captainId;
       const promoted=!isCar&&this.data.record?.id===record.id&&this.data.registrationStatus==="waitlisted"&&detail.myRegistration==="confirmed";
+      const demoted=!isCar&&this.data.record?.id===record.id&&this.data.registrationStatus==="confirmed"&&detail.myRegistration==="waitlisted";
       if(!scoreLoadError) nextData.syncWarning="";
       this.setData(nextData);
       if(promoted) wx.showToast({icon:"none",title:"你已从候补转为正式选手，请留意分桌信息",duration:3500});
+      if(demoted)
+        wx.showToast({icon:"none",title:"主办方已确认分桌，你已转为候补",duration:3500});
       if(inherited) wx.showToast({icon:"none",title:"你已接任队长，请在全员报分后确认成绩",duration:3500});
       // 提醒状态每次都读：未订阅的用户也要能拿到「为什么还不能订阅」的提示，
       // 后端用 reason 区分（没上车 / 没绑微信 / 已满员 / 已结束），前端据此给文案。
@@ -452,6 +460,34 @@ Page({
       if (current()) this.setData({reminderError:"暂时无法读取提醒状态",reminderHint:""});
     }
   },
+  async confirmReduction() {
+    const plan=this.data.cutoffPlan;
+    if(!plan?.snapshot || this.data.busy) return;
+    const content=`将按 ${plan.tables} 桌分组，共 ${plan.players} 人参赛，${plan.toWaitlist.length} 人转候补。确认后无法再延长报名。`;
+    if(await confirmAction({title:"确认整桌分组",content,confirmText:"确认分组"}))
+      return this.submitSnapshot(this.path+"/confirm-reduction","POST",plan.snapshot);
+  },
+  toggleExtension() {
+    if(this.data.extending) { this.setData({extending:false}); return; }
+    const beijing=ms=>new Date(ms+28800000).toISOString().slice(0,16);
+    const now=Date.now(), start=Date.parse(this.data.record.startsAt);
+    const suggested=beijing(Math.min(Math.ceil((now+1800000)/300000)*300000,Math.floor((start-1)/300000)*300000));
+    this.setData({extending:true,firstDay:beijing(now).slice(0,10),lastDay:beijing(start).slice(0,10),
+      extendDay:suggested.slice(0,10),extendTime:suggested.slice(11)});
+  },
+  setExtendDay(e) { this.setData({extendDay:e.detail.value}); },
+  setExtendTime(e) { this.setData({extendTime:e.detail.value}); },
+  async extendSignup() {
+    const {extendDay,extendTime,editVersion,record,cutoffPlan,busy}=this.data;
+    if(!cutoffPlan || busy) return;
+    const ms=Date.parse(extendDay+"T"+extendTime+":00+08:00");
+    if(!Number.isFinite(ms) || ms<=Date.now() || ms>=Date.parse(record.startsAt))
+      return wx.showToast({icon:"none",title:"请在当前时间和开赛时间之间选择"});
+    if(Number(extendTime.slice(-2))%5)
+      return wx.showToast({icon:"none",title:"分钟请选择 5 的倍数"});
+    if(await confirmAction({title:"延长报名",content:`报名将重新开放至北京时间 ${extendDay} ${extendTime}，开赛时间不变。`}))
+      return this.mutate(this.path+"/extend-signup","POST",{signupClosesAt:new Date(ms).toISOString(),expectedVersion:editVersion});
+  },
   selectTeam(event) { this.setData({teamIndex:Number(event.detail.value)}); },
   openJoinLogin() {
     wx.navigateTo({url:"/pages/home/index?tab=me"});
@@ -463,8 +499,9 @@ Page({
     const team=choice==="join"?{teamId:this.data.joinableTeams[this.data.teamIndex]?.id}
       :choice==="create"?{teamName:event.detail.value.teamName.trim()}:undefined;
     if (this.data.kind === "events") {
-      this.pendingRegistration = {choice, team};
-      this.setData({showRegistrationNotice:true});
+      const reserve=this.data.canReserve===true;
+      this.pendingRegistration = {choice, team, reserve};
+      this.setData({showRegistrationNotice:true,reserveNotice:reserve});
       return;
     }
     return this.submitJoin(choice, team);
@@ -478,26 +515,28 @@ Page({
     this.cancelRegistrationNotice();
     if (!pending) return;
     if (!wx.getStorageSync(sessionKey)) return this.openJoinLogin();
-    return this.submitJoin(pending.choice, pending.team);
+    return this.submitJoin(pending.choice, pending.team, pending.reserve);
   },
-  async submitJoin(choice, team) {
+  async submitJoin(choice, team, reserve=false) {
     this.setData({ busy:true,error:"",pendingJoin:choice||"direct" });
     try {
-      await request(this.path + (this.data.kind === "cars" ? "/join" : "/registration"),"POST",team);
+      await request(this.path + (this.data.kind === "cars" ? "/join" : reserve ? "/reserve-registration" : "/registration"),"POST",team);
       const generation = this.visibilityGeneration;
       // 车队和赛事加入成功后都建议订阅：报名后立刻能订阅开赛提醒是顺理成章的。
-      this.pendingReminderSuggestion = true;
+      this.pendingReminderSuggestion = !reserve;
       await this.load();
       await this.reminderLoad;
       if (generation===this.visibilityGeneration) {
         this.pendingReminderSuggestion = false;
-        this.suggestReminder(true);
+        if(reserve) wx.showToast({title:"已加入候补名单",icon:"none"});
+        else this.suggestReminder(true);
       }
     } catch (error) {
       if (error.status===401 && !wx.getStorageSync(sessionKey)) {
         this.setData({busy:false});
         this.openJoinLogin();
       } else {
+        if(error.status===409 && this.data.kind==="events") await this.load();
         this.setData({busy:false,error:openRecruitingCar(error)?"":error.message});
       }
     } finally { this.setData({pendingJoin:""}); }
@@ -739,26 +778,50 @@ Page({
       content:this.data.withdrawMessage||"退出后将失去当前参赛或候补资格。"})
       .then(approved=>{if(approved) return this.submitSnapshot(this.path+"/registration","DELETE",version);});
   },
-  async sendReserveInvitation(event) {
-    if (this.data.busy || this.data.reserveSending || !this.data.canInviteReserve) return;
-    const gameId = event.detail.value.gameId.trim();
-    if (!gameId) { this.setData({reserveError:"请填写受邀玩家的战网 ID"}); return; }
-    this.setData({reserveSending:true,reserveError:""});
-    try {
-      await request(this.path+"/reserve-invitations","POST",{gameId});
-      this.setData({reserveGameId:""});
-      wx.showToast({title:"替补邀请已发送"});
-    } catch(error) {
-      this.setData({reserveError:error.message});
-    } finally {
-      this.setData({reserveSending:false});
-    }
+  toggleReserves() {
+    if(this.data.canAddReserve && !this.data.reserveSending)
+      this.setData({reserveExpanded:!this.data.reserveExpanded});
   },
-  reserveIdChanged(event) { this.setData({reserveGameId:event.detail.value}); },
+  reserveQueryChanged(event) {
+    this.setData({reserveQuery:event.detail.value,reserveCandidates:[],reserveHint:"",reserveError:""});
+  },
+  async searchReserves() {
+    if(!this.data.canAddReserve || this.data.reserveSending || this.data.reserveSearching) return;
+    const query=(this.data.reserveQuery||"").trim();
+    if(!query) return this.setData({reserveError:"请输入昵称或战网 ID"});
+    this.setData({reserveSearching:true,reserveCandidates:[],reserveHint:"",reserveError:""});
+    try {
+      const matches=await request(this.path+"/reserve-candidates?q="+encodeURIComponent(query));
+      if(!this.data.canAddReserve || this.data.reserveQuery.trim()!==query) return;
+      this.setData({reserveCandidates:matches,reserveHint:matches.length===12?"仅显示前 12 位，请输入完整战网 ID 精确查找。":
+        matches.length?"":"未找到可添加的选手，请核对战网 ID 或查看现有名单。"});
+    } catch(error) {
+      if(this.data.reserveQuery.trim()===query) this.setData({reserveError:error.message});
+    } finally { this.setData({reserveSearching:false}); }
+  },
+  async addReserve(event) {
+    if(this.data.busy || this.data.reserveSending || !this.data.canAddReserve) return;
+    const player=this.data.reserveCandidates?.find(row=>row.playerId===event.currentTarget.dataset.id);
+    if(!player) return;
+    const {playerId,gameId}=player;
+    this.setData({reserveSending:playerId,reserveError:""});
+    try {
+      if(!await confirmAction({title:"确认添加替补",confirmText:"确认添加",
+          content:"将 "+gameId+" 加入候补名单？无需对方接受，不会改变现有座位。"})) return;
+      if(!this.data.canAddReserve) return;
+      await request(this.path+"/reserves","POST",{playerId,gameId});
+      this.setData({reserveExpanded:false,reserveCandidates:[],reserveHint:"",reserveQuery:"",rosterQuery:""});
+      wx.showToast({title:"已加入候补名单",icon:"none"});
+      if(!await this.load()) this.setData({syncWarning:"替补已添加，请刷新名单。"});
+    } catch(error) {
+      this.setData({reserveError:error.message,reserveCandidates:[]});
+      if([403,409].includes(error.status)) await this.load();
+    } finally { this.setData({reserveSending:""}); }
+  },
   async replaceEventSeat(event) {
     if(this.data.busy) return;
     const {desk,seat,name}=event.currentTarget.dataset;
-    const rule=this.data.advancedRound?"按上一轮全场淘汰选手总积分及同分规则顺延，再使用受邀候补。":"优先按候补顺序补位。无候补时，开赛前仅部分赛制允许减少席位。";
+    const rule=this.data.advancedRound?"按上一轮全场淘汰选手总积分及同分规则顺延，再使用管理方添加或已接受邀请的替补。":"优先按候补顺序补位。无候补时，开赛前仅部分赛制允许减少席位。";
     const approved=await confirmAction({title:"确认选手无法参赛",confirmText:"确认移除",danger:true,content:name+" 将失去参赛资格。"+rule});
     if(approved) await this.mutate(this.path+"/scores/desks/"+desk+"/seats/"+seat+"/replace","POST");
   },

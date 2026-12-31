@@ -1,3 +1,8 @@
+.reserve-box { border:1rpx solid #826953; border-radius:20rpx; padding:20rpx; background:#211b27; }
+.reserve-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16rpx; align-items:center; }
+.reserve-row text, .reserve-row input { min-width:0; word-break:break-all; }
+.reserve-row button { min-height:80rpx; }
+
 .team-tag { display:inline-block; margin-left:8rpx; padding:2rpx 10rpx; border:1px solid currentColor; border-radius:8rpx; font-size:22rpx; color:#a6ebd3; background:#203b36; }
 .team-tag.tone-1 { color:#ffd190; background:#4c341e; }
 .team-tag.tone-2 { color:#ecbaff; background:#482e51; }
