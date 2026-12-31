@@ -16,6 +16,8 @@ import cn.jiuguan.dto.AdminResetPassword;
 import cn.jiuguan.dto.AdminStatusChange;
 import cn.jiuguan.dto.EventEditRequest;
 import cn.jiuguan.dto.EventReserveInviteRequest;
+import cn.jiuguan.dto.EventReserveCandidate;
+import cn.jiuguan.dto.EventReserveAdd;
 import cn.jiuguan.dto.EventScoreReport;
 import cn.jiuguan.dto.EventSeatReplacement;
 import cn.jiuguan.entity.AppUser;
@@ -100,7 +102,12 @@ public class AdminService {
     public AdminEventRecord event(long id, String authorization) {
         accounts.requireAdministrator(authorization);
         var board = scores.view(id, authorization);
-        return new AdminEventRecord(events.detail(id, null), board.results(), board);
+        return new AdminEventRecord(events.detail(id, authorization), board.results(), board);
+    }
+
+    public void confirmReduction(long id, String snapshot, String authorization) {
+        accounts.requireAdministrator(authorization);
+        events.confirmReduction(id, snapshot, authorization);
     }
 
     // ---- 赛事成绩：运营代报、代确认、代补位 ----
@@ -141,6 +148,16 @@ public class AdminService {
     @Transactional
     public void editEvent(long id, EventEditRequest input, String authorization) {
         events.edit(id, input, accounts.requireAdministrator(authorization).id(), true);
+    }
+
+    public List<EventReserveCandidate> reserveCandidates(long id, String query, String authorization) {
+        accounts.requireAdministrator(authorization);
+        return events.reserveCandidates(id, query, authorization);
+    }
+
+    public void addReserve(long id, EventReserveAdd input, String authorization) {
+        accounts.requireAdministrator(authorization);
+        events.addReserve(id, input, authorization);
     }
 
     @Transactional

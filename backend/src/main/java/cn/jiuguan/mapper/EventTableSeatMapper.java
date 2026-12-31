@@ -25,7 +25,7 @@ public interface EventTableSeatMapper {
     /** 上一轮全部符合条件的淘汰选手。调用方持有赛事行锁。 */
     List<EventCandidateRow> selectEliminatedCandidates(@Param("stage") long stage, @Param("draw") long draw);
 
-    /** 候补名单第一位。加了行锁，避免两个补位请求抢同一个人。 */
+    /** 晋级轮按顺序取管理方直接添加或已接受邀请的候补，行锁避免重复补位。 */
     EventCandidateRow selectInvitedCandidate(long eventId);
 
     boolean hasWaitlistedCandidate(@Param("eventId") long eventId);

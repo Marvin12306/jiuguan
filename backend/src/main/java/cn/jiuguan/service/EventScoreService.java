@@ -434,7 +434,7 @@ public class EventScoreService {
         if (current.number() > 1) {
             if (events.isTeamAdvancement(id))
                 return new Withdrawal(false, "弃权", "按团队总分晋级后需整队递补，请联系主办方。");
-            return new Withdrawal(true, "弃权", "按上一轮全场淘汰选手总积分及同分规则顺延，再使用受邀候补。无人可补时保留席位。");
+            return new Withdrawal(true, "弃权", "按上一轮全场淘汰选手总积分及同分规则顺延，再使用管理方添加或已接受邀请的替补。无人可补时保留席位。");
         }
         if (seats.hasWaitlistedCandidate(id))
             return new Withdrawal(true, "弃权", "退出后由首轮候补按顺序补位，你将失去本场参赛资格。");
@@ -457,7 +457,7 @@ public class EventScoreService {
             Long registration = draw == null ? null : seating.registration(draw, actor);
             if (registration == null || seating.reportingStarted(draw)) throw conflict("当前无法弃权");
             var replacement = seats.selectWaitlistedCandidate(id);
-            if (replacement == null) throw conflict("暂无有效候补，请联系主办方邀请补位");
+            if (replacement == null) throw conflict("暂无有效候补，请联系主办方添加替补");
             seats.removeRegistration(registration);
             seats.confirmCandidate(registration, replacement.id());
             seats.insertDrawEntry(draw, id, replacement.id(), replacement.gameId());
@@ -483,7 +483,7 @@ public class EventScoreService {
         if (fromWaitlist) candidate = afterAdvancement
             ? seats.selectInvitedCandidate(id) : seats.selectWaitlistedCandidate(id);
         if (candidate == null) {
-            if (afterAdvancement) throw conflict("暂无符合条件的淘汰选手或已接受邀请的候补，桌位未变更");
+            if (afterAdvancement) throw conflict("暂无符合条件的淘汰选手或赛事替补，桌位未变更");
             if (event.started()) throw conflict("暂无有效候补，未执行弃权补位");
             if (current.advanceTotal() != null || !seats.canVacateWithoutCandidate(desk, id))
                 throw conflict("当前赛制需要候补补位才能移除该选手");

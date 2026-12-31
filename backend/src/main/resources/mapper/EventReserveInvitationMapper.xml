@@ -13,6 +13,30 @@
         </constructor>
     </resultMap>
 
+    <select id="candidates" resultType="cn.jiuguan.dto.EventReserveCandidate">
+        SELECT CAST(u.id AS CHAR) AS playerId, u.game_id AS gameId
+        FROM app_users u
+        LEFT JOIN event_registrations r ON r.event_id = #{eventId} AND r.user_id = u.id
+        WHERE u.status = 'active' AND u.game_id IS NOT NULL
+          AND u.id NOT IN (#{organizer}, #{actor})
+          AND (r.status IS NULL OR r.status = 'withdrawn')
+          AND (LOCATE(LOWER(#{query}), LOWER(u.game_id)) > 0
+            OR LOCATE(LOWER(#{query}), LOWER(u.display_name)) > 0)
+        ORDER BY (LOWER(u.game_id) = LOWER(#{query})) DESC,
+                 (LOCATE(LOWER(#{query}), LOWER(u.game_id)) = 1) DESC, u.game_id, u.id
+        LIMIT 12
+    </select>
+
+    <select id="activeGameIdForUpdate" resultType="java.lang.String">
+        SELECT game_id FROM app_users WHERE id = #{userId} AND status = 'active' FOR UPDATE
+    </select>
+
+    <insert id="markAdded">
+        INSERT INTO event_reserve_invitations(event_id, user_id, invited_by, status)
+        VALUES (#{eventId}, #{userId}, #{actor}, 'added')
+        ON DUPLICATE KEY UPDATE invited_by = #{actor}, status = 'added', created_at = UTC_TIMESTAMP(6)
+    </insert>
+
     <insert id="upsert">
         INSERT INTO event_reserve_invitations(event_id, user_id, invited_by) VALUES (#{eventId}, #{userId}, #{invitedBy})
         ON DUPLICATE KEY UPDATE invited_by = #{invitedBy}, status = 'pending', created_at = UTC_TIMESTAMP(6)
@@ -35,7 +59,7 @@
     <!-- 团队总分晋级的赛事只有第一轮能递补，后续轮次要整队补。 -->
     <select id="selectMine" resultMap="EventReserveInvitationRow">
         SELECT e.id AS event_id, e.title, u.display_name AS inviter, i.status,
-               (<include refid="cn.jiuguan.mapper.EventMapper.reserveWindow"/>)
+               i.status = 'pending' AND (<include refid="cn.jiuguan.mapper.EventMapper.reserveWindow"/>)
                AND (r.status IS NULL OR r.status = 'withdrawn') AS available
         FROM event_reserve_invitations i
         JOIN events e ON e.id = i.event_id

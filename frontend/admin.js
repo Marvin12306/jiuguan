@@ -1,9 +1,11 @@
 import { operations, bindOperations } from "./operations.js";
 import { poolAmount, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals, poolYuan } from "./prize-pool-ui.js";
 import { confirmAction } from "./dialog-ui.js";
-import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, roundScheduleList } from "./event-round-schedule.js";
+import { bindReserveSearch, reservePicker, submitReserve } from "./event-reserves.js";
+import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, roundScheduleList, cutoffControls, reductionMessage } from "./event-round-schedule.js";
 
 const root = document.querySelector("#app");
+bindReserveSearch(root);
 bindRoundScheduleFields(root);
 const notice = document.querySelector("#notice");
 let token = sessionStorage.getItem("jiuguan.session") || "";
@@ -92,6 +94,7 @@ const auditKinds={player:"玩家",car:"车队",event:"赛事",moderation_case:"�
 const auditActions={
   "event.details_updated":"修改赛事",
   "event.reserve_invited":"邀请赛事替补",
+  "event.reserve_added":"直接添加赛事替补",
   "event.reserve_accepted":"接受替补邀请",
   "event.reserve_declined":"拒绝替补邀请",
   "player.status_updated":"变更账号状态",
@@ -440,7 +443,8 @@ async function adminRecord(section,id,params) {
     </dl>
     <p class="event-instructions">${escape(event.instructions)}</p>
     ${detail.cancellationReason?`<p class="note">取消原因：${escape(detail.cancellationReason)}</p>`:""}
-    ${detail.drawIssue?`<p class="note">${escape(detail.drawIssue)}</p>`:""}
+    ${reservePicker(detail,escape,true)}
+    ${cutoffControls(detail,escape)}
     <h3>各轮分桌</h3>${rounds.length?[...rounds].reverse().map((round,index)=>`<details class="event-draw-round" ${index===0?"open":""}>
       <summary>第 ${round.number} 轮 · ${round.complete?"已结算":"已分桌"}</summary>
       <div class="event-draw-grid">${round.tables.map(table=>`<section class="event-draw-table"><h3>第 ${table.number} 桌</h3>
@@ -461,13 +465,6 @@ async function adminRecord(section,id,params) {
         <button type="submit" class="primary">保存各轮开赛时间</button>
       </form>`:""}
     </section>
-    ${detail.reserveInvitationsOpen?
-      `<details class="panel admin-management"><summary>邀请赛事替补</summary>
-        <form class="stack" data-form="event-reserve" data-id="${id}">
-          <p>玩家接受后进入候补名单。晋级轮优先按赛事规则从淘汰选手中顺延。</p>
-          <label>受邀玩家的战网 ID<input name="gameId" maxlength="100" placeholder="昵称#数字编号" required></label>
-          <p class="auth-error" role="alert" hidden></p><button class="primary">发送替补邀请</button>
-        </form></details>`:""}
     ${["registration_open","draw_pending","draw_blocked","drawn"].includes(event.status)?managementForm(section,id,"取消赛事","此操作停止报名、分桌及报分。待确认赞助会关闭，已确认赞助仍可线下退款，取消原因公开展示。"):""}`);
 }
 
@@ -532,7 +529,7 @@ root.addEventListener("submit",async event=>{
   event.preventDefault();
   if(loading) return;
   loading=true;
-  const submit=form.querySelector("button");
+  const submit=event.submitter||form.querySelector("button");
   const idleLabel=submit.textContent;
   const inlineError=form.querySelector("[role=alert]");
   if(inlineError) inlineError.hidden=true;
@@ -632,8 +629,9 @@ root.addEventListener("submit",async event=>{
       }
       await render();
     } else if(form.dataset.form==="event-reserve") {
-      await api(`/admin/events/${form.dataset.id}/reserve-invitations`,"POST",{gameId:data.gameId.trim()});
-      showNotice("替补邀请已发送");
+      const added=await submitReserve(form,event.submitter,api,true);
+      if(!added) return;
+      showNotice(added+" 已加入候补名单");
       await render();
     } else if(form.dataset.form==="event-fill-seats") {
       if (!await confirmAction("为尚未选桌的选手分配座位，已选桌位保留。")) return;
@@ -653,6 +651,7 @@ root.addEventListener("submit",async event=>{
         const input=form.elements.namedItem(name);
         if(!input.readOnly && input.value!==input.defaultValue) payload[name]=new Date(input.value+"+08:00").toISOString();
       }
+      if(form.dataset.extending && !payload.signupClosesAt) throw new Error("请先选择新的报名截止时间");
       await api("/admin/events/"+form.dataset.id,"PUT",payload);
       showNotice("赛事修改已保存");
       await render();
@@ -686,12 +685,32 @@ root.addEventListener("submit",async event=>{
 
 root.addEventListener("click",async event=>{
   const command=event.target.closest("[data-action]")?.dataset.action;
+  if(command==="event-confirm-reduction") {
+    if(loading) return;
+    const plan={...event.target.closest("[data-action]").dataset};
+    loading=true;
+    try {
+      if(!await confirmAction(reductionMessage(plan),{title:"确认整桌分组",confirmText:"确认分组",desktopOnly:true})) return;
+      await api(`/admin/events/${plan.eventId}/confirm-reduction?snapshot=${encodeURIComponent(plan.snapshot)}`,"POST");
+      showNotice("已按 "+plan.tables+" 桌分组");
+      await render();
+    } catch(error) {
+      showNotice(error.message,true);
+      await render();
+    } finally { loading=false; }
+    return;
+  }
   if(command==="open-event-edit") {
     const panel=root.querySelector("#event-edit-panel");
     if(panel) {
       panel.open=true;
       panel.scrollIntoView({block:"nearest"});
-      panel.querySelector('input[name="title"]').focus({preventScroll:true});
+      const extending=event.target.closest("[data-extend-signup]");
+      panel.querySelector("form").dataset.extending=extending?"true":"";
+      if(extending) {
+        panel.querySelector('[name="reason"]').value ||= "未满员，延长报名";
+        panel.querySelector('[name="signupClosesAt"]')?.focus();
+      } else panel.querySelector('input[name="title"]').focus({preventScroll:true});
     }
     return;
   }

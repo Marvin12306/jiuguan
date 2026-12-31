@@ -3,11 +3,15 @@ package cn.jiuguan.service;
 import cn.jiuguan.EventScoreSocket;
 import cn.jiuguan.common.DrawEntry;
 import cn.jiuguan.common.EventTeamSettings;
+import cn.jiuguan.common.Problems;
+import cn.jiuguan.dto.EventDetail.CutoffPlan;
+import cn.jiuguan.dto.EventView;
 import cn.jiuguan.entity.EventDraw;
 import cn.jiuguan.entity.EventStage;
 import cn.jiuguan.entity.EventTableEntity;
 import cn.jiuguan.mapper.AuditEventMapper;
 import cn.jiuguan.mapper.EventDrawMapper;
+import cn.jiuguan.mapper.EventMapper;
 import cn.jiuguan.mapper.EventStageMapper;
 import cn.jiuguan.mapper.EventSeatingMapper;
 import cn.jiuguan.mapper.EventTableMapper;
@@ -20,10 +24,12 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Random;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -34,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 所以即使分桌中途失败回滚，也不会留下「有种子没分桌」的记录。
  *
  * <p>人数不足以按公示赛制完成分桌时不发桌，而是把赛事置为 draw_blocked 并写明原因，
- * 主办方延长报名后由定时任务重抽。
+ * 主办方可以延期重抽，或确认系统建议的整桌方案。
  */
 @Service
 public class EventDrawService {
@@ -42,6 +48,7 @@ public class EventDrawService {
     private static final int TABLE_SIZE = 8;
 
     private final EventDrawMapper draws;
+    private final EventMapper events;
     private final EventStageMapper stages;
     private final EventSeatingMapper seating;
     private final EventTableMapper tables;
@@ -53,8 +60,9 @@ public class EventDrawService {
 
     public EventDrawService(EventDrawMapper draws, EventStageMapper stages, EventTableMapper tables,
                             EventTableSeatMapper seats, AuditEventMapper audits,
-                            EventTeamService teams, EventScoreSocket socket, EventSeatingMapper seating) {
+                            EventTeamService teams, EventScoreSocket socket, EventSeatingMapper seating, EventMapper events) {
         this.draws = draws;
+        this.events = events;
         this.stages = stages;
         this.tables = tables;
         this.seats = seats;
@@ -72,15 +80,97 @@ public class EventDrawService {
     /** 报名截止抽签。赛事状态已变（不再是报名中）时什么都不做。 */
     @Transactional
     public void closeAndDraw(long event) {
-        if (!Boolean.TRUE.equals(draws.isDueForDraw(event))) return;
+        var state = events.selectLocked(event, true);
+        if (state == null || !"registration_open".equals(state.status()) || state.registrationOpen()
+            || state.registrationPending()) return;
         EventDrawRule rule = draws.selectRuleForEvent(event);
-        var rows = draws.selectEntries(event);
-        var entries = new ArrayList<DrawEntry>(rows.size());
-        for (EventDrawEntryRow row : rows) entries.add(new DrawEntry(row.registration(), row.gameId(), row.teamId()));
+        var entries = entries(event);
         EventTeamSettings settings = draws.selectTeamSettings(event);
-        boolean instantNotFull = draws.isInstantAndNotFull(event, entries.size());
-        String issue = instantNotFull ? "即时赛事报名结束时未满员，未开赛" : teams.validateDraw(event, settings, entries);
-        publish(event, 1, rule, entries, "cutoff", settings, issue);
+        String issue = null;
+        if (entries.size() < state.capacity()) {
+            issue = state.instantEvent() ? "即时赛事报名结束时未满员，未开赛"
+                : "报名截止时未满员，等待主办方确认整桌方案或延长报名。";
+        } else {
+            issue = teams.validateDraw(event, settings, entries);
+        }
+        publish(event, 1, rule, entries, "cutoff", settings, issue, false);
+    }
+
+    private ArrayList<DrawEntry> entries(long event) {
+        var result = new ArrayList<DrawEntry>();
+        for (EventDrawEntryRow row : draws.selectEntries(event))
+            result.add(new DrawEntry(row.registration(), row.gameId(), row.teamId()));
+        return result;
+    }
+
+    private record Proposal(CutoffPlan plan, List<DrawEntry> selected, List<Long> moved) {}
+
+    CutoffPlan preview(long id, EventView event) {
+        return propose(id, event).plan();
+    }
+
+    /** 自由组队按战队最后一人报名时间确定满队顺序；零散成员不占正式席位。 */
+    private Proposal propose(long id, EventView event) {
+        var all = entries(id);
+        var candidates = new ArrayList<DrawEntry>();
+        if ("free".equals(event.teamMode())) {
+            var groups = new HashMap<Long, List<DrawEntry>>();
+            for (DrawEntry entry : all) {
+                if (entry.teamId() == null) continue;
+                var group = groups.computeIfAbsent(entry.teamId(), key -> new ArrayList<>());
+                group.add(entry);
+                if (group.size() == event.teamSize()) candidates.addAll(group);
+            }
+        } else candidates.addAll(all);
+        int count = candidates.size() / TABLE_SIZE * TABLE_SIZE;
+        var rule = draws.selectRuleForEvent(id);
+        var seats = seating.settings(id);
+        var pending = draws.selectPendingStage(id, 1);
+        String issue = null;
+        if (pending == null || count >= event.capacity())
+            issue = "当前分桌状态不支持缩桌，请检查赛制或延长报名。";
+        else if (all.size() != event.confirmed())
+            issue = "正式名单中有无效账号，请先核对报名名单。";
+        else if (count == 0)
+            issue = "不足 8 人或完整战队不足一桌，请延长报名。";
+        else if (rule.advanceTotals() != null && count <= Integer.parseInt(rule.advanceTotals().split(",")[0]))
+            issue = "整桌人数必须多于首轮晋级名额，请延长报名。";
+        else if (count == TABLE_SIZE && !rule.single() && rule.custom())
+            issue = "该赛制须保留晋级轮，无法直接进行单桌决赛。";
+        else if (rule.advanceTotals() == null && count > TABLE_SIZE &&
+                !(event.advanceByTeamScore() ? EventTemplateService.canReachTeamFinal(count, rule.advance(), event.teamSize())
+                                            : EventTemplateService.canReachFinal(count, rule.advance())))
+            issue = "按原晋级名额无法产生 8 人决赛，请延长报名。";
+        else if (seats != null && seats.firstRoundTeamLimit() != null &&
+                 seats.firstRoundTeamLimit() * (count / TABLE_SIZE) < event.teamSize())
+            issue = "整桌方案无法满足首轮每桌同队人数上限，请延长报名。";
+        if (issue != null) return new Proposal(new CutoffPlan(0, 0, List.of(), issue, null), List.of(), List.of());
+
+        var selected = candidates.subList(0, count);
+        var playing = new HashSet<>(selected);
+        var moved = all.stream().filter(entry -> !playing.contains(entry)).toList();
+        String version = ActionSnapshot.digest("cutoff:" + id + ":" + pending + ":" + draws.nextRevision(pending)
+            + ":" + event.capacity() + ":" + event.signupClosesAt() + ":" + event.startsAt()
+            + ":" + rule + ":" + seats + ":" + all);
+        var plan = new CutoffPlan(count / TABLE_SIZE, count, moved.stream().map(DrawEntry::gameId).toList(), null, version);
+        return new Proposal(plan, selected, moved.stream().map(DrawEntry::registration).toList());
+    }
+
+    /** 调用方已持有赛事行锁；确认只接收预览版本，不接受客户端指定的人员名单。 */
+    void confirmReduction(long id, EventView event, long actor, String snapshot) {
+        var proposal = propose(id, event);
+        var plan = proposal.plan();
+        if (plan.snapshot() == null || !plan.snapshot().equals(snapshot))
+            throw Problems.of(HttpStatus.CONFLICT, "报名名单或赛程已变化，请刷新后重新确认");
+        if (draws.reduceCapacity(id, plan.players()) != 1 || !proposal.moved().isEmpty()
+                && draws.moveToWaitlist(id, proposal.moved()) != proposal.moved().size())
+            throw Problems.of(HttpStatus.CONFLICT, "当前已无法缩桌，请刷新后查看");
+        var settings = draws.selectTeamSettings(id);
+        if ("free".equals(settings.mode())) teams.removeEmpty(id);
+        var selected = new ArrayList<>(proposal.selected());
+        publish(id, 1, draws.selectRuleForEvent(id), selected, "cutoff", settings,
+            teams.validateDraw(id, settings, selected), true);
+        audits.insertReducedDraw(actor, id, event.capacity(), event.confirmed(), plan.players(), proposal.moved().toString());
     }
 
     /** 持有赛事行锁，和最后一桌的成绩确认同事务提交，历史成绩保留原座位。 */
@@ -108,11 +198,12 @@ public class EventDrawService {
     @Transactional
     public void drawNext(long event, long version, int stageNo, List<DrawEntry> entries) {
         EventDrawRule rule = draws.selectRuleByVersion(version);
-        publish(event, stageNo, rule, new ArrayList<>(entries), "advanced", null, null);
+        publish(event, stageNo, rule, new ArrayList<>(entries), "advanced", null, null, false);
     }
 
     private void publish(long event, int stageNo, EventDrawRule rule, ArrayList<DrawEntry> entries,
-                         String source, EventTeamSettings settings, String teamIssue) {
+                         String source, EventTeamSettings settings, String teamIssue, boolean reduced) {
+        String cutoffIssue = teamIssue;
         EventDrawTeamRules team = draws.selectTeamRules(event);
         var seatSettings = seating.settings(event);
         // teammates_together 可空；原实现用 rs.getBoolean 对 NULL 取 false，这里必须显式判真。
@@ -138,6 +229,8 @@ public class EventDrawService {
             || (finalStage ? count != TABLE_SIZE || ((rule.custom() || rule.advanceTotals() != null) && !rule.single() && stageNo == 1)
                 : total == null && (count / tableCount <= rule.advance()
                     || rule.custom() && !EventTemplateService.canReachFinal(count, rule.advance())));
+        if (reduced && blocked)
+            throw Problems.of(HttpStatus.CONFLICT, "整桌方案不符合原赛制，未调整名单，请延长报名");
         Integer gameLimit = finalStage ? rule.finalGames() : rule.regular();
         Integer threshold = finalStage ? rule.threshold() : null;
         String kind = finalStage ? "final" : "qualifier";
@@ -167,8 +260,10 @@ public class EventDrawService {
         }
 
         long seed = random.nextLong();
-        String reason = teamIssue != null ? teamIssue
+        String reason = cutoffIssue != null ? cutoffIssue
+            : teamIssue != null ? teamIssue
             : blocked ? "有效报名人数不足以按已公示赛制完成分桌"
+            : reduced ? "主办方确认按完整八人桌分组"
             : revision > 1 ? "报名延期后重新分桌" : null;
         String requestKey = "stage:" + stageNo + (revision == 1 ? "" : ":" + revision);
 

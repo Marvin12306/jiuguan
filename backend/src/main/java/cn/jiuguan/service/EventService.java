@@ -18,6 +18,8 @@ import cn.jiuguan.dto.EventRefreshVersion;
 import cn.jiuguan.dto.EventRegistrant;
 import cn.jiuguan.dto.EventRegistrationResult;
 import cn.jiuguan.dto.EventReserveInvitation;
+import cn.jiuguan.dto.EventReserveCandidate;
+import cn.jiuguan.dto.EventReserveAdd;
 import cn.jiuguan.dto.EventReserveInviteRequest;
 import cn.jiuguan.dto.EventSeat;
 import cn.jiuguan.dto.EventSponsor;
@@ -94,6 +96,7 @@ public class EventService {
     private final AccountService accounts;
     private final EventTemplateService templates;
     private final EventTeamService teams;
+    private final EventDrawService draws;
     private final EventScoreService scores;
     private final PlayerAchievementService achievements;
     private final EventScoreSocket socket;
@@ -108,7 +111,7 @@ public class EventService {
                         AuditEventMapper audits, AppUserMapper users, AccountService accounts,
                         EventTemplateService templates, EventTeamService teams, EventScoreService scores,
                         PlayerAchievementService achievements, EventScoreSocket socket,
-                        EventRoundScheduleService roundSchedule, EventSeatingService seating) {
+                        EventRoundScheduleService roundSchedule, EventSeatingService seating, EventDrawService draws) {
         this.events = events;
         this.registrations = registrations;
         this.ruleVersions = ruleVersions;
@@ -122,6 +125,7 @@ public class EventService {
         this.accounts = accounts;
         this.templates = templates;
         this.teams = teams;
+        this.draws = draws;
         this.scores = scores;
         this.achievements = achievements;
         this.socket = socket;
@@ -160,14 +164,18 @@ public class EventService {
         EventView event = requireSummary(id);
         Long actor = authorization == null ? null : accounts.requirePlayer(authorization).id();
         String mine = actor == null ? null : registration(id, actor);
-        boolean canEdit = accounts.canManageEvent(actor, Long.parseLong(event.organizerId()))
-            && beforeOrganizerEditDeadline(event);
+        boolean manager = accounts.canManageEvent(actor, Long.parseLong(event.organizerId()));
+        boolean canEdit = manager && beforeOrganizerEditDeadline(event);
         String issue = event.status().equals("draw_blocked") ? events.selectDrawIssueReason(id) : null;
         List<EventDrawRound> rounds = drawRounds(id);
         List<EventTable> tables = rounds.isEmpty() ? List.of() : rounds.getFirst().tables();
         String cancellation = event.status().equals("cancelled") ? events.selectCancellationReason(id) : null;
         List<EventRegistrantRow> registrantRows = registrations.selectRegistrants(id);
         var policy = withdrawal(id, event, actor, mine);
+        boolean reserveOpen = events.isReserveSignupOpen(id);
+        boolean invitationsOpen = events.isReserveWindowOpen(id);
+        var plan = canEdit && reserveOpen && "draw_blocked".equals(event.status())
+            ? draws.preview(id, event) : null;
         return new EventDetail(event, mine, issue, cancellation, tables, rounds,
             registrantRows.stream()
                 .map(row -> new EventRegistrant(row.displayName(), row.status(), row.playerId())).toList(),
@@ -176,7 +184,8 @@ public class EventService {
             event.teamSize() == null ? List.of() : teamStandings(id),
             canEdit, editVersion(event), roundSchedule.times(id),
             roundSchedule.canEdit(actor, event.status(), Long.parseLong(event.organizerId())), seating.view(id, actor),
-            events.isReserveWindowOpen(id), policy, policy == null ? null : withdrawalVersion(id, actor, policy));
+            invitationsOpen, manager && (reserveOpen || invitationsOpen), reserveOpen, plan, policy,
+            policy == null ? null : withdrawalVersion(id, actor, policy));
     }
 
     private String withdrawalVersion(long id, long actor, EventDetail.Withdrawal policy) {
@@ -367,10 +376,66 @@ public class EventService {
             event.status(), event.title(), event.instructions(),
             event.signupClosesAt().toString(), event.startsAt().toString(),
             status, title, instructions, cutoff.toString(), start.toString());
+        socket.changedAfterCommit("events", id);
+    }
+
+    @Transactional
+    public void confirmReduction(long id, String snapshot, String authorization) {
+        long actor = accounts.requirePlayer(authorization).id();
+        LockedEvent event = lock(id);
+        requireOrganizer(event, actor);
+        if (!"draw_blocked".equals(event.status()) || !events.isReserveSignupOpen(id))
+            throw conflict("仅报名截止后、开赛前等待分桌的赛事可确认缩桌");
+        draws.confirmReduction(id, requireSummary(id), actor, snapshot);
+    }
+
+    /** 仅修改截止时间。小程序无需回传经过展示过滤的标题和说明。 */
+    @Transactional
+    public void extendSignup(long id, Instant cutoff, String expectedVersion, String authorization) {
+        long actor = accounts.requirePlayer(authorization).id();
+        var state = lock(id);
+        requireOrganizer(state, actor);
+        if (!"draw_blocked".equals(state.status()) || !events.isReserveSignupOpen(id))
+            throw conflict("当前赛事状态无法延长报名");
+        var event = requireSummary(id);
+        edit(id, new EventEditRequest(event.title(), event.instructions(), cutoff, null,
+            "未满员，主办方延长报名", expectedVersion), actor, false);
     }
 
     // ---------- 替补邀请 ----------
 
+    private LockedEvent requireReserveManager(long id, long actor, boolean forUpdate) {
+        LockedEvent event = readEvent(id, forUpdate);
+        requireOrganizer(event, actor);
+        if (!events.isReserveSignupOpen(id) && !events.isReserveWindowOpen(id))
+            throw conflict("仅报名截止后或比赛进行中可添加替补，按团队总分晋级后须整队递补");
+        return event;
+    }
+
+    public List<EventReserveCandidate> reserveCandidates(long id, String query, String authorization) {
+        long actor = accounts.requirePlayer(authorization).id();
+        var event = requireReserveManager(id, actor, false);
+        String keyword = query.strip();
+        if (keyword.isBlank() || keyword.length() > 100) throw badRequest("请输入昵称或战网 ID，最多 100 个字符");
+        return reserveInvitations.candidates(id, event.organizer(), actor, keyword);
+    }
+
+    /** 同一赛事的添加、报名和补位共用行锁。直接加入候补，不更改桌位，也不视为选手本人接受。 */
+    @Transactional
+    public void addReserve(long id, EventReserveAdd input, String authorization) {
+        long actor = accounts.requirePlayer(authorization).id();
+        var event = requireReserveManager(id, actor, true);
+        long target = input.playerId();
+        if (actor == target || event.organizer() == target) throw conflict("不能添加自己或本场主办方");
+        if (!input.gameId().equals(reserveInvitations.activeGameIdForUpdate(target)))
+            throw conflict("账号状态或战网 ID 已变化，请重新搜索");
+        requireNewReserve(id, target);
+        registrations.upsertWaitlisted(id, target);
+        reserveInvitations.markAdded(id, target, actor);
+        audit(id, actor, "event.reserve_added", target);
+    }
+
+    // 兼容已发布的旧版客户端，旧邀请仍需本人明确接受。
     @Transactional
     public void inviteReserveOwn(long id, EventReserveInviteRequest input, String authorization) {
         inviteReserve(id, input, accounts.requirePlayer(authorization).id(), false);
@@ -428,6 +493,21 @@ public class EventService {
 
     // ---------- 报名与弃权 ----------
 
+    /** 独立入口，避免跨过截止时间的旧报名请求被静默改成替补，延期也不会误转为正式报名。 */
+    @Transactional
+    public EventRegistrationResult joinReserve(long id, String authorization) {
+        long actor = accounts.requireGameId(authorization).id();
+        lock(id);
+        if (!events.isReserveSignupOpen(id)) throw conflict("仅正式报名截止后至开赛前可报名替补");
+        String current = registration(id, actor);
+        if ("waitlisted".equals(current)) return new EventRegistrationResult(current);
+        if (current != null && !"withdrawn".equals(current))
+            throw conflict("已正式报名或已被移除，无法报名替补");
+        registrations.upsertWaitlisted(id, actor);
+        audit(id, actor, "event.registration_waitlisted", actor);
+        return new EventRegistrationResult("waitlisted");
+    }
+
     @Transactional
     public EventRegistrationResult join(long id, EventJoin input, String authorization) {
         long actor = accounts.requireGameId(authorization).id();
@@ -465,10 +545,10 @@ public class EventService {
             scores.withdrawFromDraw(id, actor);
             return;
         }
+        boolean promote = "confirmed".equals(previous) && event.registrationOpen();
+        Long teamId = promote && event.teamMode().equals("free") ? registrations.selectTeamId(id, actor) : null;
         registrations.withdraw(id, actor);
-        if ("confirmed".equals(previous) && event.status().equals("registration_open")) {
-            registrations.promoteNextWaitlisted(id);
-        }
+        if (promote) registrations.promoteNextWaitlisted(id, teamId);
         if (event.teamMode().equals("free")) teams.removeEmpty(id);
         audit(id, actor, "event.registration_withdrawn", actor);
     }

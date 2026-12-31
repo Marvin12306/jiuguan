@@ -382,6 +382,11 @@ assert call(path+"/refresh-version", token=viewer)["roundReady"]
 open_desk=call(path+"/scores",token=qualifiers[0])["desks"][0]
 assert open_desk["open"]
 late_reserve=player(99)
+direct_reserve=player(98)
+selected=call(path+"/reserve-candidates?q="+prefix+"98%232026",token=qualifiers[0])
+assert len(selected)==1 and selected[0]["gameId"]==prefix+"98#2026"
+call(path+"/reserves","POST",selected[0],qualifiers[0],204)
+assert call(path,token=direct_reserve)["myRegistration"]=="waitlisted"
 call(path+"/reserve-invitations","POST",{"gameId":prefix+"99#2026"},qualifiers[0],204)
 call(path+"/reserve-invitations/mine","PUT",{"accept":True},late_reserve,204)
 for _, expected_candidate in candidates[2:]:
@@ -390,10 +395,14 @@ for _, expected_candidate in candidates[2:]:
     assert call(replace,"POST",token=qualifiers[0])["replacementName"]==expected_candidate["name"]
 seat=call(path+"/scores",token=qualifiers[0])["desks"][0]["seats"][0]
 replace=path+"/scores/desks/"+open_desk["id"]+"/seats/"+seat["id"]+"/replace"
+assert call(replace,"POST",token=qualifiers[0])["replacementName"]==prefix+"98#2026"
+assert call(path,token=direct_reserve)["myRegistration"]=="confirmed"
+seat=call(path+"/scores",token=qualifiers[0])["desks"][0]["seats"][0]
+replace=path+"/scores/desks/"+open_desk["id"]+"/seats/"+seat["id"]+"/replace"
 assert call(replace,"POST",token=qualifiers[0])["replacementName"]==prefix+"99#2026"
 assert call(path,token=late_reserve)["myRegistration"]=="confirmed"
 open_desk=call(path+"/scores",token=qualifiers[0])["desks"][0]
-print("PASS: accepted temporary reserve only fills later rounds after ranked eliminated players are exhausted")
+print("PASS: later rounds exhaust ranked eliminated players before direct and accepted reserves in order")
 call(path+"/scores/desks/"+open_desk["id"]+"/games/1/seats/"+open_desk["seats"][0]["id"],
     "PUT",{"rank":1,"version":0},qualifiers[0],204)
 call(path+"/round-schedule","PUT",{},qualifiers[0],409)
@@ -653,6 +662,9 @@ assert len(qualified)==4
 assert result["teamStandings"][:4] and all(team["advanced"] for team in result["teamStandings"][:4])
 next_seats=[seat["displayName"] for table in result["rounds"][1]["tables"] for seat in table["seats"]]
 assert set(next_seats)=={name for name,team in team_by_member.items() if team in qualified}
+assert not call(together_path,token=players[0])["canAddReserve"]
+call(together_path+"/reserve-candidates?q="+prefix,token=players[0],expected=409)
+call(together_path+"/reserves","POST",selected[0],players[0],409)
 print("PASS: same-team seating and whole-team advancement by aggregate score")
 
 assert together_rule["advanceByTeamScore"] is True

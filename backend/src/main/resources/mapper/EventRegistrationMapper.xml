@@ -45,9 +45,15 @@
         WHERE event_id = #{eventId} AND user_id = #{userId}
     </update>
 
+    <select id="selectTeamId" resultType="java.lang.Long">
+        SELECT team_id FROM event_registrations WHERE event_id = #{eventId} AND user_id = #{userId}
+    </select>
+
     <update id="promoteNextWaitlisted">
-        UPDATE event_registrations SET status = 'confirmed', confirmed_at = UTC_TIMESTAMP(6)
+        UPDATE event_registrations SET status = 'confirmed', confirmed_at = UTC_TIMESTAMP(6),
+            team_id = #{teamId,jdbcType=BIGINT}
         WHERE event_id = #{eventId} AND status = 'waitlisted'
+          AND user_id IN (SELECT id FROM app_users WHERE status = 'active' AND game_id IS NOT NULL)
         ORDER BY applied_at, id
         LIMIT 1
     </update>

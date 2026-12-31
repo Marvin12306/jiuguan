@@ -58,7 +58,9 @@ save_rule(409, title="同规则", advanceTotals="16,8")
 rule = save_rule(201)
 assert rule["advancePerTable"] is None and rule["advanceTotals"] == "8"
 options = dict(title="全场积分联调", capacity=16, templateId=rule["id"], initialFen=0, instructions="跨桌排名")
-call("/events","POST",{**options,"capacity":15},owner,400)
+# 固定分桌的个人总分赛允许不满整桌，但参赛人数必须多于首轮晋级名额。
+call("/events","POST",{**options,"capacity":8},owner,400)
+assert call("/events","POST",{**options,"capacity":15},owner,201)["event"]["capacity"] == 15
 path = "/events/" + call("/events","POST",options,owner,201)["event"]["id"]
 for token in qualifiers[:16]:
     call(path+"/registration","POST",token=token)
@@ -91,6 +93,7 @@ print("PASS: overall points select 5+3 after all desks finish, mutually exclusiv
 teams = save_rule(201, title="团队全场积分", teamMode="random", teamSize=2, regularGames=1,
                   advanceTotals="16,8", advanceByTeamScore=True)
 options.update(capacity=24, templateId=teams["id"], seatingMode="random")
+call("/events","POST",{**options,"capacity":22},owner,400)
 path = "/events/" + call("/events","POST",options,owner,201)["event"]["id"]
 for token in qualifiers:
     call(path+"/registration","POST",token=token)

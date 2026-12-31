@@ -1,7 +1,7 @@
 const notice = {
   "intro": "请在报名之前阅读以下须知，确认能按赛程参赛后再报名。",
   "sections": [
-    {"title": "正式报名与候补", "paragraphs": ["提交报名后，请查看页面显示的是「已报名」还是「候补中」。候补选手请留意赛事页面和群内通知，确认补位后再按通知入桌。"]},
+    {"title": "正式报名与候补", "paragraphs": ["提交后请核对「已报名」或「候补中」。定时赛截止时未满员，主办方可延长报名或确认按每桌 8 人分组。确认缩桌时按报名顺序保留席位，自由组队按满队顺序保留完整战队，其余选手转为候补。","正式报名截止后至开赛前仍可报名替补。请留意赛事页和群内通知，确认补位后再入桌。"]},
     {"title": "赛程与分桌", "paragraphs": ["报名截止时间、开赛时间和赛制以赛事详情页为准。分桌公布后，请查看自己的轮次和桌号，提前上线联系同桌。对局局数、积分、晋级人数及同分判定按本场赛制执行。"]},
     {"title": "弃权与比赛纪律", "paragraphs": [
       "<strong>如临时无法参赛，请尽早在赛事页提交弃权，或联系主办方。已分桌后需要换人，由主办方安排补位，请勿私下换人。</strong>",
@@ -12,22 +12,22 @@ const notice = {
   ]
 };
 
-export function confirmEventRegistration() {
+export function confirmEventRegistration(reserve=false) {
   const dialog = document.createElement("dialog");
   const focused = document.activeElement;
   dialog.className = "event-registration-notice";
   dialog.setAttribute("aria-labelledby", "event-registration-notice-title");
   dialog.innerHTML = `
-    <h2 id="event-registration-notice-title" tabindex="-1">报名须知</h2>
+    <h2 id="event-registration-notice-title" tabindex="-1">${reserve?"替补报名须知":"报名须知"}</h2>
     <div class="event-registration-notice-body" tabindex="0" role="region" aria-label="报名须知正文">
-      <p>${notice.intro}</p>
+      <p>${reserve?"正式报名已截止。本次仅加入候补名单，有空位时按顺序补位，确认入座后再参赛。":notice.intro}</p>
       <ol>${notice.sections.map(section => `
         <li><h3>${section.title}</h3>${section.paragraphs.map(paragraph => `<p>${paragraph}</p>`).join("")}</li>
       `).join("")}</ol>
     </div>
     <form method="dialog" class="event-registration-notice-actions">
       <button type="submit" value="cancel">取消</button>
-      <button type="submit" value="agree" class="primary">同意并报名</button>
+      <button type="submit" value="agree" class="primary">${reserve?"同意并报名替补":"同意并报名"}</button>
     </form>`;
   document.body.append(dialog);
   return new Promise((resolve, reject) => {

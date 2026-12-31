@@ -10,12 +10,17 @@ import cn.jiuguan.dto.EventRefundRequest;
 import cn.jiuguan.dto.EventRefreshVersion;
 import cn.jiuguan.dto.EventRegistrationResult;
 import cn.jiuguan.dto.EventReserveInvitation;
+import cn.jiuguan.dto.EventReserveCandidate;
+import cn.jiuguan.dto.EventReserveAdd;
 import cn.jiuguan.dto.EventReserveInviteRequest;
 import cn.jiuguan.dto.EventSponsor;
 import cn.jiuguan.dto.EventSponsorRequest;
 import cn.jiuguan.dto.EventView;
 import cn.jiuguan.service.EventService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -83,6 +88,19 @@ public class EventController {
         events.editOwnEvent(id, input, authorization);
     }
 
+    @GetMapping("/{id}/reserve-candidates")
+    public List<EventReserveCandidate> reserveCandidates(@PathVariable long id, @RequestParam("q") String query,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return events.reserveCandidates(id, query, authorization);
+    }
+
+    @PostMapping("/{id}/reserves")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void addReserve(@PathVariable long id, @RequestBody @Valid EventReserveAdd input,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        events.addReserve(id, input, authorization);
+    }
+
     @PostMapping("/{id}/reserve-invitations")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void inviteReserve(@PathVariable long id, @RequestBody @Valid EventReserveInviteRequest input,
@@ -108,6 +126,28 @@ public class EventController {
                                         @RequestBody(required = false) @Valid EventJoin input,
                                         @RequestHeader(value = "Authorization", required = false) String authorization) {
         return events.join(id, input, authorization);
+    }
+
+    @PostMapping("/{id}/reserve-registration")
+    public EventRegistrationResult joinReserve(@PathVariable long id,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return events.joinReserve(id, authorization);
+    }
+
+    @PostMapping("/{id}/confirm-reduction")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmReduction(@PathVariable long id, @RequestParam("snapshot") String snapshot,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        events.confirmReduction(id, snapshot, authorization);
+    }
+
+    public record Extension(@NotNull Instant signupClosesAt, @NotBlank String expectedVersion) {}
+
+    @PostMapping("/{id}/extend-signup")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void extendSignup(@PathVariable long id, @RequestBody @Valid Extension request,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        events.extendSignup(id, request.signupClosesAt(), request.expectedVersion(), authorization);
     }
 
     @DeleteMapping("/{id}/registration")

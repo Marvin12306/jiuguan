@@ -100,12 +100,21 @@ location ^~ /ws/ {
 
 ### 赛事接口
 
+定时赛报名截止时，满员按原规则自动分桌，未满员进入 `draw_blocked`。开赛前主办方和管理员可以在详情查看 `cutoffPlan`，选择延长报名或确认当前能凑齐的最大整桌数。每桌 8 人，按报名顺序保留席位，自由组队按满队顺序保留整队。其余人员保留原报名时间转入候补。若不足一桌、原晋级名额或同队上限不兼容，页面说明原因，不能强行分桌。确认时重新比对名单和赛程，冲突返回 409，须重新读取详情。即时赛仍然人满开赛。
+
+本地回归使用 `python3 scripts/event_cutoff_smoke.py`。仅限隔离测试库，需配置指向本机的 `JIUGUAN_API`、`JIUGUAN_ADMIN_API`、`JIUGUAN_TEST_SOCKET` 和 `JIUGUAN_TEST_DB_NAME`。该脚本创建测试账号、授予其中一名测试账号管理权限，并调整测试赛事时间。
+
 | 方法 | 路径 | 功能 |
 |---|---|---|
 | GET / POST | `/events` | 赛事大厅、创建并发布赛事。`initialFen` 是初始奖金，`initialPrizeSource` 是来源：`organizer`（默认）、`sponsor`（须带 `initialSponsor`）、`pool` |
 | GET | `/events/{id}` | 比赛说明、报名状态、截至后抽签结果 |
 | GET | `/events/{id}/scores` | 查看当前报分、各轮各桌已确认的单局战绩与累计积分、已结算晋级状态及最终排名 |
-| POST | `/events/{id}/registration` | 报名、候补 |
+| POST | `/events/{id}/registration` | 正式报名期内报名、候补 |
+| POST | `/events/{id}/reserve-registration` | 正式报名截止至开赛前，仅加入候补名单。详情中 `reserveSignupOpen` 表示是否处于此时间段 |
+| GET | `/events/{id}/reserve-candidates?q=关键词` | 本场主办方、管理员按昵称或战网 ID 搜索可添加的玩家。最多返回 12 个结果，精确匹配优先 |
+| POST | `/events/{id}/reserves` | 提交选中结果的 `playerId` 和 `gameId`，直接加入候补名单。后台两条接口均在路径前加 `/admin` |
+| POST | `/events/{id}/confirm-reduction?snapshot={cutoffPlan.snapshot}` | 主办方确认整桌方案。后台路径在前面加 `/admin` |
+| POST | `/events/{id}/extend-signup` | 等待分桌期间，主办方用 `expectedVersion`（详情的 `editVersion`）和 `signupClosesAt` 延长报名，不改开赛时间 |
 | DELETE | `/events/{id}/registration?snapshot={withdrawalVersion}` | 撤回或弃权，使用赛事详情返回的本人退出版本 |
 | POST | `/events/{id}/scores/desks/{desk}/games/{number}/confirm?snapshot={scorecardVersion}` | 使用成绩页当前桌的版本。后台路径在前面加 `/admin`，版本取自 `scoreboard.desks` |
 | GET / POST | `/events/{id}/sponsors` | 查看可见的赞助记录、登记追加金额 |
@@ -118,6 +127,8 @@ location ^~ /ws/ {
 | POST | `/admin/prize-pool/sponsors/{id}/confirm` | 运营确认赞助到账 |
 | POST | `/admin/prize-pool/sponsors/{id}/allocations` | 运营把已到账赞助划拨到指定赛事 |
 | POST | `/admin/prize-pool/requests/{id}/approve`、`/reject` | 运营确认或驳回主办方的公共池划拨申请 |
+
+赛事详情的 `canAddReserve` 控制直接添加入口。正式报名截止后至开赛前，以及原有赛中替补窗口内可操作。提交时再次检查身份、时段、玩家编号、战网 ID 和报名状态。添加不改变座位，选手可取消候补。V49 将管理方直接添加记录为 `added`，覆盖同一选手的待处理邀请，旧版客户端发出的其他邀请仍须本人接受。首轮按候补顺序补位，个人晋级轮优先按成绩顺延淘汰选手，再从管理方添加及已接受邀请的候补中按顺序补位。按团队总分晋级后不可单人补位。
 
 抽签任务默认每 5 秒扫描一次到期赛事，可通过 `JIUGUAN_DRAW_INTERVAL_MS` 调整。名单冻结、随机分桌和结果发布使用同一事务。人数不足时保存名单并显示待处理。本次已接入逐局录分、主办方整局确认、同分晋级、后续轮次抽签和决赛公示。已支持奖金和实物方案、开赛前锁定与赛后发放登记。支持取消尚未开始报分的赛事和登记线下全额退款。已接入平台举报和成绩异议处理。成绩更正、截图上传及其他平台模块待接入。
 

@@ -388,6 +388,14 @@ body:not(.admin-view) .live-shell .hall-hero {
 .event-facts dd { margin: 3px 0 0; font-weight: 600; }
 .event-detail-grid form :is(input, select, textarea) { max-width: 100%; }
 .event-detail-grid > .stack { min-width: 0; }
+.reserve-picker .reserve-search, .reserve-picker .reserve-candidate {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center;
+}
+.reserve-picker .reserve-search input { min-width:0; width:100%; }
+.reserve-picker .reserve-candidate { border-top:1px solid #eed8a526; padding-top:10px; }
+.reserve-picker .reserve-candidate strong, .reserve-picker .note { overflow-wrap:anywhere; }
+.reserve-picker .reserve-candidate button { min-height:40px; white-space:nowrap; }
+.reserve-picker [data-reserve-results]:empty { display:none; }
 .event-pool-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 14px; }
 .event-pool-total h2 { margin: 0; }
 .event-pool-total strong { color: #ffdfb0; font-size: 1.35rem; }

@@ -35,6 +35,9 @@ public interface EventMapper extends BaseMapper<Event> {
     /** 现在是否还能邀请候补：赛事进行中，且团队赛只到第一轮。 */
     boolean isReserveWindowOpen(@Param("id") long id);
 
+    /** 赛前主动报名替补，与开赛后的邀请替补分开。 */
+    boolean isReserveSignupOpen(@Param("id") long id);
+
     int activateRuleVersion(@Param("id") long id, @Param("versionId") long versionId);
 
     int updateStatus(@Param("id") long id, @Param("status") String status);

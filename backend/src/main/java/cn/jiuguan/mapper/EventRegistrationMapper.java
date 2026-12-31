@@ -41,11 +41,13 @@ public interface EventRegistrationMapper extends BaseMapper<EventRegistration> {
                @Param("status") String status,
                @Param("teamId") Long teamId);
 
-    /** 接受替补邀请后直接进候补名单。 */
+    /** 赛前自行报名、管理方直接添加、选手接受邀请均以同样的顺序进入候补名单。 */
     int upsertWaitlisted(@Param("eventId") long eventId, @Param("userId") long userId);
 
     int withdraw(@Param("eventId") long eventId, @Param("userId") long userId);
 
-    /** 有确认名额空出来时，按报名先后把第一位候补转正。 */
-    int promoteNextWaitlisted(@Param("eventId") long eventId);
+    Long selectTeamId(@Param("eventId") long eventId, @Param("userId") long userId);
+
+    /** 按报名先后把第一位有效候补转正，自由组队时继承空出的战队席位。 */
+    int promoteNextWaitlisted(@Param("eventId") long eventId, @Param("teamId") Long teamId);
 }

@@ -157,6 +157,12 @@
         SELECT <include refid="reserveWindow"/> FROM events e WHERE e.id = #{id}
     </select>
 
+    <select id="isReserveSignupOpen" resultType="boolean">
+        SELECT NOT instant_event AND status IN ('registration_open','draw_pending','draw_blocked','drawn')
+            AND signup_closes_at &lt;= UTC_TIMESTAMP(6) AND UTC_TIMESTAMP(6) &lt; starts_at
+        FROM events WHERE id = #{id}
+    </select>
+
     <update id="activateRuleVersion">
         UPDATE events SET active_rule_version_id = #{versionId}, status = 'registration_open' WHERE id = #{id}
     </update>

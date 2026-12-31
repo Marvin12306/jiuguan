@@ -12,6 +12,9 @@ import cn.jiuguan.dto.AdminResetPassword;
 import cn.jiuguan.dto.AdminStatusChange;
 import cn.jiuguan.dto.EventEditRequest;
 import cn.jiuguan.dto.EventReserveInviteRequest;
+import cn.jiuguan.dto.EventReserveCandidate;
+import cn.jiuguan.dto.EventReserveAdd;
+import java.util.List;
 import cn.jiuguan.dto.EventScoreReport;
 import cn.jiuguan.dto.EventSeatReplacement;
 import cn.jiuguan.service.AdminService;
@@ -123,6 +126,26 @@ public class AdminController {
     public void editEvent(@PathVariable long id, @Valid @RequestBody EventEditRequest input,
                           @RequestHeader(value = "Authorization", required = false) String auth) {
         admin.editEvent(id, input, auth);
+    }
+
+    @PostMapping("/events/{id}/confirm-reduction")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmReduction(@PathVariable long id, @RequestParam("snapshot") String snapshot,
+                                @RequestHeader(value = "Authorization", required = false) String auth) {
+        admin.confirmReduction(id, snapshot, auth);
+    }
+
+    @GetMapping("/events/{id}/reserve-candidates")
+    public List<EventReserveCandidate> reserveCandidates(@PathVariable long id, @RequestParam("q") String query,
+            @RequestHeader(value = "Authorization", required = false) String auth) {
+        return admin.reserveCandidates(id, query, auth);
+    }
+
+    @PostMapping("/events/{id}/reserves")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void addReserve(@PathVariable long id, @Valid @RequestBody EventReserveAdd input,
+                           @RequestHeader(value = "Authorization", required = false) String auth) {
+        admin.addReserve(id, input, auth);
     }
 
     @PostMapping("/events/{id}/reserve-invitations")

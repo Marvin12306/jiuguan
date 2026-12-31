@@ -2,6 +2,12 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.jiuguan.mapper.AuditEventMapper">
+    <insert id="insertReducedDraw">
+        INSERT INTO audit_events(actor_id,event_id,action,object_type,object_key,reason,before_data,after_data)
+        VALUES (#{actor},#{event},'event.draw_reduced','event',#{event},'确认按完整八人桌分组',
+            JSON_OBJECT('capacity',#{capacity},'confirmed',#{count}),
+            JSON_OBJECT('capacity',#{players},'waitlistedRegistrations',CAST(#{moved} AS JSON)))
+    </insert>
 
     <insert id="insertStatusChange">
         INSERT INTO audit_events(actor_id, action, object_type, object_key, reason, before_data, after_data)

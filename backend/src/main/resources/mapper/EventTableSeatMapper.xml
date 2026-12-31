@@ -123,7 +123,7 @@
         JOIN app_users u ON u.id = r.user_id
         JOIN event_reserve_invitations i ON i.event_id = r.event_id AND i.user_id = r.user_id
         WHERE r.event_id = #{eventId} AND r.status = 'waitlisted'
-          AND i.status = 'accepted' AND u.status = 'active' AND u.game_id IS NOT NULL
+          AND i.status IN ('accepted', 'added') AND u.status = 'active' AND u.game_id IS NOT NULL
         ORDER BY r.applied_at, r.id
         LIMIT 1
         FOR UPDATE

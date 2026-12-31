@@ -26,12 +26,6 @@ public interface EventDrawMapper extends BaseMapper<EventDraw> {
     @org.apache.ibatis.annotations.Select("SELECT JSON_VALUE(rules,'$.rotationEvery') IS NOT NULL FROM event_rule_versions WHERE id=#{version}")
     boolean rotating(@Param("version") long version);
 
-    /**
-     * 赛事是否仍处于「报名中且已过截止时间」，加行锁。
-     * 返回包装类型：赛事不存在时没有行，MyBatis 会给 null。
-     */
-    Boolean isDueForDraw(@Param("eventId") long eventId);
-
     /** 按赛事的生效规则版本取抽签参数。 */
     EventDrawRule selectRuleForEvent(@Param("eventId") long eventId);
 
@@ -44,8 +38,9 @@ public interface EventDrawMapper extends BaseMapper<EventDraw> {
     /** 赛事上的战队模式与每队人数。 */
     EventTeamSettings selectTeamSettings(@Param("eventId") long eventId);
 
-    /** 即时赛报名结束时是否没满员。 */
-    boolean isInstantAndNotFull(@Param("eventId") long eventId, @Param("entries") int entries);
+    int reduceCapacity(@Param("eventId") long eventId, @Param("players") int players);
+
+    int moveToWaitlist(@Param("eventId") long eventId, @Param("ids") List<Long> ids);
 
     /** 赛事上的战队分桌设置：是否同桌、是否按团队总分晋级、每队人数。 */
     EventDrawTeamRules selectTeamRules(@Param("eventId") long eventId);

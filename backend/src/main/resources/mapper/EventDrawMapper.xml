@@ -53,11 +53,6 @@
         LIMIT 100
     </select>
 
-    <select id="isDueForDraw" resultType="java.lang.Boolean">
-        SELECT status = 'registration_open' AND signup_closes_at &lt;= UTC_TIMESTAMP(6)
-        FROM events WHERE id = #{eventId} FOR UPDATE
-    </select>
-
     <!--
       regularGames 存在规则版本的 JSON 里。custom 表示自建模板或带 check 赛制，
       这类赛制的分桌可行性要额外校验。
@@ -93,16 +88,26 @@
         FROM event_registrations r JOIN app_users u ON u.id = r.user_id
         WHERE r.event_id = #{eventId} AND r.status = 'confirmed'
           AND u.status = 'active' AND u.game_id IS NOT NULL
-        ORDER BY r.id
+        ORDER BY r.applied_at, r.id
     </select>
 
     <select id="selectTeamSettings" resultMap="EventTeamSettings">
         SELECT team_mode, team_size FROM events WHERE id = #{eventId}
     </select>
 
-    <select id="isInstantAndNotFull" resultType="boolean">
-        SELECT instant_event AND capacity &gt; #{entries} FROM events WHERE id = #{eventId}
-    </select>
+    <update id="reduceCapacity">
+        UPDATE events SET capacity = #{players}
+        WHERE id = #{eventId} AND status = 'draw_blocked' AND NOT instant_event
+          AND signup_closes_at &lt;= UTC_TIMESTAMP(6) AND starts_at &gt; UTC_TIMESTAMP(6)
+          AND capacity &gt; #{players}
+    </update>
+
+    <!-- 保留原报名时间，重新报名的选手按新的报名时间排序。 -->
+    <update id="moveToWaitlist">
+        UPDATE event_registrations SET status = 'waitlisted', confirmed_at = NULL, team_id = NULL
+        WHERE event_id = #{eventId} AND status = 'confirmed' AND id IN
+        <foreach collection="ids" item="item" open="(" separator="," close=")">#{item}</foreach>
+    </update>
 
     <select id="selectTeamRules" resultMap="EventDrawTeamRules">
         SELECT teammates_together, advance_by_team_score, team_size FROM events WHERE id = #{eventId}

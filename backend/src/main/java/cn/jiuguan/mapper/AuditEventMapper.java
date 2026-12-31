@@ -11,6 +11,9 @@ import org.apache.ibatis.annotations.Param;
  * 需要在数据库侧拼 JSON 的记录走 XML，避免把 JSON 构造逻辑搬进 Java。
  */
 public interface AuditEventMapper extends BaseMapper<AuditEvent> {
+    void insertReducedDraw(@Param("actor") long actor, @Param("event") long event,
+                           @Param("capacity") int capacity, @Param("count") int count,
+                           @Param("players") int players, @Param("moved") String moved);
 
     /** 记录一次状态流转，before/after 用 JSON_OBJECT 包一层 status。 */
     int insertStatusChange(@Param("actorId") Long actorId,
