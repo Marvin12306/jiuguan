@@ -19,6 +19,9 @@ public interface AppUserMapper extends BaseMapper<AppUser> {
     /** 给玩家行加锁，用于「一人同时只能在一辆车」这类串行化判断。 */
     Long selectIdForUpdate(@Param("userId") long userId);
 
+    /** 发车时用锁定读，与同一玩家的并发发车、上车和权限修改串行。 */
+    Boolean selectCarCreationAllowed(@Param("userId") long userId, @Param("lock") boolean lock);
+
     /** 按战网 ID 找正常状态的玩家；active_game_id 存的是小写形式。 */
     Long selectIdByGameId(@Param("gameId") String gameId);
 

@@ -88,7 +88,18 @@ def player(suffix):
 captain, captain_token = player("captain")
 # 只读旁观者：接口现在一律要求登录，原先的匿名读取改用这个账号。
 # 它不参与任何车队和赛事，看到的内容与原来的匿名视角一致。
-_, viewer_token = player("viewer")
+viewer, viewer_token = player("viewer")
+assert call("/me", token=viewer_token)["canCreateCar"] is True
+subprocess.run(mysql_command(f"UPDATE app_users SET can_create_car=FALSE WHERE id={int(viewer)}"), check=True)
+assert call("/me", token=viewer_token)["canCreateCar"] is False
+assert call("/me/game-id", "PUT", {"gameId": prefix+"visitor#4321"}, viewer_token)["canCreateCar"] is False
+call("/cars", token=viewer_token)
+call("/events", token=viewer_token)
+for attempt in [{}, {"title": "手动发车", "capacity": 8}]:
+    assert call("/cars", "POST", attempt, viewer_token, 403)["message"] == "当前账号没有发车权限"
+assert call("/cars/mine/active", token=viewer_token) == []
+assert call("/me", token=captain_token)["canCreateCar"] is True
+print("PASS: 发车权限绑定账号，改名不绕过，受限账号仍可浏览，其他账号不受影响")
 candidate1 = player("first")
 candidate2 = player("second")
 assert call("/me/game-id","PUT",{"gameId":prefix+"second#1234"},captain_token,409)["message"]=="该战网 ID 已被登记注册"

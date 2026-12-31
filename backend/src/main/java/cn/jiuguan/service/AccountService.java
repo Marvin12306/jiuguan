@@ -89,7 +89,7 @@ public class AccountService {
         }
         identities.insertWeb(id, input.username().toLowerCase(Locale.ROOT));
         credentials.insert(id, passwords.encode(input.password()));
-        return new AccountProfile(Long.toString(id), gameId, gameId, false);
+        return profile(new Player(id, gameId, gameId, false));
     }
 
     @Transactional
@@ -190,7 +190,7 @@ public class AccountService {
         } catch (DuplicateKeyException conflict) {
             throw Problems.of(HttpStatus.CONFLICT, "该战网 ID 已被登记注册");
         }
-        return new AccountProfile(Long.toString(player.id()), gameId, gameId, player.platformAdmin());
+        return profile(new Player(player.id(), gameId, gameId, player.platformAdmin()));
     }
 
     public AccountWebLoginStatus webLoginStatus(String authorization) {
@@ -280,9 +280,9 @@ public class AccountService {
 
     // ---- 工具 ----
 
-    private static AccountProfile profile(Player player) {
+    private AccountProfile profile(Player player) {
         return new AccountProfile(Long.toString(player.id()), player.displayName(), player.gameId(),
-            player.platformAdmin());
+            player.platformAdmin(), Boolean.TRUE.equals(users.selectCarCreationAllowed(player.id(), false)));
     }
 
     /** 从 Authorization 头取出令牌摘要；格式不对直接 401，不进数据库。 */

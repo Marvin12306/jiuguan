@@ -46,6 +46,11 @@
         SELECT id FROM app_users WHERE id = #{userId} FOR UPDATE
     </select>
 
+    <select id="selectCarCreationAllowed" resultType="java.lang.Boolean">
+        SELECT can_create_car FROM app_users WHERE id = #{userId} AND status = 'active'
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
     <select id="selectIdByGameId" resultType="java.lang.Long">
         SELECT id FROM app_users WHERE active_game_id = LOWER(#{gameId}) AND status = 'active'
     </select>

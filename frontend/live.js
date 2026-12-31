@@ -575,6 +575,10 @@ async function profile() {
     </div>`;
 }
 
+function createCarLink() {
+  return me?.canCreateCar ? nav("cars/new","发起约局","primary") : "";
+}
+
 function createCar() {
   return pageHead("发起约局","锁车时按实际人数判断，满 8 人才开放报分。",nav("cars","返回大厅")) +
     `<section class="panel live-form"><form data-form="create" class="form-grid">
@@ -597,7 +601,7 @@ function activeCarsPanel(cars) {
 
 async function myActiveCars() {
   if(!me) return identityForm();
-  return pageHead("我的车队","",nav("cars","组队大厅","quiet")+nav("cars/new","发起约局","primary")) + activeCarsPanel(await api("/cars/mine/active"));
+  return pageHead("我的车队","",nav("cars","组队大厅","quiet")+createCarLink()) + activeCarsPanel(await api("/cars/mine/active"));
 }
 
 const hallState = { __proto__:null, cars:{query:""}, events:{query:"",group:""} };
@@ -639,10 +643,10 @@ async function hall() {
   const [allCars,active] = await Promise.all([api("/cars"),me?api("/cars/mine/active"):[]]);
   const myCarIds = new Set(active.map(car=>car.id));
   const cars = allCars.filter(car=>!myCarIds.has(car.id));
-  return `<section class="hero hall-hero"><div><span class="eyebrow">国服酒馆战棋 · 单排</span><h1>组队大厅</h1><p>找人一起开打，满八人锁车可登记战绩。</p><div class="actions">${nav("cars/new","发起约局","primary")}${nav("leaderboard","积分排行","quiet")}</div></div><div class="hero-art" aria-hidden="true"></div></section>
+  return `<section class="hero hall-hero"><div><span class="eyebrow">国服酒馆战棋 · 单排</span><h1>组队大厅</h1><p>找人一起开打，满八人锁车可登记战绩。</p><div class="actions">${createCarLink()}${nav("leaderboard","积分排行","quiet")}</div></div><div class="hero-art" aria-hidden="true"></div></section>
     ${active.length?activeCarsPanel(active):""}
     <section class="recruiting-cars" aria-labelledby="recruiting-title">
-      <div class="section-head"><h2 id="recruiting-title">正在招募</h2><div class="mobile-hall-action actions">${nav("leaderboard","积分排行","quiet")}${nav("cars/new","发起约局","primary")}</div></div>
+      <div class="section-head"><h2 id="recruiting-title">正在招募</h2><div class="mobile-hall-action actions">${nav("leaderboard","积分排行","quiet")}${createCarLink()}</div></div>
       ${cars.length?hallSearch("cars","搜索车名或邀约说明"):""}
       <p class="hall-no-match" role="status" hidden>没有匹配的车队，试试其他关键词。</p>
       ${cars.length?`<div class="cards live-card-list">${cars.map(car =>
@@ -652,7 +656,7 @@ async function hall() {
           <div class="car-capacity"><span>上车人数</span><strong>${car.memberCount} / ${car.capacity}</strong></div>
           <progress class="tavern-progress" value="${car.memberCount}" max="${car.capacity}" aria-label="上车人数"></progress>
           <div class="mobile-card-foot"><small>国服单排</small><span>查看详情 ›</span></div>
-        </a>`).join("")}</div>`:'<p class="hall-empty">暂时没有招募中的车队，发起约局邀请群友上车吧。</p>'}
+        </a>`).join("")}</div>`:'<p class="hall-empty">暂时没有招募中的车队。</p>'}
     </section>`;
 }
 
@@ -1751,7 +1755,15 @@ async function render() {
     else if (route === "me/cars") html = await myActiveCars();
     else if (route === "me/cases") html = await cases();
     else if (route === "me/invitations") html = await invitationInbox();
-    else if (route === "cars/new") { if (!requireGameId()) return; html = createCar(); }
+    else if (route === "cars/new") {
+      if (!requireGameId()) return;
+      if (!me.canCreateCar) {
+        showNotice("当前账号没有发车权限");
+        location.replace("#cars");
+        return;
+      }
+      html = createCar();
+    }
     else if (/^cars\/\d+$/.test(route)) html = await carDetail(route.split("/")[1]);
     else if (route === "events") html = await eventHall();
     else if (route === "events/prize-pool" || route.startsWith("events/prize-pool?")) html = await communityPrizePool(route.split("?")[1]);

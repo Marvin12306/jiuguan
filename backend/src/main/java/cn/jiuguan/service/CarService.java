@@ -170,7 +170,8 @@ public class CarService {
     @Transactional
     public CarDetail create(CarCreate input, String authorization) {
         var actor = accounts.requireGameId(authorization);
-        lockPlayer(actor.id());
+        if (!Boolean.TRUE.equals(users.selectCarCreationAllowed(actor.id(), true)))
+            throw forbidden("当前账号没有发车权限");
         requireNoOtherActiveCar(actor.id(), 0);
         Instant now = Instant.now();
         long number = reserveDailyNumber(now);
