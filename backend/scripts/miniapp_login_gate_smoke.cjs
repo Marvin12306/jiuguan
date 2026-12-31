@@ -174,11 +174,33 @@ async function main() {
   assert.equal(signed.data.authed, true);
   assert.equal(signed.data.items.length, 1);
   note("已登录时组队大厅正常加载");
+  assert.equal(signed.data.canCreateCar,false,"未知权限时不显示发车入口");
+  requestHandler = (p, method) => {
+    if (p === "/me") return {canCreateCar:true};
+    if (method === "POST") return {car:{id:"18"}};
+    return [];
+  };
+  await signed.load();
+  assert.equal(signed.data.canCreateCar,true);
+  await signed.createCar();
+  assert.equal(requests.filter(r=>r.method==="POST" && r.path==="/cars").length,1);
+  requestHandler = p => p==="/me" ? {canCreateCar:false} : [];
+  const loading=signed.load();
+  assert.equal(signed.data.canCreateCar,false,"刷新期间不能沿用上一个账号的权限");
+  await loading;
+  assert.equal(signed.data.canCreateCar,false);
+  await signed.createCar();
+  assert.equal(requests.filter(r=>r.method==="POST").length,1,"受限玩家不能直接触发发车请求");
+  await signed.openTab("events");
+  assert.equal(signed.data.canCreateCar,false);
+  note("发车入口跟随账号权限，正常发车不受影响");
 
   console.log("\n=== 6. 底部导航只在登录后出现 ===");
   const wxml = require("node:fs").readFileSync(path.join(root, "pages/home/index.wxml"), "utf8");
   assert.match(wxml, /<view wx:if="\{\{authed\}\}" class="mini-nav">/);
-  note("底部导航由 authed 控制，未登录不渲染");
+  assert.ok(wxml.includes("tab === 'cars' && canCreateCar"));
+  assert.doesNotMatch(wxml, /赛制模[板版]|pages\/event-form/);
+  note("底部导航由 authed 控制，赛事大厅不再展示赛制模板按钮");
 
   console.log("\n=== 7. 登录成功后回到被拦下的页面 ===");
   signOut();

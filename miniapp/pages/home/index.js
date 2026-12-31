@@ -13,7 +13,7 @@ function metrics(record, countLabel, count, gamesLabel="已确认局数") {
 
 Page({
   copyBattleTag(event) { copyGameId(event.currentTarget.dataset.gameId); },
-  data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, seasonIndex:0, seasons:[], statsBusy:false, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false },
+  data:{ tab:"cars", items:[], eventGroups:[], locked:[], busy:false, error:"", profile:null, sessionRetry:false, stats:[], statsIndex:0, seasonIndex:0, seasons:[], statsBusy:false, statsError:"", leaderboardPrivacy:null,privacyBusy:false, webLogin:null,webLoginStatusError:"",webLoginOpen:false,webLoginBusy:false,webLoginError:"", editingId:false,idError:"",idBusy:false, register:false, showPassword:false, needsGameId:false, needsPassword:false, pendingGameId:"", authBusy:false, createBusy:false, canCreateCar:false },
   togglePrivacy() { this.setData({privacyOpen:!this.data.privacyOpen}); },
   // 登录成功后回到被拦下的页面；没有就留在当前页签。
   resumePendingRoute() {
@@ -45,7 +45,7 @@ Page({
     const tab = authed ? this.data.tab : "me";
     // 被门禁挡回登录页时保留「请先登录」的提示，load() 开头的清空会把它冲掉。
     const blocked = !authed && this.data.error === "请先登录";
-    this.setData({ busy:true, error:"", sessionRetry:false, authed, tab,
+    this.setData({ busy:true, error:"", sessionRetry:false, authed, tab, canCreateCar:false,
       ...(authed ? {} : {items:[], eventGroups:[], locked:[], lockedError:false}),
       ...(blocked ? {error:"请先登录"} : {}) });
     try {
@@ -63,9 +63,13 @@ Page({
         await this.loadStats(selected, true);
         if (revision !== this.revision) return;
       } else {
-        const items = await request("/" + tab);
         let lockedError=false;
-        const locked = tab === "cars" && authed ? await request("/cars/mine/locked").catch(() => {lockedError=true; return [];}) : [];
+        // 每次进入组队大厅重新取当前账号权限，避免切换账号时沿用上一人的发车入口。
+        const [items, locked, account] = await Promise.all([
+          request("/" + tab),
+          tab === "cars" ? request("/cars/mine/locked").catch(() => {lockedError=true; return [];}) : [],
+          tab === "cars" ? request("/me") : null
+        ]);
         if (revision !== this.revision) return;
         const statuses = tab === "cars" ? carStatus : eventStatus;
         const cards=items.map(item => ({
@@ -81,7 +85,7 @@ Page({
           { title:"待开赛与进行中", items:cards.filter(item=>!archived(item)) },
           { title:"成绩已公示与已结束", items:cards.filter(archived) }
         ] : [];
-        this.setData({ items:cards, eventGroups, locked, lockedError });
+        this.setData({ items:cards, eventGroups, locked, lockedError, canCreateCar:account?.canCreateCar === true });
       }
     } catch (error) {
       if (revision === this.revision) this.setData({ error:error.message, ...(tab === "me" ? { profile:null, sessionRetry:Boolean(wx.getStorageSync(sessionKey)) } : {}) });
@@ -92,12 +96,14 @@ Page({
   async createCar() {
     if(this.data.createBusy) return;
     if(!signedIn()) return this.openTab("me");
+    if(this.data.tab!=="cars" || !this.data.canCreateCar) return;
     this.setData({createBusy:true,error:""});
     try {
       const {car}=await request("/cars","POST",{});
       wx.navigateTo({url:"/pages/detail/index?type=cars&id="+car.id+"&suggestReminder=1"});
     } catch(error) {
       if (error.status===401 && !signedIn()) await this.openTab("me");
+      else if (error.status===403) this.setData({canCreateCar:false,error:error.message});
       else if(!openRecruitingCar(error)) this.setData({error:error.message});
     } finally {this.setData({createBusy:false});}
   },

@@ -34,15 +34,12 @@
       <navigator class="card" url="/pages/leaderboard/index?mode={{tab === 'events' ? 'competition' : 'casual'}}">
         <text>积分排行榜</text><text aria-hidden="true">›</text>
       </navigator>
-      <navigator wx:if="{{tab === 'events'}}" class="card" url="/pages/event-form/index?mode=rules">
-        <text>赛制模板</text><text aria-hidden="true">›</text>
-      </navigator>
     </view>
     <view class="row lobby-heading">
       <view class="heading">{{tab === 'cars' ? '正在招募' : '社区赛事'}}</view>
       <view class="profile-id-actions">
         <button class="compact" open-type="share">分享大厅</button>
-        <button wx:if="{{tab === 'cars'}}" class="primary compact" bindtap="createCar" loading="{{createBusy}}" disabled="{{createBusy}}">一键发车</button>
+        <button wx:if="{{tab === 'cars' && canCreateCar}}" class="primary compact" bindtap="createCar" loading="{{createBusy}}" disabled="{{createBusy}}">一键发车</button>
       </view>
     </view>
     <block wx:if="{{tab === 'cars'}}">
