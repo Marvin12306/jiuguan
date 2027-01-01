@@ -147,6 +147,41 @@ assert not call(path,host)["reserveSignupOpen"]
 call(reserve, players[30], {},409)
 print("PASS: 30/32 confirmed 3 tables, ordered waitlist, concurrent confirmation, replacements and deadline")
 
+# 模拟协作杯：网页提交随机分桌，缩桌后仍按整队入座。两种入口同时添加同一人，只占一个顺位。
+paired=call("/event-rule-templates",host,dict(title="同桌协作杯",singleTable=False,
+    regularGames=3,finalGames=3,finalKind="fixed_games",advanceTotals="16,8",
+    teamMode="random",teamSize=2,teammatesTogether=True,advanceByTeamScore=True),201)
+path=create(32,paired["id"],seatingMode="random")
+enroll(path,24)
+d=expire(path)
+confirm(path,d)
+before=call(path,host)
+assert before["event"]["teammatesTogether"] and len(before["tables"])==3
+for table in before["tables"]:
+    names=[seat["teamName"] for seat in table["seats"]]
+    assert len(names)==8 and len(set(names))==4 and all(names.count(n)==2 for n in names)
+    assert sum(seat["captain"] for seat in table["seats"])==1
+target=dict(playerId=call("/me",players[24])["id"],gameId=name(24))
+with ThreadPoolExecutor(2) as workers:
+    a=workers.submit(call,path+"/reserve-registration",players[24],{})
+    b=workers.submit(call,"/admin"+path+"/reserves",admin,target,(204,409),base=admin_api)
+    assert a.result()["status"]=="waitlisted" and b.result() in (204,409)
+for i in range(25,29):
+    call(path+"/reserve-registration",players[i],{})
+queued=call(path,host)
+assert queued["event"]["waiting"]==5 and queued["tables"]==before["tables"]
+assert [r["displayName"] for r in queued["registrants"] if r["status"]=="waitlisted"]==[name(i) for i in range(24,29)]
+captain=next(s for s in before["tables"][2]["seats"] if s["captain"])
+withdraw(path,players[int(captain["displayName"].split("#")[0][len(prefix):])])
+after=call(path,players[24])
+assert after["myRegistration"]=="confirmed" and (after["event"]["confirmed"],after["event"]["waiting"])==(24,4)
+promoted=next(s for s in after["tables"][2]["seats"] if s["displayName"]==name(24))
+assert promoted["replacement"] and promoted["captain"] and promoted["teamName"]==captain["teamName"]
+assert promoted["number"]==captain["number"] and after["tables"][:2]==before["tables"][:2]
+assert [r["displayName"] for r in after["registrants"] if r["status"]=="waitlisted"]==[name(i) for i in range(25,29)]
+assert all(len(t["members"])==2 for t in after["teams"])
+print("PASS: paired reduction, concurrent self/manager reserve, ordered 5 -> 4, team and captain seat inherited")
+
 path=create()
 enroll(path,24)
 detail=expire(path)

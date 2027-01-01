@@ -881,7 +881,7 @@ async function createEvent() {
               <option value="random">系统随机分桌</option><option value="free">玩家自由选桌</option>
             </select></label>
             <label>首轮每桌同队人数上限（选填）<input name="firstRoundTeamLimit" type="number" min="1" max="${rules[0]?.teamSize || 8}" ${rules[0]?.teamSize?"":"disabled"}></label>
-            <p class="muted">团队总分决定晋级和最终排名。自由选桌在分桌发布后开放，入座齐全后可报分。</p>
+            <p class="muted" data-seating-hint></p>
           </fieldset>
         </div>
       </section>
@@ -1235,10 +1235,14 @@ function eventTeamPanel(detail) {
   </section>`;
 }
 
+function needsTeamSignup(event) {
+  return event.teamMode==="free" && event.confirmed<event.capacity;
+}
+
 function freeTeamSignup(detail) {
   const options=detail.teams.filter(team=>team.members.length<detail.event.teamSize);
   const canCreate=detail.teams.length<detail.event.capacity/detail.event.teamSize;
-  return `<section class="panel stack" data-pane="roster"><h2>报名组队</h2><p>创建或加入一支战队后即完成报名。报名截止时战队须满员。</p>
+  return `<section class="panel stack" data-pane="roster" data-team-signup><h2>报名组队</h2><p>创建或加入一支战队后即完成报名。报名截止时战队须满员。</p>
     ${options.length?`<form class="form-grid" data-form="event-team-join">
       <label>加入战队<select name="teamId">${options.map(team=>`<option value="${team.id}">${escape(team.name)}（${team.members.length}/${detail.event.teamSize}）</option>`).join("")}</select></label>
       <div class="actions"><button class="primary">加入并报名</button></div></form>`:""}
@@ -1246,6 +1250,32 @@ function freeTeamSignup(detail) {
       <label>战队名称<input name="teamName" maxlength="40" required></label>
       <div class="actions"><button class="primary">创建并报名</button></div></form>`:""}
   </section>`;
+}
+
+// 选队表单在报分刷新区域之外。仅更新变化的选项，保留已选战队和正在输入的队名。
+function syncFreeTeamSignup(section,detail) {
+  const template=document.createElement("template");
+  template.innerHTML=freeTeamSignup(detail);
+  const next=template.content;
+  const select=section.querySelector("[name=teamId]");
+  const options=next.querySelector("[name=teamId]");
+  if(!options) select?.form.remove();
+  else if(!select) section.querySelector("p").after(options.form);
+  else if(select.innerHTML!==options.innerHTML) {
+    const selected=select.value;
+    select.replaceChildren(...options.children);
+    select.value=selected;
+    if(select.selectedIndex<0) {
+      const prompt=new Option("战队名额有变化，请重新选择","",false,true);
+      prompt.disabled=true;
+      select.prepend(prompt);
+      select.required=true;
+    }
+  }
+  const create=section.querySelector("[name=teamName]");
+  const available=next.querySelector("[name=teamName]");
+  if(!available) create?.form.remove();
+  else if(!create) section.append(available.form);
 }
 
 function eventSeating(seating) {
@@ -1350,7 +1380,7 @@ async function eventDetail(id) {
     ${canEdit?action("open-event-edit","修改赛事","quiet"):""}
   </header>` : pageHead(event.title,`${event.template} · ${eventStatusText(event)} · ${eventStartLabel(event)}`,
     (eligible&&detail.reserveSignupOpen?action("event-reserve-signup","报名替补","primary"):
-      eligible&&open&&event.teamMode!=="free"?action("event-join",event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
+      eligible&&open&&!needsTeamSignup(event)?action("event-join",event.confirmed>=event.capacity?"加入候补":"报名参赛","primary"):"")+
     (open?action("copy-invite-link","复制参赛邀请","quiet"):"")+
     (canEdit?action("open-event-edit","修改赛事","quiet"):"")+
     action("retry","刷新","quiet")+nav("events","返回大厅","quiet")))+
@@ -1359,7 +1389,7 @@ async function eventDetail(id) {
         ${cancelled?cancellation:""}
         ${["running","drawn"].includes(event.status)?((me?.platformAdmin||event.organizerId===me?.id?operations("event",id):"")+(joined&&board.stageNo>1&&event.teamMode==="individual"?operations("reserve",id):"")):""}
         <nav id="match-links" class="section-links" aria-label="赛事快捷导航"></nav>
-        ${open&&eligible&&event.teamMode==="free"?freeTeamSignup(detail):""}
+        ${open&&eligible&&needsTeamSignup(event)?freeTeamSignup(detail):""}
         ${reservePicker(detail,escape)}
         <div class="stack" data-score-sync>${eventScoreSections(detail,board)}</div>
         ${canAppeal?submitCase("event",id):""}
@@ -1775,6 +1805,8 @@ async function render() {
       const scroll = changing ? hallState[route]?.scroll || 0 : window.scrollY;
       const previous = changing ? null : root.querySelector("[data-score-sync]");
       shell(html);
+      const createForm=root.querySelector('[data-form="create-event"]');
+      if(createForm) updateEventTemplatePreview(createForm);
       const current = root.querySelector("[data-score-sync]");
       if (previous && current) restorePanels(previous,current);
       window.scrollTo(0,scroll);
@@ -1926,7 +1958,12 @@ root.addEventListener("submit", event => {
       if (!requireGameId()) return;
       const event = root.querySelector("[data-event]").dataset.event;
       if (!await confirmEventRegistration()) return;
-      await api("/events/"+event+"/registration","POST",data);
+      try {
+        await api("/events/"+event+"/registration","POST",data);
+      } catch(error) {
+        if(error.status===409) await render();
+        throw error;
+      }
       await render();
     } else if (type === "create-event") {
       if (!requireGameId()) return;
@@ -2215,12 +2252,12 @@ root.addEventListener("click", event => {
           const reserve=command==="event-reserve-signup";
           if(!await confirmEventRegistration(reserve)) return;
           try {
-            await api("/events/"+event+(reserve?"/reserve-registration":"/registration"),"POST");
+            const result=await api("/events/"+event+(reserve?"/reserve-registration":"/registration"),"POST");
+            if(result.status==="waitlisted") showNotice("已加入候补名单，请留意补位通知");
           } catch(error) {
             if(error.status===409) await render();
             throw error;
           }
-          if(reserve) showNotice("已加入候补名单，请留意补位通知");
         }
       }
       await render();
@@ -2289,6 +2326,10 @@ async function syncScores(force=false) {
       const reserveJoin=root.querySelector('[data-action="event-reserve-signup"]');
       const canReserve=!!detail.reserveSignupOpen&&!["confirmed","waitlisted","removed"].includes(registration);
       const signupOpen=!detail.reserveSignupOpen && eventRegistrationOpen(detail.event);
+      const teamSignup=signupOpen && !["confirmed","waitlisted","removed"].includes(registration) && needsTeamSignup(detail.event);
+      const teamForm=panel.querySelector("[data-team-signup]");
+      if(!!teamForm!==teamSignup) panel.dataset.refreshRegistration="true";
+      else if(teamSignup) syncFreeTeamSignup(teamForm,detail);
       if(!!reserveJoin!==canReserve) panel.dataset.refreshRegistration="true";
       if(!!panel.querySelector(".reserve-picker")!==!!detail.canAddReserve) panel.dataset.refreshRegistration="true";
       if(reserveJoin) reserveJoin.hidden=!canReserve;
@@ -2499,7 +2540,7 @@ function updateEventTemplatePreview(form) {
   const choice=form.elements.templateId.selectedOptions[0];
   if(!choice) return;
   const selected=JSON.parse(choice.dataset.rule);
-  const rule=selected.teamSize?{...selected,teammatesTogether:false,advanceByTeamScore:true}:selected;
+  const rule=selected.teamSize&&!selected.teammatesTogether?{...selected,advanceByTeamScore:true}:selected;
   const capacity=form.elements.capacity;
   if(rule.singleTable&&!capacity.readOnly) {
     capacity.dataset.multiValue=capacity.value;
@@ -2510,7 +2551,15 @@ function updateEventTemplatePreview(form) {
   capacity.readOnly=rule.singleTable;
   const teamSeating=form.querySelector("[data-team-seating]");
   teamSeating.hidden=!rule.teamSize;
-  for (const input of teamSeating.querySelectorAll("select,input")) input.disabled=!rule.teamSize;
+  for (const input of teamSeating.querySelectorAll("select,input")) {
+    input.disabled=!rule.teamSize||!!rule.teammatesTogether;
+    input.closest("label").hidden=input.disabled;
+  }
+  teamSeating.querySelector("[data-seating-hint]").textContent=rule.teammatesTogether
+    ? rule.advanceByTeamScore||rule.singleTable
+      ? "同队必须同桌。系统按完整战队随机分桌，队友不会被拆开。"
+      : "首轮按完整战队随机分桌，后续按个人成绩晋级并重新分桌。"
+    : "团队总分决定晋级和最终排名。自由选桌在分桌发布后开放，入座齐全后可报分。";
   form.elements.firstRoundTeamLimit.max=rule.teamSize||8;
   capacity.setCustomValidity(rule.advanceTotals&&!templateStages(rule,capacity.valueAsNumber).length?"人数须大于首轮晋级人数，团队赛与轮换赛须满桌":validTeamCapacity(rule,capacity.valueAsNumber)?"":rule.teammatesTogether?"参赛人数须为 8 的倍数且至少有两队":"参赛人数须按每队人数整分且至少有两队");
   form.querySelector("[data-template-preview]").innerHTML=eventTemplatePreview(rule,capacity.valueAsNumber);

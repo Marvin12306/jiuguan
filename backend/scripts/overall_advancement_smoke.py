@@ -90,7 +90,7 @@ assert {s["name"] for s in call(path+"/scores",token=owner)["desks"][0]["seats"]
 print("PASS: overall points select 5+3 after all desks finish, mutually exclusive quotas")
 
 # 多轮团队赛使用本轮战队总分，检验后续分桌读取的是该轮名额。
-teams = save_rule(201, title="团队全场积分", teamMode="random", teamSize=2, regularGames=1,
+teams = save_rule(201, title="团队全场积分", teamMode="random", teamSize=2, teammatesTogether=True, regularGames=1,
                   advanceTotals="16,8", advanceByTeamScore=True)
 options.update(capacity=24, templateId=teams["id"], seatingMode="random")
 call("/events","POST",{**options,"capacity":22},owner,400)
@@ -104,6 +104,12 @@ for attempt in range(50):
 for stage, quota in enumerate((16,8,None), 1):
     board = call(path+"/scores",token=owner)
     assert board["stageNo"] == stage and len(board["desks"]) == 4-stage
+    active = call(path, token=viewer)
+    assert active["event"]["teammatesTogether"] and active["tables"] == active["rounds"][stage-1]["tables"]
+    assert len(active["tables"]) == 4-stage
+    for table in active["tables"]:
+        names = [seat["teamName"] for seat in table["seats"]]
+        assert len(names)==8 and len(set(names))==4 and all(names.count(name)==2 for name in names)
     for desk in board["desks"]:
         game = path+"/scores/desks/"+desk["id"]+"/games/1"
         for rank, seat in enumerate(desk["seats"],1):

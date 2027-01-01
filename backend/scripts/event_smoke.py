@@ -576,6 +576,8 @@ assert random_rule["teamMode"]=="random" and random_rule["teamSize"]==2
 assert four_rule["teamSize"]==4 and free_rule["teamMode"]=="free"
 together_rule=call("/event-rule-templates","POST",{**team_template,"title":"同桌双人晋级模板","teamSize":2,"teammatesTogether":True,
                 "singleTable":False,"regularGames":1,"advancePerTable":4},players[0],201)
+split_rule=call("/event-rule-templates","POST",{**team_template,"title":"可分桌双人晋级模板","teammatesTogether":False,
+                "singleTable":False,"regularGames":1,"advancePerTable":4},players[0],201)
 now=datetime.now(timezone.utc)
 deadline=now+timedelta(seconds=9)
 starts_signup=now+timedelta(seconds=3)
@@ -596,6 +598,10 @@ for index in range(0,8,2):
     team=next(team for team in call(free_path, token=viewer)["teams"] if team["name"]==name)
     call(free_path+"/registration","POST",{"teamId":team["id"]},players[index+1])
     call(free_path+"/registration","POST",{"teamId":team["id"]},players[9],409)
+assert call(free_path+"/registration","POST",token=players[9])["status"]=="waitlisted"
+free_detail=call(free_path,token=players[9])
+assert free_detail["event"]["waiting"]==1 and all(len(t["members"])==2 for t in free_detail["teams"])
+call(free_path+"/registration","DELETE",token=players[9],expected=204)
 call(partial_path+"/registration","POST",{"teamName":"缺一位"},players[0])
 time.sleep(max(0,(starts_signup-datetime.now(timezone.utc)).total_seconds())+.1)
 for token in players[:9]:
@@ -657,6 +663,7 @@ for index, desk in enumerate(board["desks"]):
         assert len(rounds)==1 and not rounds[0]["complete"]
         assert all(seat["advanced"] is None for table in rounds[0]["tables"] for seat in table["seats"])
 result=call(together_path, token=viewer)
+assert result["tables"]==result["rounds"][1]["tables"] and len(result["tables"])==1
 qualified={team["name"] for team in result["teamStandings"] if team["advanced"]}
 assert len(qualified)==4
 assert result["teamStandings"][:4] and all(team["advanced"] for team in result["teamStandings"][:4])
@@ -756,15 +763,17 @@ assert len(detail["tables"][0]["seats"])==7
 assert sum(row["status"]=="removed" for row in detail["registrants"])==2
 print("PASS: pre-start organizer removal with and without a waitlist")
 
-# Configured team seating uses the same team formation, but constrains desks independently.
+# 同桌模板不能被自由选桌或每桌限一人覆盖。可分桌模板仍支持两个模式。
 deadline = datetime.now(timezone.utc)+timedelta(seconds=8)
 configured = {"title":"配桌联调", "capacity":16, "templateId":together_rule["id"],
               "instructions":"团队分桌联调", "signupClosesAt":deadline.isoformat(),
               "startsAt":(deadline+timedelta(seconds=1)).isoformat(), "firstRoundTeamLimit":1}
 call("/events","POST",{**configured,"seatingMode":"free","templateId":custom["id"]},players[0],400)
-random_seats = team_event("团队随机分桌",together_rule["id"],deadline,capacity=16,
+call("/events","POST",{**configured,"seatingMode":"random"},players[0],400)
+call("/events","POST",{**configured,"seatingMode":"free","firstRoundTeamLimit":2},players[0],400)
+random_seats = team_event("团队随机分桌",split_rule["id"],deadline,capacity=16,
                           seatingMode="random",firstRoundTeamLimit=1)
-free_seats = team_event("团队自由选桌",together_rule["id"],deadline,capacity=16,
+free_seats = team_event("团队自由选桌",split_rule["id"],deadline,capacity=16,
                         seatingMode="free",firstRoundTeamLimit=1)
 for token in more_players:
     for event_path in (random_seats, free_seats):
@@ -820,6 +829,7 @@ for desk in board["desks"]:
     call(pick+"1","PUT",token=winner_token,expected=409)
     call(game+"/confirm","POST",token=players[0],expected=204)
 next_round = call(free_seats, token=viewer)
+assert next_round["tables"]==[] and len(next_round["rounds"][0]["tables"])==2
 assert next_round["seating"]["stage"]==2 and next_round["seating"]["tables"]==[{"number":1,"capacity":8,"occupied":0}]
 call(free_seats+"/rounds/2/fill-seats","POST",token=players[0],expected=204)
 final_board = call(free_seats+"/scores",token=players[0])

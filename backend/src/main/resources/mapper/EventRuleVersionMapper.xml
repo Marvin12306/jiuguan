@@ -9,17 +9,17 @@
     -->
     <insert id="insertFromTemplate" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO event_rule_versions(event_id, template_id, version, published_by, instructions, rules)
-        SELECT #{eventId}, id, 1, #{publishedBy}, #{instructions},
+        SELECT e.id, t.id, 1, #{publishedBy}, #{instructions},
                JSON_OBJECT('regularGames', regular_games, 'advancePerTable', advance_per_table, 'advanceTotals', advance_totals,
                    'rotationEvery', rotation_every,
                    'finalKind', IF(check_threshold IS NULL, final_kind, 'check_bo5'), 'finalGames', final_games,
                    'finalThreshold', final_threshold, 'checkThreshold', check_threshold, 'singleTable', single_table,
-                   'teamMode', team_mode, 'teamSize', team_size, 'teammatesTogether', teammates_together,
-                   'advanceByTeamScore', advance_by_team_score,
+                   'teamMode', e.team_mode, 'teamSize', e.team_size, 'teammatesTogether', e.teammates_together,
+                   'advanceByTeamScore', e.advance_by_team_score,
                    'points', JSON_ARRAY(9, 7, 6, 5, 4, 3, 2, 1),
                    'tieBreak', JSON_ARRAY('best_ranks', 'last_rank'))
-        FROM event_rule_templates
-        WHERE id = #{templateId}
+        FROM event_rule_templates t JOIN events e ON e.id = #{eventId}
+        WHERE t.id = #{templateId}
     </insert>
 
     <update id="updateActiveInstructions">

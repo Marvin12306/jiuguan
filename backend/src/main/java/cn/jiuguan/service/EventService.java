@@ -168,7 +168,10 @@ public class EventService {
         boolean canEdit = manager && beforeOrganizerEditDeadline(event);
         String issue = event.status().equals("draw_blocked") ? events.selectDrawIssueReason(id) : null;
         List<EventDrawRound> rounds = drawRounds(id);
-        List<EventTable> tables = rounds.isEmpty() ? List.of() : rounds.getFirst().tables();
+        var seatView = seating.view(id, actor);
+        // 座位查询按轮次升序返回。自由选桌的新一轮尚无人入座时，不能回退显示上一轮。
+        List<EventTable> tables = rounds.isEmpty() || seatView != null && seatView.stage() > rounds.getLast().number()
+            ? List.of() : rounds.getLast().tables();
         String cancellation = event.status().equals("cancelled") ? events.selectCancellationReason(id) : null;
         List<EventRegistrantRow> registrantRows = registrations.selectRegistrants(id);
         var policy = withdrawal(id, event, actor, mine);
@@ -183,7 +186,7 @@ public class EventService {
             event.teamSize() == null ? List.of() : teams.list(id),
             event.teamSize() == null ? List.of() : teamStandings(id),
             canEdit, editVersion(event), roundSchedule.times(id),
-            roundSchedule.canEdit(actor, event.status(), Long.parseLong(event.organizerId())), seating.view(id, actor),
+            roundSchedule.canEdit(actor, event.status(), Long.parseLong(event.organizerId())), seatView,
             invitationsOpen, manager && (reserveOpen || invitationsOpen), reserveOpen, plan, policy,
             policy == null ? null : withdrawalVersion(id, actor, policy));
     }
@@ -277,11 +280,16 @@ public class EventService {
         if (input.firstRoundTeamLimit() != null && (input.firstRoundTeamLimit() > size
                 || input.firstRoundTeamLimit() * ((input.capacity() + 7) / 8) < size))
             throw badRequest("首轮每桌同队人数上限无法容纳完整战队");
-        boolean teamScoring = seatingConfigured || template.advanceByTeamScore();
+        boolean together = Boolean.TRUE.equals(template.teammatesTogether());
+        if (together && ("free".equals(input.seatingMode())
+                || input.firstRoundTeamLimit() != null && input.firstRoundTeamLimit() < size))
+            throw badRequest("同队必须同桌的赛制须按战队随机分桌，不能自由选桌或限制队友同桌人数");
+        // 默认传入的 random 仅指定如何分桌，不应改变同队同桌模板的晋级规则。
+        boolean teamScoring = template.advanceByTeamScore() || (seatingConfigured && !together);
         if (!overall && teamScoring && input.capacity() > 8
             && !EventTemplateService.canReachTeamFinal(input.capacity(), template.advancePerTable(), size))
             throw badRequest("该人数与晋级配额无法让整队晋级至八人决赛");
-        if (!seatingConfigured && Boolean.TRUE.equals(template.teammatesTogether()) && input.capacity() % 8 != 0)
+        if (together && input.capacity() % 8 != 0)
             throw badRequest("同队选手同桌时，参赛人数须为 8 的倍数");
 
         var event = new Event();
@@ -293,7 +301,7 @@ public class EventService {
         event.setSignupOpensAt(utc(opens));
         event.setTeamMode(template.teamMode());
         event.setTeamSize(size);
-        event.setTeammatesTogether(seatingConfigured ? Boolean.FALSE : template.teammatesTogether());
+        event.setTeammatesTogether(template.teammatesTogether());
         event.setAdvanceByTeamScore(teamScoring);
         event.setInstantEvent(instant);
         events.insert(event);
@@ -517,11 +525,14 @@ public class EventService {
         if ("confirmed".equals(existing) || "waitlisted".equals(existing)) return new EventRegistrationResult(existing);
         if ("removed".equals(existing)) throw conflict("报名已被移除");
         int confirmed = registrations.countConfirmed(id);
-        Long team = null;
-        if (event.teamMode().equals("free")) team = teams.choose(id, event.capacity(), event.teamSize(), input);
-        else if (input != null && (input.teamId() != null || input.teamName() != null))
-            throw conflict("该场赛事不能手动选队");
         String status = confirmed < event.capacity() ? "confirmed" : "waitlisted";
+        Long team = null;
+        if (event.teamMode().equals("free") && "confirmed".equals(status)) {
+            team = teams.choose(id, event.capacity(), event.teamSize(), input);
+        } else if (input != null && (input.teamId() != null || input.teamName() != null)) {
+            // 最后一个名额被抢先占用时，不把选队请求静默改成候补。
+            throw conflict(event.teamMode().equals("free") ? "正式名额已满，请刷新后加入候补" : "该场赛事不能手动选队");
+        }
         registrations.upsert(id, actor, status, team);
         if (event.instantEvent() && confirmed + 1 == event.capacity()) events.closeSignupWhenFull(id);
         audit(id, actor, "event.registration_" + status, actor);

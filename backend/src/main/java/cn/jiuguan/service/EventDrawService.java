@@ -206,8 +206,8 @@ public class EventDrawService {
         String cutoffIssue = teamIssue;
         EventDrawTeamRules team = draws.selectTeamRules(event);
         var seatSettings = seating.settings(event);
-        // teammates_together 可空；原实现用 rs.getBoolean 对 NULL 取 false，这里必须显式判真。
-        boolean together = seatSettings == null && Boolean.TRUE.equals(team.together())
+        // 随机分桌也可以按整队抽签，不能因为存在分桌配置就拆散战队。
+        boolean together = Boolean.TRUE.equals(team.together())
             && (stageNo == 1 || Boolean.TRUE.equals(team.advanceByTeamScore()));
         int count = entries.size();
         int tableCount = Math.max(1, (count + TABLE_SIZE - 1) / TABLE_SIZE);
@@ -220,6 +220,8 @@ public class EventDrawService {
             ? seatSettings.firstRoundTeamLimit() : TABLE_SIZE;
         if (seatSettings != null && count > 0 && teamLimit * tableCount < team.size())
             teamIssue = "首轮桌数不足，无法满足每桌同队人数上限";
+        if (together && seatSettings != null && ("free".equals(seatSettings.mode()) || teamLimit < team.size()))
+            teamIssue = "同队同桌与自由选桌或同队人数上限冲突，请核对分桌设置";
         if (total == null && Boolean.TRUE.equals(team.advanceByTeamScore()) && !finalStage && count > 0
                 && !EventTemplateService.canReachTeamFinal(count, rule.advance(), team.size()))
             teamIssue = "有效选手人数无法按团队配额分桌并晋级至八人决赛";
@@ -288,7 +290,7 @@ public class EventDrawService {
             if (settings != null && settings.mode().equals("random"))
                 teams.assignRandom(event, settings.size(), entries, new Random(seed).nextLong());
             Collections.shuffle(entries, new Random(seed));
-            if (together) groupByTeam(event, entries);
+            if (together) groupByTeam(event, entries, team.size());
             var sizes = new ArrayList<Integer>();
             for (int i = 0; i < tableCount; i++)
                 sizes.add(count / tableCount + (i < count % tableCount ? 1 : 0));
@@ -325,13 +327,16 @@ public class EventDrawService {
     }
 
     /** 同队选手排在一起：先按战队分组，再按组顺序摊平成新的名单。 */
-    private void groupByTeam(long event, ArrayList<DrawEntry> entries) {
+    private void groupByTeam(long event, ArrayList<DrawEntry> entries, int teamSize) {
         var byRegistration = new HashMap<Long, Long>();
         for (EventTeamIdRow row : draws.selectTeamIds(event))
             byRegistration.put(row.registration(), row.teamId());
         var rosters = new LinkedHashMap<Long, List<DrawEntry>>();
         for (DrawEntry entry : entries)
             rosters.computeIfAbsent(byRegistration.get(entry.registration()), key -> new ArrayList<>()).add(entry);
+        if (rosters.containsKey(null) || TABLE_SIZE % teamSize != 0
+                || rosters.values().stream().anyMatch(roster -> roster.size() != teamSize))
+            throw Problems.of(HttpStatus.CONFLICT, "参赛战队人数不完整，无法按整队分桌，请核对参赛名单");
         entries.clear();
         rosters.values().forEach(entries::addAll);
     }
