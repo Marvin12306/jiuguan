@@ -288,7 +288,7 @@
         <text class="muted">创建或加入战队即完成报名。报名截止时战队须满员。</text>
         <block wx:if="{{joinableTeams.length}}">
           <tavern-select label="选择战队" range="{{joinableTeams}}" range-key="name" value="{{teamIndex}}" disabled="{{busy}}" bind:change="selectTeam"/>
-          <button class="primary" data-team-action="join" bindtap="join" loading="{{pendingJoin === 'join'}}" disabled="{{busy}}">加入并报名</button>
+          <button class="primary" data-team-action="join" bindtap="join" loading="{{pendingJoin === 'join'}}" disabled="{{busy || teamIndex < 0}}">加入并报名</button>
         </block>
         <form wx:if="{{createTeam}}" class="stack" data-team-action="create" bindsubmit="join">
           <input name="teamName" maxlength="40" placeholder="战队名称" />

@@ -31,6 +31,16 @@ function resolveSection(data, sections) {
   return preferred.find(key => sections.includes(key)) || sections[0] || "";
 }
 
+// 正式名额已满时，候补不选队。转正时由服务端继承空出的战队席位。
+function signupActions(record, canJoin, canReserve, isCar) {
+  if (canReserve) return {teamSignup:false,button:"报名替补"};
+  if (!canJoin) return {teamSignup:false,button:""};
+  if (isCar) return {teamSignup:false,button:"加入约局"};
+  if (record.confirmed>=record.capacity) return {teamSignup:false,button:"加入候补"};
+  const teamSignup=record.teamMode==="free";
+  return {teamSignup,button:teamSignup?"":"报名参赛"};
+}
+
 function openScore(data, row) {
   if (!row) return;
   if (data.canEditCar) return data.carScores.find(score => "car-"+score.playerId === row);
@@ -237,6 +247,13 @@ Page({
       const canReserve=reserveOpen && !joined && detail.myRegistration!=="removed";
       const canJoin = isCar ? record.status === "recruiting" && !joined && record.memberCount < record.capacity :
         eventOpen && !joined && detail.myRegistration!=="removed";
+      const signup=signupActions(record,canJoin,canReserve,isCar);
+      const joinableTeams=(detail.teams||[]).filter(team=>team.members.length<record.teamSize);
+      // 其他人入队会改变下拉列表的顺序。所选战队已满时，要求重新选择。
+      const previousTeam=background && this.data.teamSignup && this.data.joinableTeams?.length
+        ? this.data.joinableTeams[this.data.teamIndex]?.id : undefined;
+      const teamIndex=previousTeam!=null ? joinableTeams.findIndex(team=>team.id===previousTeam)
+        : background && this.data.teamIndex===-1 && this.data.teamSignup ? -1 : 0;
       const captain=isCar && record.captainId===me?.id;
       const captainOnBoard=captain&&joined;
       const round=detail.currentRound;
@@ -324,10 +341,9 @@ Page({
         record,registrationPending:!!pending,label:pending?"待报名":(isCar ? carStatus : eventStatus)[record.status] || record.status,
         teamLabels:Object.fromEntries((detail.teams||[]).flatMap((team,i)=>team.members.map(name=>[name,{name:team.name,tone:i%4}]))),
         teamStandings:(detail.teamStandings||[]).filter(row=>row.advanced != null)
-          .map(row=>({...row,key:row.round+"-"+row.name})), teams:detail.teams||[], joinableTeams:(detail.teams||[]).filter(team=>team.members.length<record.teamSize),
-        createTeam:canJoin && record.teamMode==="free" && (detail.teams||[]).length<record.capacity/record.teamSize,
-        teamSignup:canJoin && record.teamMode==="free",
-        teamIndex:background ? Math.min(this.data.teamIndex||0,Math.max(0,(detail.teams||[]).filter(team=>team.members.length<record.teamSize).length-1)) : 0,
+          .map(row=>({...row,key:row.round+"-"+row.name})), teams:detail.teams||[], joinableTeams, teamIndex,
+        createTeam:signup.teamSignup && (detail.teams||[]).length<record.capacity/record.teamSize,
+        ...signup,
         signupOpenLabel:isCar?"":record.signupOpensAt?beijingTime(record.signupOpensAt).replace(" 开打",""):"发布即开放",
         startsLabel:record.instantEvent&&["registration_open","draw_blocked"].includes(record.status)?"满员自动开赛":beijingTime(record.startsAt),
         registrations:isCar?[]:[
@@ -366,7 +382,6 @@ Page({
           .sort((a,b)=>Number(b.myTable)-Number(a.myTable)||Number(b.open)-Number(a.open))
           .map(desk => ({...scoreDesk(desk,board.gameLimit),progress:desk.waitingForTables
             ? board.desks.filter(row=>row.complete||row.nextGame>=desk.nextGame).length+"/"+board.desks.length : ""})),
-        button:canReserve ? "报名替补" : canJoin && record.teamMode!=="free" ? (isCar ? "加入约局" : record.confirmed >= record.capacity ? "加入候补" : "报名参赛") : "",
         joined:joined ? (isCar ? "已上车" : detail.myRegistration === "waitlisted" ? "候补中" : "已报名") : detail.myRegistration==="removed"?"已判弃权":"",
         signupPercent:record.capacity ? Math.round(100 * (record.confirmed || 0) / record.capacity) : 0,
         carHistory, historyError:isCar && history === null
@@ -496,6 +511,7 @@ Page({
     if (this.data.busy || this.pendingRegistration) return;
     if (!wx.getStorageSync(sessionKey)) return this.openJoinLogin();
     const choice=event.currentTarget.dataset.teamAction;
+    if (choice==="join" && !this.data.joinableTeams[this.data.teamIndex]) return wx.showToast({title:"请重新选择战队",icon:"none"});
     const team=choice==="join"?{teamId:this.data.joinableTeams[this.data.teamIndex]?.id}
       :choice==="create"?{teamName:event.detail.value.teamName.trim()}:undefined;
     if (this.data.kind === "events") {
@@ -520,15 +536,16 @@ Page({
   async submitJoin(choice, team, reserve=false) {
     this.setData({ busy:true,error:"",pendingJoin:choice||"direct" });
     try {
-      await request(this.path + (this.data.kind === "cars" ? "/join" : reserve ? "/reserve-registration" : "/registration"),"POST",team);
+      const result=await request(this.path + (this.data.kind === "cars" ? "/join" : reserve ? "/reserve-registration" : "/registration"),"POST",team);
       const generation = this.visibilityGeneration;
       // 车队和赛事加入成功后都建议订阅：报名后立刻能订阅开赛提醒是顺理成章的。
-      this.pendingReminderSuggestion = !reserve;
+      const waitlisted=this.data.kind==="events" && (reserve || result?.status==="waitlisted");
+      this.pendingReminderSuggestion = !waitlisted;
       await this.load();
       await this.reminderLoad;
       if (generation===this.visibilityGeneration) {
         this.pendingReminderSuggestion = false;
-        if(reserve) wx.showToast({title:"已加入候补名单",icon:"none"});
+        if(waitlisted) wx.showToast({title:"已加入候补名单",icon:"none"});
         else this.suggestReminder(true);
       }
     } catch (error) {
@@ -860,5 +877,5 @@ Page({
 
 // 供回归脚本直接验证栏目切换和报分逻辑，不影响小程序页面注册。
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = {openScore, filteredRoster, scoreDesk, availableSections, resolveSection};
+  module.exports = {openScore, filteredRoster, scoreDesk, availableSections, resolveSection, signupActions};
 }

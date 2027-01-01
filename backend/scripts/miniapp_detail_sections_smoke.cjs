@@ -95,3 +95,13 @@ assert.equal(openScore({desks:[desk]},"1-2").version,3);
 assert.equal(openScore({desks:[{...desk,open:false}]},"1-2"),undefined);
 assert.equal(openScore({canEditCar:true,carScores:[{playerId:3,version:2}]},"car-3").version,2);
 console.log("PASS: roster filter, seat order, progress, rank ownership and editable score lookup");
+
+const {signupActions}=moduleShim.exports;
+const freeTeam={teamMode:"free",confirmed:23,capacity:24};
+const signupState=(record,join,post,car=false)=>({...signupActions(record,join,post,car)});
+assert.deepEqual(signupState(freeTeam,true,false),{teamSignup:true,button:""});
+assert.deepEqual(signupState({...freeTeam,confirmed:24},true,false),{teamSignup:false,button:"加入候补"});
+assert.deepEqual(signupState(freeTeam,false,true),{teamSignup:false,button:"报名替补"});
+assert.deepEqual(signupState(freeTeam,false,false),{teamSignup:false,button:""});
+assert.deepEqual(signupState({},true,false,true),{teamSignup:false,button:"加入约局"});
+console.log("PASS: free team signup, waiting at capacity, post-cutoff reserve, car signup");

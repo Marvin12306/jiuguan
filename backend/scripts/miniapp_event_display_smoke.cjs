@@ -79,8 +79,25 @@ function check(data) {
     if(status!=="cancelled")assert.equal(share.path,"/pages/detail/index?type=events&id=42");
   }
 
-  Object.assign(event,{status:"draw_blocked",capacity:32,confirmed:30,teamMode:"free",teamSize:2});
   const entry=routes["/events/42"];
+  Object.assign(event,{status:"registration_open",capacity:32,confirmed:30,teamMode:"free",teamSize:2});
+  entry.teams=["a","b","c"].map(id=>({id,name:id,members:[]}));
+  assert(await detail.load(),detail.data.error);
+  detail.selectTeam({detail:{value:1}});
+  entry.teams[0].members=["a1","a2"];
+  assert(await detail.load(true),detail.data.error);
+  assert.equal(detail.data.joinableTeams[detail.data.teamIndex].id,"b");
+  entry.teams[1].members=["b1","b2"];
+  assert(await detail.load(true),detail.data.error);
+  assert.equal(detail.data.teamIndex,-1);
+  await detail.join({currentTarget:{dataset:{teamAction:"join"}}});
+  assert(!detail.pendingRegistration);
+  event.confirmed=32;
+  assert(await detail.load(true),detail.data.error);
+  assert.equal(detail.data.button,"加入候补");
+  assert.equal(detail.data.teamSignup,false);
+  entry.teams=[];
+  Object.assign(event,{status:"draw_blocked",confirmed:30});
   Object.assign(entry,{reserveSignupOpen:true,editVersion:"v2",
     cutoffPlan:{tables:3,players:24,toWaitlist:["候补#1234"],snapshot:"v1"}});
   assert(await detail.load(),detail.data.error);
