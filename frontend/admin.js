@@ -1,3 +1,4 @@
+import { aiAdminPage, eventAiPanel, bindTavernAi, refreshTavernAi } from "./tavern-ai.js";
 import { eventConsole, bindConsole, restoreConsole } from "./event-console.js";
 import { operations, bindOperations } from "./operations.js";
 import { poolAmount, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals, poolYuan } from "./prize-pool-ui.js";
@@ -6,6 +7,7 @@ import { bindReserveSearch, reservePicker, submitReserve } from "./event-reserve
 import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, scheduleChart, cutoffControls, reductionMessage } from "./event-round-schedule.js";
 
 const root = document.querySelector("#app");
+bindTavernAi(root,api,showNotice,true);
 bindReserveSearch(root);
 bindRoundScheduleFields(root);
 const notice = document.querySelector("#notice");
@@ -68,6 +70,7 @@ function shell(content) {
     <a class="brand" href="#admin"><span class="brand-mark" aria-hidden="true">✦</span><span>酒馆运营后台</span></a>
     ${me?`<div class="actions"><span>${escape(me.displayName)}</span>${nav("admin/password","修改密码","quiet")}${action("logout","退出登录","quiet")}</div>`:""}
   </header><main>${content}</main></div>`;
+  refreshTavernAi(root);
 }
 
 function loginForm() {
@@ -81,7 +84,7 @@ function loginForm() {
   </section>`;
 }
 
-const adminSections={overview:"运营概览",players:"玩家管理",cars:"车队管理",events:"赛事管理",seasons:"赛季管理",pool:"公共奖金池",cases:"举报与异议",audit:"操作记录"};
+const adminSections={overview:"运营概览",players:"玩家管理",cars:"车队管理",events:"赛事管理",seasons:"赛季管理",pool:"公共奖金池",ai:"AI 管理",cases:"举报与异议",audit:"操作记录"};
 
 function adminShell(section, content) {
   return '<div class="admin-context"><span>运营管理</span><h1>'+adminSections[section]+'</h1></div>'+
@@ -91,8 +94,9 @@ function adminShell(section, content) {
 }
 
 const playersStatus={active:"正常",restricted:"受限",closed:"已关闭"};
-const auditKinds={player:"玩家",car:"车队",event:"赛事",moderation_case:"反馈"};
+const auditKinds={ai:"AI 服务",player:"玩家",car:"车队",event:"赛事",moderation_case:"反馈"};
 const auditActions={
+  "ai.settings":"调整 AI 服务",
   "event.details_updated":"修改赛事",
   "event.reserve_invited":"邀请赛事替补",
   "event.reserve_added":"直接添加赛事替补",
@@ -120,7 +124,7 @@ function auditList(entries) {
   if(!entries.length) return "<p>暂无符合条件的操作记录。</p>";
   return `<ol class="admin-audit-list">${entries.map(entry=>{
     const paths={player:"players",car:"cars",event:"events"};
-    const target=paths[entry.targetType]&&/^\d+$/.test(entry.targetId)?
+    const target=entry.targetType==="ai"?nav("admin/ai","AI 管理","quiet"):paths[entry.targetType]&&/^\d+$/.test(entry.targetId)?
       nav(`admin/${paths[entry.targetType]}/${entry.targetId}`,escape(entry.targetName),"quiet"):escape(entry.targetName);
     const statuses={player:playersStatus,car:statusLabel,event:eventStatus,moderation_case:caseStatus}[entry.targetType]||{};
     const transition=entry.beforeStatus&&entry.afterStatus?
@@ -256,6 +260,7 @@ async function adminPage(route) {
   const [,resource,id]=path.split("/");
   const section=resource||"overview";
   if(id) return adminRecord(section,id,new URLSearchParams(query));
+  if(section==="ai") return adminShell(section,aiAdminPage());
   if(section==="seasons") return seasonPage();
   if(section==="pool") return prizePoolPage(query);
   if(section==="cases") return adminShell(section,await cases());
@@ -452,7 +457,7 @@ async function adminRecord(section,id,params) {
         <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.captain?badge("队长","good"):""}${seat.replacement?badge("递补","dim"):""}${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
-    ${eventConsole(detail,scoreboard)}${operations("scores","events/"+id)}${eventOperations(id,scoreboard)}
+    ${eventConsole(detail,scoreboard)}${eventAiPanel(detail,scoreboard)}${operations("scores","events/"+id)}${eventOperations(id,scoreboard)}
     ${detail.seating?.canFill?`<section class="panel"><h2>自由选桌</h2>
       <form data-form="event-fill-seats" data-id="${id}" data-round="${detail.seating.stage}">
         <button type="submit">系统补齐未选座位</button>
@@ -508,7 +513,7 @@ async function render() {
   try {
     if(token&&!me) me=await api("/me");
     const route=location.hash.slice(1);
-    const valid=/^admin(?:\/(?:cases|audit|pool|seasons|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
+    const valid=/^admin(?:\/(?:cases|audit|pool|seasons|ai|(?:players|cars|events)(?:\/\d+)?))?(?:\?.*)?$/.test(route);
     const content=me?(route==="admin/password"?passwordPage():await adminPage(valid?route:"admin")):loginForm();
     if(version===renderVersion) {
       const openDesks=new Map(Array.from(root.querySelectorAll("[data-admin-desk]"),desk=>[desk.dataset.adminDesk,desk.open]));

@@ -54,9 +54,9 @@ public class AdminService {
         "event.reserve_accepted", "event.reserve_declined", "moderation.case_updated",
         "event.community_pool_requested", "event.community_pool_request_confirmed",
         "event.community_pool_request_rejected", "event.community_pool_allocated",
-        "admin.password_reset", "admin.password_changed");
+        "admin.password_reset", "admin.password_changed", "ai.settings");
 
-    private static final List<String> AUDIT_KINDS = List.of("", "player", "car", "event", "moderation_case");
+    private static final List<String> AUDIT_KINDS = List.of("", "player", "car", "event", "moderation_case", "ai");
     private static final List<String> LOGIN_FILTERS = List.of("", "web", "wechat", "wechat_only");
 
     /** 每种目录资源允许的状态筛选值。 */

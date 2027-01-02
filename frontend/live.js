@@ -1,3 +1,4 @@
+import { aiPanel, eventAiPanel, bindTavernAi, refreshTavernAi, invalidateAiPanel } from "./tavern-ai.js";
 import { eventConsole, restoreConsole, syncEventConsole, bindConsole } from "./event-console.js";
 import {bindCrown} from "./crown.js";
 import { operations, bindOperations } from "./operations.js";
@@ -15,6 +16,7 @@ import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, schedu
 import { bindDateTimeFields, dateTimeField, dateTimeValue, validateDateTimeFields } from "./date-time-ui.js";
 
 const root = document.querySelector("#app");
+bindTavernAi(root,api,showNotice);
 bindReserveSearch(root);
 const notice = document.querySelector("#notice");
 const mobileNav = document.querySelector(".mobile-nav");
@@ -254,6 +256,7 @@ function shell(content) {
   const search = root.querySelector("[data-hall-search]");
   if (search) filterHall(search);
   updateSectionLinks();
+  refreshTavernAi(root);
 
 }
 
@@ -501,6 +504,9 @@ root.addEventListener("change", async event => {
     grid.querySelectorAll(".profile-stat-card").forEach(card => card.remove());
     grid.insertAdjacentHTML("beforeend",statCards(stats));
     picker.dataset.statsSeason = selected;
+    layout.querySelector("[data-profile-ai]").innerHTML=aiPanel({
+      analysis:true,season:selected,seasonName:picker.selectedOptions[0].textContent.replace(/ · 当前赛季$/,"")
+    });
     message.textContent = stats.casual.games || stats.competition.games ? "" : "该赛季暂无已确认的战绩。";
   } catch (error) {
     picker.value = picker.dataset.statsSeason;
@@ -543,6 +549,7 @@ async function profile() {
       </div>
       <p class="profile-stat-status" role="status"></p>
       <p class="muted profile-stat-note">八人车每结算一局计一次发车。同一赛事在本赛季只计一次参赛。</p></section>
+      ${current?`<div data-profile-ai>${aiPanel({analysis:true,season:current.id,seasonName:current.name})}</div>`:""}
       <nav class="profile-history" aria-label="个人记录">
         ${[["me/events","cup","我的赛事","报名与主办"],["me/history/cars","party","历史车队","已结算对局"],
           ["me/achievements","scroll","成就中心","佩戴与展示"],["leaderboard","ranks","排行榜","排名与分差"]]
@@ -1360,6 +1367,7 @@ async function eventDetail(id) {
       <div class="stack event-main-column">
         ${cancelled?cancellation:""}
         ${["running","drawn"].includes(event.status)?(eventConsole(detail,board)+(joined&&board.stageNo>1&&event.teamMode==="individual"?operations("reserve",id):"")):""}
+        ${eventAiPanel(detail,board)}
         <nav id="match-links" class="section-links" aria-label="赛事快捷导航"></nav>
         ${open&&eligible&&needsTeamSignup(event)?freeTeamSignup(detail):""}
         ${reservePicker(detail,escape)}
@@ -2311,6 +2319,7 @@ async function syncScores(force=false) {
       const promoted=panel.dataset.registration==="waitlisted" && registration==="confirmed";
       // 候补转正时用户始终在报名名单内，局部更新可保留赞助表单和当前焦点。
       const changed=!promoted && panel.dataset.registration!==registration;
+      const roundChanged=panel.dataset.stage!==String(board.stageNo||1);
       panel.dataset.stage=String(board.stageNo||1);
       panel.dataset.withdrawalVersion=detail.withdrawalVersion||"";
       const brief=panel.querySelector("[data-event-brief]");
@@ -2348,6 +2357,16 @@ async function syncScores(force=false) {
           await render();
           return;
         }
+      }
+      const ai=panel.querySelector(".ai-panel[data-ai-event]");
+      if(roundChanged || !!ai!==!!board.organizer) {
+        const expanded=ai?.open;
+        ai?.remove();
+        panel.querySelector("#match-links")?.insertAdjacentHTML("beforebegin",eventAiPanel(detail,board));
+        const next=panel.querySelector(".ai-panel[data-ai-event]");
+        if(expanded && next) next.open=true;
+      } else if(ai && current.dataset.refreshVersion && current.dataset.refreshVersion!==snapshot) {
+        invalidateAiPanel(panel);
       }
       const control=panel.querySelector(".match-console");
       if(control && board.organizer && board.desks.length) {

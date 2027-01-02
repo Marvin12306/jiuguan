@@ -28,3 +28,14 @@ jiuguan:
   achievements:
     # 数据库首次启用成就时使用的参考战网 ID。之后由管理接口统一修改。
     below-mao-game-id: ${JIUGUAN_BELOW_MAO_GAME_ID:小毛大王#51469}
+  ai:
+    # local 仅生成本地规则摘要。必须显式配置云端提供商及密钥才会出网。
+    provider: ${JIUGUAN_AI_PROVIDER:local}
+    key: ${JIUGUAN_AI_API_KEY:}
+    # provider=kimi 时优先使用 API_KEY，其次从仓库外的私有文件读取。
+    kimi-key-file: ${JIUGUAN_AI_KIMI_KEY_FILE:${user.home}/.config/jiuguan/kimi.key}
+    cached-price: ${JIUGUAN_AI_CACHED_YUAN_PER_MILLION:}
+    model: ${JIUGUAN_AI_MODEL:}
+    endpoint: ${JIUGUAN_AI_ENDPOINT:}
+    input-price: ${JIUGUAN_AI_INPUT_YUAN_PER_MILLION:}
+    output-price: ${JIUGUAN_AI_OUTPUT_YUAN_PER_MILLION:}
