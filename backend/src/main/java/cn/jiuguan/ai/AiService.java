@@ -52,6 +52,13 @@ public class AiService {
         generate(null,new Request("daily",null,null,day,null,false,null));
     }
 
+    // 在权限核验之后用本次查询的安全称呼组稿，缓存命中也遵守玩家最新的匿名选择。
+    private String render(AiFacts.Context data,String feature,String line) {
+        if(data.story()==null) return line;
+        String source=model.mode().equals("cloud")?"AI 生成 · "+model.name():"本地规则版";
+        return data.story().render(feature,line,source+" · 请核对后分享");
+    }
+
     private Draft generate(Long actor,Request request) {
         String feature=request.feature();
         String topic=feature.equals("assistant")?Objects.requireNonNullElse(request.topic(),"progress"):"";
@@ -65,14 +72,14 @@ public class AiService {
         var ticket=ledger.reserve(actor,feature,plan.fingerprint(),plan.hold(),request.day(),
             Boolean.TRUE.equals(request.cacheOnly()));
         if(ticket.cached()!=null)
-            return new Draft(feature,data.title(),ticket.cached(),data.facts(),ticket.at(),true,
+            return new Draft(feature,data.title(),render(data,feature,ticket.cached()),data.facts(),ticket.at(),true,
                 ticket.remaining(),model.mode(),model.name());
         long start=System.nanoTime();
         var outcome=model.generate(plan);
         int elapsed=(int)TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start);
         Instant stamp=ledger.finish(ticket,outcome,elapsed);
         if(outcome.text()==null) throw of(BAD_GATEWAY,outcome.message());
-        return new Draft(feature,data.title(),outcome.text(),data.facts(),stamp,false,
+        return new Draft(feature,data.title(),render(data,feature,outcome.text()),data.facts(),stamp,false,
             ledger.status(actor==null?0:actor).remaining(),model.mode(),model.name());
     }
 }

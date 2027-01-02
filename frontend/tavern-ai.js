@@ -10,9 +10,9 @@ const topics = {
   advance: ["晋级形势", "按当前赛制说明晋级条件，最终名单以赛事结算为准。"],
   remind: ["催报通知", "整理各桌未报分情况，生成一段适合发到群里的提醒。"],
   reserve: ["递补情况", "核对候补和递补情况，选手安排仍由主办方确认。"],
-  report: ["赛事战报", "根据已结算的成绩整理战报，供主办方核对后分享。"],
-  analysis: ["战绩分析", "对比这个赛季的日常车队和赛事战绩，仅分析已确认的成绩。"],
-  daily: ["酒馆日报", "按北京时间汇总全天已确认的战绩，核对后可复制到群内。"]
+  report: ["赛事战报", "回顾已结算的比赛，看看谁登上了领奖台，听听酒馆老板怎么说。"],
+  analysis: ["战绩分析", "结合日常与赛事成绩，从最近最多 20 局看你的战绩风格，附上酒馆老板点评。"],
+  daily: ["酒馆日报", "按北京时间盘点当日战绩，看看谁开车最多、谁吃鸡最多，还有哪两位总能同桌。"]
 };
 const labels = {assistant:"赛事助手",report:"赛事战报",analysis:"战绩分析",daily:"酒馆日报"};
 const statuses = {success:"已生成",cached:"使用缓存",failed:"生成失败",pending:"处理中",denied:"已拦截",uncertain:"待核实"};
@@ -99,6 +99,10 @@ function clearOutput(panel) {
   result.replaceChildren();
   feedback(panel.querySelector("[data-ai-feedback]"),"");
 }
+function topicDescription(panel,choice) {
+  const midEvent = panel.dataset.aiChoices.split(",").includes("progress");
+  return choice==="report" && midEvent ? "回顾最近结算的一轮，看看谁表现抢眼，有多少人晋级。" : topics[choice][1];
+}
 function drawControls(panel,state) {
   const status=state.status;
   const controls=panel.querySelector("[data-ai-controls]");
@@ -122,7 +126,7 @@ function drawControls(panel,state) {
     ).join("")}</div>` : ""}
     <div class="ai-prompt">
       <div>
-        <p data-ai-description>${topics[current][1]}</p>
+        <p data-ai-description>${topicDescription(panel,current)}</p>
         <small>${cloud ? "生成时会将去标识化的统计数据发送给 "+esc(status.model || "云端模型")+"。" : "本地规则汇总，不调用外部模型。"}
           <span data-ai-limit>今日剩余 ${esc(status.remaining)}/${esc(status.dailyLimit)} 次</span> · 命中缓存不计次
         </small>
@@ -159,22 +163,48 @@ async function loadPanel(panel,api) {
   } finally {state.busy=false;}
 }
 
-function drawResult(panel,data) {
+function drawStory(output,text) {
+  output.classList.add("ai-story");
+  // 保留原始分隔符，复制时可直接读取完整的 textContent。
+  for(const part of text.split(/((?:\r?\n){2,})/)) {
+    if(!part.trim()) {
+      output.append(part);
+      continue;
+    }
+    const section=document.createElement("div");
+    const [title]=part.split(/\r?\n/,1);
+    if(/^(AI 生成|本地规则版?)\s*·/.test(title)) {
+      section.className="ai-story-credit";
+      section.textContent=part;
+    } else {
+      const heading=document.createElement(output.childElementCount?"h4":"h3");
+      heading.textContent=title;
+      if(/^(?:🍺 酒馆老板点评|📢 酒馆老板寄语)$/.test(title)) section.className="ai-story-comment";
+      section.append(heading,part.slice(title.length));
+    }
+    output.append(section);
+  }
+}
+
+function drawResult(panel,data,kind) {
   const result=panel.querySelector("[data-ai-result]");
   const cloud=data.mode==="cloud";
-  const text=String(data.text||"").trim();
-  if(!text) throw Error("未取得有效内容，请重试");
+  const text=String(data.text||"");
+  if(!text.trim()) throw Error("未取得有效内容，请重试");
   result.hidden=false;
   result.innerHTML=`
     <div class="ai-meta"><span>${cloud?"AI 生成":"本地规则版"}</span>
       ${data.cached?"<b>已复用 · 不计次</b>":""}
       <time>${beijing(data.generatedAt)} 生成</time>
     </div>
-    <div class="ai-output" tabindex="0">${esc(text)}</div>
+    <div class="ai-output" tabindex="0"></div>
     <footer>
       <small>${cloud?"AI 生成内容可能有误，":""}分享前请核对，内容不会自动发布。</small>
       <button type="button" class="quiet" data-ai-copy>核对后复制</button>
     </footer>`;
+  const output=result.querySelector(".ai-output");
+  if(kind==="assistant") output.textContent=text.trim();
+  else drawStory(output,text);
 }
 
 export function invalidateAiPanel(root) {
@@ -217,7 +247,7 @@ async function generate(panel,api,readOnly) {
     state.status.remaining=data.remaining;
     panel.querySelector("[data-ai-limit]").textContent=`今日剩余 ${data.remaining}/${state.status.dailyLimit} 次`;
     if(state.stale) return feedback(slot,"赛况有变化，请重新生成。");
-    drawResult(panel,data);
+    drawResult(panel,data,body.feature);
     feedback(slot,"");
   } catch(error) {
     if(panelState.get(panel)===state) retry(slot,error.message||"生成失败，请重试","data-ai-refresh");
@@ -465,7 +495,7 @@ export function bindTavernAi(root,api,showNotice,admin=false) {
       clearOutput(panel);
       for(const option of panel.querySelectorAll("[data-ai-option]"))
         option.setAttribute("aria-pressed",String(btn===option));
-      panel.querySelector("[data-ai-description]").textContent=topics[state.choice][1];
+      panel.querySelector("[data-ai-description]").textContent=topicDescription(panel,state.choice);
       panel.querySelector("[data-ai-generate]").textContent=buttonTitle(state);
     }
   });

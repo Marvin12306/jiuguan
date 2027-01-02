@@ -33,9 +33,11 @@ class AiEventFacts {
     private final EventGameMapper games;
     private final EventTableSeatMapper seats;
     private final JdbcTemplate db;
+    private final AiReportStory reporter;
 
     AiEventFacts(AccountService accounts, EventMapper events, EventScoreService scores, EventStageMapper stages,
-                 EventRoundScheduleMapper schedule, EventGameMapper games, EventTableSeatMapper seats, JdbcTemplate db) {
+                 EventRoundScheduleMapper schedule, EventGameMapper games, EventTableSeatMapper seats, JdbcTemplate db,
+                 AiReportStory reporter) {
         this.accounts = accounts;
         this.events = events;
         this.scores = scores;
@@ -44,6 +46,7 @@ class AiEventFacts {
         this.games = games;
         this.seats = seats;
         this.db = db;
+        this.reporter = reporter;
     }
 
     Context build(long actor, long id, boolean report, String topic) {
@@ -209,29 +212,7 @@ class AiEventFacts {
             String names = team ? (qualified / event.teamSize()) + " 支战队" : qualified + " 名选手";
             facts.add(new Fact("qualified", "晋级结果", "本轮共有 " + names + " 晋级，以下一轮分桌为准。"));
         }
-        if (team) {
-            // 直接采用项目的团队晋级及同分排序，不对成员的个人名次做二次排名。
-            var ranking = stages.liveTeamPoints(stage);
-            if (!ranking.isEmpty()) facts.add(new Fact("podium", ended ? "决赛战队积分" : "本轮战队积分",
-                "按战队排名，领先的 " + Math.min(3, ranking.size()) + " 队依次获得 "
-                    + ranking.stream().limit(3).map(r -> r.points() + " 分").collect(Collectors.joining("、")) + "。"));
-        } else if (ended) {
-            var ranking = stages.selectFinalResults(id);
-            if (!ranking.isEmpty()) facts.add(new Fact("podium", "决赛成绩",
-                ranking.stream().filter(r -> r.rank() <= 3).map(r -> "第 " + r.rank() + " 名 " + r.points()
-                    + " 分").collect(Collectors.joining("，")) + "。"));
-        }
-        var highlight = db.queryForObject("""
-            SELECT MAX(wins) FROM (
-              SELECT SUM(x.`rank`=1) AS wins FROM event_draws d JOIN event_tables t ON t.draw_id=d.id
-              JOIN event_games g ON g.table_id=t.id AND g.status='confirmed'
-              JOIN event_game_results x ON x.game_id=g.id AND x.state='confirmed'
-              JOIN event_table_seats s ON s.id=x.seat_id
-              WHERE d.stage_id=? AND d.status='published' GROUP BY s.registration_id
-            ) AS counts
-            """, Integer.class, stage);
-        if (highlight != null && highlight > 0) facts.add(new Fact("high", "单局亮点",
-            (ended ? "决赛" : "本轮") + "个人最多拿到 " + highlight + " 次单局第一。"));
-        return new Context("event:" + id + (ended ? ":final" : ":round:" + round), "report-v1", title, facts);
+        AiStory story = reporter.build(id, event, stage, round, ended, facts);
+        return new Context("event:" + id + (ended ? ":final" : ":round:" + round), "report-v2", title, facts, story);
     }
 }

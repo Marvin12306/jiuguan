@@ -70,7 +70,22 @@
 .ai-meta span,.ai-tag {display:inline-flex; padding:4px 10px; border-radius:8px; background:#4b3648; color:var(--ai-gold); font-size:13px}
 .ai-meta b,.ai-log-state[data-state=success],.ai-log-state[data-state=cached] {color:#9ce3c0}
 .ai-output {margin:10px 0 14px; line-height:1.86; font-size:15px; color:var(--ai-text); white-space:pre-wrap; user-select:text}
-.ai-output::first-line {font-size:17px; color:var(--ai-gold); font-weight:700}
+.ai-output:not(.ai-story)::first-line {font-size:17px; color:var(--ai-gold); font-weight:700}
+.ai-story {
+  max-inline-size:44em; margin-block:1em; white-space:normal;
+  font-size:1rem; line-height:1.75; overflow-wrap:anywhere;
+}
+.ai-story > div {white-space:pre-wrap}
+.ai-story > div + div {margin-block-start:1em}
+.ai-story :is(h3,h4) {
+  display:inline; margin:0; font-size:1.0625em; line-height:1.6; font-weight:700; color:var(--ai-gold);
+}
+.ai-story h3 {
+  font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;
+  font-size:1.25em; letter-spacing:.035em;
+}
+.ai-story-comment {padding-inline-start:.8em; border-inline-start:3px solid #e6ad69}
+.ai-story-credit {color:var(--ai-muted); font-size:.875em}
 .ai-panel footer {border-top:1px solid var(--ai-line); padding-top:12px}
 .ai-panel footer small {flex:1 1 210px}
 

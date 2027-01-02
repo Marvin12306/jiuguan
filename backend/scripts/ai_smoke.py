@@ -82,7 +82,11 @@ def generate(token, payload, expected=200, *, admin=False, mode="local"):
         assert result["mode"] == mode and result["feature"] == payload["feature"]
         assert result["title"] and result["text"] and result["facts"] and result["model"]
         assert result["remaining"] >= 0 and result["generatedAt"]
-        assert prefix not in json.dumps(result, ensure_ascii=False), "player or user-authored title leaked"
+        # Only the locally assembled, authorized text may contain the name (never the discriminator).
+        assert prefix not in json.dumps({k: v for k, v in result.items() if k != "text"}, ensure_ascii=False)
+        assert not any(x in result["text"] for x in ("#2026", "请勿回显", "⟦", "⟧", password))
+        if payload["feature"] == "assistant":
+            assert prefix not in result["text"]
         assert len({fact["key"] for fact in result["facts"]}) == len(result["facts"])
     return result
 
@@ -98,10 +102,12 @@ def remaining(token, *, admin=False, mode="local"):
     return view["remaining"]
 
 
-def finish_desks(host, event):
+def finish_desks(host, event, ranks=None):
     for desk in call(f"/events/{event}/scores", host)["desks"]:
         game = f"/events/{event}/scores/desks/{desk['id']}/games/{desk['nextGame']}"
-        for rank, seat in enumerate(desk["seats"], 1):
+        seats = sorted(desk["seats"], key=lambda seat: int(seat["playerId"])) if ranks else desk["seats"]
+        assert len(seats) == 8
+        for rank, seat in zip(ranks or range(1,9), seats):
             call(game+"/seats/"+seat["id"], host, dict(rank=rank, version=seat["version"]), 204, method="PUT")
         call(game+"/confirm", host, expected=204, method="POST")
 
@@ -164,8 +170,9 @@ def seed(mode="local"):
         raise RuntimeError("Instant event did not start")
 
     finished = start_event("完赛")
-    for _ in range(3):
-        finish_desks(host, finished)
+    # 首局末位的选手接连吃鸡，另一人稳定第七。主办方三局拿到一次第一。
+    for ranks in ([1,8,7,2,3,4,5,6], [4,1,7,2,3,5,6,8], [4,1,7,2,3,5,6,8]):
+        finish_desks(host, finished, ranks)
     assert call(f"/events/{finished}", host)["event"]["status"] == "results_public"
     live = start_event("进行中")
 
@@ -213,6 +220,9 @@ if __name__ == "__main__":
         results = list(pool.map(lambda _: generate(host, report, (200, 409)), range(4)))
     fresh, = [r for r in results if isinstance(r, dict) and not r["cached"]]
     assert "3 局" in fact(fresh, "summary")
+    assert prefix+"完赛" in fresh["text"] and all(k in fresh["text"] for k in ("🥇", "🥈", "本场高光", "🎭"))
+    assert "绝境翻盘" in fresh["text"] and "连续 3 局拿到第七名" in fresh["text"]
+    assert "与冠军仅差 2 分" in fresh["text"]
     assert remaining(host) == 2
     shared = generate(admin, report, admin=True)
     assert shared["cached"] and shared["text"] == fresh["text"] and remaining(admin, admin=True) == 3
@@ -239,11 +249,15 @@ if __name__ == "__main__":
 
     view = generate(player, analysis)
     assert "3 局" in fact(view, "summary") and not view["cached"]
+    assert prefix+"2" in view["text"] and "S1" in view["text"] and "玩家风格" in view["text"]
+    assert "酒馆老板点评" in view["text"] and "样本还少" in view["text"]
     assert generate(player, dict(analysis, season="current"))["cached"] and remaining(player) == 2
     generate(observer, analysis, 409)  # A cached personal view must never be served to another user.
     news = generate(admin, daily, admin=True)
     assert "3 局" in fact(news, "summary") and "24 人次" in fact(news, "summary")
+    assert all(k in news["text"] for k in ("旅行者小酒馆日报", "今日吃鸡王", "今日宿敌", "酒馆老板寄语"))
     assert generate(admin, daily, admin=True)["cached"]
+    assert prefix not in sql("SELECT content FROM ai_outputs")
     assert remaining(admin_player) == remaining(admin, admin=True) == 2
     print("PASS: own confirmed season only, yesterday in Beijing and shared cross-surface allowance")
 
@@ -282,6 +296,15 @@ if __name__ == "__main__":
     generate(host, report)
     assert sql("SELECT status FROM ai_calls WHERE model='interruption'") == "failed"
 
+    # 昵称变化不得带出已被隐藏的旧称呼，复用短评不扣费。只在上面已检查过的独立空库中运行。
+    sql("UPDATE app_users SET leaderboard_anonymous=1")
+    for payload in (report, daily):
+        hidden = generate(admin, dict(payload, cacheOnly=True), admin=True)
+        assert hidden["cached"] and "匿名酒客" in hidden["text"] and not re.search(prefix + r"\d", hidden["text"])
+    sql("UPDATE app_users SET leaderboard_anonymous=0")
+    assert generate(host, dict(report, cacheOnly=True))["text"] == fresh["text"]
+    print("PASS: cached reports and daily digests honor current privacy preferences")
+
     expanded = save(restored, dailyLimit=20)
     car = call("/cars", host, dict(title="日常汇总", capacity=8), 201)
     path = "/cars/" + car["car"]["id"]
@@ -290,19 +313,34 @@ if __name__ == "__main__":
     snapshot = call(path, host)
     call(path+"/recruitment", host, dict(locked=True, roundId=snapshot["currentRound"]["id"],
                                          carVersion=snapshot["carVersion"]), 204, method="PUT")
-    for index in range(7):
+    # 主办方前 3 局赛事 + 17 局日常。最近 20 局恰好 5 次第一、4 次第八。
+    for index, target in enumerate([8,8,8,1,1,1,2,7,4,3,5,2,6,4,1,8,2]):
         car = call(path, host)
         game = path+"/rounds/"+car["currentRound"]["id"]
-        for rank, row in enumerate(car["scores"], 1):
+        rows = sorted(car["scores"], key=lambda row: int(row["playerId"]))
+        captain = rows.pop(0)
+        cut = index % len(rows)
+        rows = rows[cut:] + rows[:cut]
+        rows.insert(target-1, captain)
+        for rank, row in enumerate(rows, 1):
             call(game+"/players/"+row["playerId"], host, dict(rank=rank, version=row["version"]), 204, method="PUT")
         call(game+"/confirm", host, method="POST")
-        if index != 6:
+        if index == 6:
+            mixed = generate(player, analysis)
+            assert not mixed["cached"] and "10 局" in fact(mixed, "summary")
+            assert "最近 10 局" in mixed["text"] and "第八名" in mixed["text"] and "最近的手感" in mixed["text"]
+            assert "最近 5 局" in fact(mixed, "trend") and "7 局" in fact(mixed, "casual")
+            assert "7 局" in fact(generate(host, analysis), "hosting")
+        if index != 16:
             call(game+"/next", host, method="POST")
-    mixed = generate(player, analysis)
-    assert not mixed["cached"] and "10 局" in fact(mixed, "summary")
-    assert "最近 5 局" in fact(mixed, "trend") and "7 局" in fact(mixed, "casual")
-    assert "7 局" in fact(generate(host, analysis), "hosting")
-    print("PASS: season includes both sources and compares the two most recent groups of games")
+    profile = generate(host, analysis)
+    assert not profile["cached"] and all(k in profile["text"] for k in
+        ("高风险、高回报型", "最近 20 局", "5 次第一名", "4 次第八名", "合计占 45%", "积分榜上下班"))
+    sql("UPDATE car_rounds SET confirmed_at=DATE_SUB(confirmed_at, INTERVAL 1 DAY) WHERE status='confirmed'")
+    recap = generate(admin, daily, admin=True)
+    assert not recap["cached"] and all(k in recap["text"] for k in
+        ("17 局", "136 人次", "今日劳模车夫", "有效发车 17 次", "今日最亮的星", "三连八", "同桌 20 局"))
+    print("PASS: mixed-season sample, 45% extremes, daily driver, streaks and same-table duels")
 
     rule = call("/event-rule-templates", host, dict(title="战队逐轮汇总", singleTable=False, finalKind="fixed_games",
                 finalGames=3, teamMode="random", teamSize=2, teammatesTogether=True,
@@ -315,11 +353,13 @@ if __name__ == "__main__":
     finish_desks(host, team)
     team_report = dict(report, eventId=team)
     semi = generate(host, team_report)
+    assert "第 1 轮战报" in semi["text"] and "冠军" not in semi["text"]
     assert "4 支战队" in fact(semi, "qualified") and "2 局" in fact(semi, "summary")
     assert "整队" in json.dumps(generate(host, dict(race, topic="reserve")), ensure_ascii=False)
     for _ in range(3):
         finish_desks(host, team)
     final = generate(host, team_report)
+    assert "🥇 冠军战队" in final["text"] and "🥈 亚军战队" in final["text"]
     assert "5 局" in fact(final, "summary") and "战队" in fact(final, "podium") and not final["cached"]
     save(expanded, dailyLimit=3)
     print("PASS: team advancement, stage and finals reports, no stale qualification text")

@@ -257,7 +257,9 @@ def exercise(mock):
         assert [entry["role"] for entry in body["messages"]] == ["system", "user"]
         assert set(body) == {"model", "messages", "max_tokens", "temperature", "stream"}
     sent = json.dumps(mock.requests, ensure_ascii=False)
-    visible = json.dumps([draft, current, logs()], ensure_ascii=False)
+    assert api.prefix in draft["text"]
+    assert api.prefix not in api.sql("SELECT content FROM ai_outputs")
+    visible = json.dumps([{k:v for k,v in draft.items() if k != "text"}, current, logs()], ensure_ascii=False)
     for secret in (api.prefix, "#2026", "请勿回显", api.password, KEY, db.host, db.admin, db.player):
         assert secret not in sent and secret not in visible
     assert UNSAFE not in visible and TEXT not in json.dumps(logs(), ensure_ascii=False)
@@ -321,7 +323,10 @@ def exercise_kimi(mock, db, model, cost):
         assert body["model"] == model and body["stream"] is False
         assert body["max_completion_tokens"] == 1024 and body["reasoning_effort"] == "low"
         assert [entry["role"] for entry in body["messages"]] == ["system", "user"]
-    visible = json.dumps([draft, cached, recovered, current, logs(), mock.requests], ensure_ascii=False)
+    assert api.prefix not in api.sql("SELECT content FROM ai_outputs")
+    assert all(api.prefix not in json.dumps(v["facts"]) and "#2026" not in v["text"] and
+               REASONING not in v["text"] and KEY not in v["text"] for v in (draft, cached, recovered))
+    visible = json.dumps([recovered, current, logs(), mock.requests], ensure_ascii=False)
     for secret in (REASONING, KEY, api.prefix, "#2026", "请勿回显", api.password, db.host, db.admin, db.player):
         assert secret not in visible
     mock.answer = "前四率为99%，已晋级。"

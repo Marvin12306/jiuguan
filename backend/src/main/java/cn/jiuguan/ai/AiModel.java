@@ -110,7 +110,7 @@ public class AiModel {
     String name() { return name; }
     boolean keyConfigured() { return !key.isEmpty(); }
 
-    record Plan(String fingerprint, String base, byte[] body, BigDecimal hold) {}
+    record Plan(String fingerprint, String base, byte[] body, BigDecimal hold, boolean story, boolean stageReport) {}
     record Outcome(String status,String text,int input,int output,BigDecimal cost,String message) {
         static Outcome interrupted(BigDecimal hold) {
             return new Outcome("uncertain",null,0,0,hold,"服务响应或用量不明，暂按预占金额记账");
@@ -133,40 +133,51 @@ public class AiModel {
     }
 
     Plan plan(String feature,String topic,AiFacts.Context context) {
-        String key=digest(List.of(kimi?"kimi-brief-v2":"brief-v1",provider,name,mode.equals("cloud")?endpoint.toString():"",feature,topic,context));
+        AiStory story=context.story();
+        // 排名、事件等数据由本地拼装。指纹不可序列化含有真实称呼的映射。
+        String key=digest(List.of(kimi?"kimi-brief-v2":"brief-v1",provider,name,
+            mode.equals("cloud")?endpoint.toString():"",feature,topic,
+            story==null?context:List.of("story-v1",context.scope(),context.version(),context.facts(),
+                story.signature(),story.brief(),story.localLine())));
         StringJoiner body=new StringJoiner("\n");
         for(var fact:context.facts()) body.add(fact.title()+"　"+fact.text());
-        String base="【"+context.title()+"】\n"+body;
-        if(mode.equals("local")) return new Plan(key,base,null,BigDecimal.ZERO);
+        boolean stageReport=feature.equals("report") && !context.scope().endsWith(":final");
+        String base=story==null?"【"+context.title()+"】\n"+body:story.localLine();
+        if(mode.equals("local")) return new Plan(key,base,null,BigDecimal.ZERO,story!=null,stageReport);
         if(!mode.equals("cloud")) throw of(SERVICE_UNAVAILABLE,"云端模型未配置完整");
-        String task=switch(feature) {
-            case "analysis" -> "请像队友一样给玩家一个可操作的复盘建议。只讨论样本范围和上半区占比的变化，不臆测阵容、胜负原因或操作。";
-            case "daily" -> "为社群日报写一段轻松、友善的酒馆寄语，突出当天的活动特点。";
-            case "report" -> "为已确认的赛果写短战报导语，提炼看点，避免虚构胜负过程。";
-            default -> switch(topic) {
+        String instruction;
+        if(story!=null) {
+            String task=switch(feature) {
+                case "analysis" -> "给玩家本人写酒馆老板点评。用‘你’称呼对方，抓住最有趣的表现反差，拿酒馆里的物件或积分榜开个善意的玩笑。"+
+                    "比如起伏明显时可以说‘别人来酒馆是为了上分，你来酒馆是为了让积分榜上下班。’请根据风格另写新句，样本少时只欢迎新客。";
+                case "report" -> "给社群赛事战报写一段有现场感的幽默开场白。选一个真实看点，不提前剧透下方的奖牌榜，"+
+                    (context.scope().endsWith(":final")?"比如分差很小时可以拿老板差点把奖杯递错桌来打趣。":
+                        "比赛还没结束，只写本轮晋级的气氛，不得出现冠军、夺冠、登顶、奖杯或最终结果。");
+                case "daily" -> "给酒馆日报写一句有梗的老板寄语，呼应当日最有趣的事实。"+
+                    "像群友在收桌时接话，不用客套总结，别挖苦输家。";
+                default -> throw new IllegalStateException("未知稿件类型");
+            };
+            instruction="你是旅行者小酒馆的老板。"+task+
+                "只写一两句中文，口语自然，约三十至六十字。具体数据、榜单、称呼和标题由系统另行排版。"+
+                "不要写名字、数值、序数、名次、日期、格式标记或链接，不复述输入，不捏造操作、阵容、实际对话或胜负过程。"+
+                "不用‘建议、继续保持、再接再厉’这类套话。";
+        } else {
+            String task=switch(topic) {
                 case "remind" -> "给参赛选手写一段友好的群内催报提醒，不点名。";
                 case "advance" -> "向主办方解释应核对的晋级条件，不能代替系统裁定。";
                 case "reserve" -> "提醒主办方如何核对递补顺序和意向，不直接指定人员。";
                 default -> "提示主办方下一步最需要关注的赛事进度。";
             };
-        };
-        String instruction="你是酒馆战棋社群赛事助理。"+task+
-            "下面只有脱敏统计，系统会另外原样附上所有具体数字和结论。只写一段简体中文、约六十字的解读，"+
-            "勿重复标题、数字、名次或人名，勿使用阿拉伯数字、链接、Markdown。禁止编造事实，禁止声称已执行任何操作。";
-        if(kimi) {
-            instruction+="只输出一句或两句连贯的纯文本，不要换行。不可写具体数量、序数、百分比、日期、桌号、名次，"+
-                "也不要用中文数字替代。不要重复“已确认”“已晋级”等状态词。"+
-                switch(feature) {
-                    case "analysis" -> "沿用“上半区”称谓，直接给出下次复盘时可对照的记录项。";
-                    case "daily" -> "不要逐项复述统计。用酒馆口吻写一句邀请大家再来约局的话，避免夸大热度。";
-                    case "report" -> "只写一个比赛看点，不写具体排名或获奖情况。";
-                    default -> "只写当前需要做的事，具体桌号和人数将由系统展示。";
-                };
+            instruction="你是酒馆战棋社群赛事助理。"+task+
+                "下面只有脱敏统计，系统会另外原样附上所有具体数字和结论。只写一段简体中文、约六十字的解读，"+
+                "勿重复标题、数字、名次或人名，勿使用阿拉伯数字、链接、Markdown。禁止编造事实，禁止声称已执行任何操作。";
+            if(kimi) instruction+="只输出一句或两句连贯的纯文本，不要换行。不可写具体数量、序数、百分比、日期、桌号、名次，"+
+                "也不要用中文数字替代。不要重复“已确认”“已晋级”等状态词。只写当前需要做的事，具体桌号和人数将由系统展示。";
         }
         var payload=new LinkedHashMap<String,Object>();
         payload.put("model",name);
         payload.put("messages",List.of(Map.of("role","system","content",instruction),
-            Map.of("role","user","content",context.analysisBrief()!=null?context.analysisBrief():body.toString())));
+            Map.of("role","user","content",story!=null?story.brief():body.toString())));
         payload.put("stream",false);
         if(kimi) {
             // K3 采样参数固定。只使用最终 content，不向浏览器或日志返回 reasoning_content。
@@ -180,12 +191,12 @@ public class AiModel {
         byte[] encoded=json.writeValueAsBytes(payload);
         if(encoded.length>MAX_INPUT_BYTES) throw of(BAD_REQUEST,"统计内容过长，暂不能生成");
         // 使用 UTF-8 字节数加协议余量估计输入上限，返回后以实际 usage 冲销差额。
-        return new Plan(key,base,encoded,cost(encoded.length+1024,kimi?KIMI_MAX_OUTPUT:MAX_OUTPUT,0));
+        return new Plan(key,base,encoded,cost(encoded.length+1024,kimi?KIMI_MAX_OUTPUT:MAX_OUTPUT,0),story!=null,stageReport);
     }
 
     Outcome generate(Plan plan) {
         if(plan.body()==null)
-            return new Outcome("success",plan.base()+"\n\n本地规则摘要 · 请核对后分享",0,0,BigDecimal.ZERO,"本地规则摘要");
+            return new Outcome("success",plan.story()?plan.base():plan.base()+"\n\n本地规则摘要 · 请核对后分享",0,0,BigDecimal.ZERO,"本地规则摘要");
         try {
             var request=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(20))
                 .header("Content-Type","application/json").header("Authorization","Bearer "+key)
@@ -269,7 +280,9 @@ public class AiModel {
         if(!choice.path("finish_reason").asString("").equals("stop") || text.isBlank() || text.length()>480)
             return new Outcome("failed",null,input,output,actual,"模型未返回完整的短评，请查看原始统计");
         // “前四率”是项目已有的指标名。仅放行指标本身，后接的百分数、名次、裁定仍须拦截。
-        String checked=plan.base().contains("前四率")?text.replace("前四率","") : text;
+        String checked=plan.story()?text.replace("前四率","") : text;
+        if(plan.stageReport() && text.matches(".*(冠军|夺冠|登顶|捧杯|奖杯|最终结果).*"))
+            return new Outcome("failed",null,input,output,actual,"轮次战报不能提前宣布最终结果");
         var unsafe=UNSAFE.matcher(checked);
         if(text.contains(key) || unsafe.find()) {
             String reason="解读包含受限格式";
@@ -281,7 +294,7 @@ public class AiModel {
             }
             return new Outcome("failed",null,input,output,actual,reason+"，请查看原始统计");
         }
-        return new Outcome("success",plan.base()+"\n\n"+text+"\n\nAI 生成 · "+name+" · 请核对后分享",
+        return new Outcome("success",plan.story()?text:plan.base()+"\n\n"+text+"\n\nAI 生成 · "+name+" · 请核对后分享",
             input,output,actual,kimi?"按 Kimi 用量计费，输入缓存命中 "+hits+" tokens":"按模型返回用量计费");
     }
 }
