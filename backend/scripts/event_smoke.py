@@ -47,6 +47,9 @@ body = {"title": "赛事联调杯", "capacity": 8, "templateId": 1, "instruction
         "signupClosesAt": deadline.isoformat(), "startsAt": (deadline+timedelta(seconds=1)).isoformat(),
         "initialFen": 30000}
 path = "/events/" + call("/events", "POST", body, players[0], 201)["event"]["id"]
+single = call(path, token=viewer)["schedule"]
+assert len(single)==1 and single[0]["finalRound"] and single[0]["tableCount"]==1
+assert single[0]["advancePlayers"] is None and single[0]["state"]=="signup"
 initial_refresh=call(path+"/refresh-version", token=viewer)
 assert initial_refresh["signupOpen"] and not initial_refresh["started"]
 assert call(path+"/refresh-version", token=viewer)==initial_refresh
@@ -229,6 +232,9 @@ call("/events","POST",{**body,"capacity":9},qualifiers[0],400)
 created = call("/events", "POST", body, qualifiers[0], 201)
 path = "/events/" + created["event"]["id"]
 assert datetime.fromisoformat(created["roundStartsAt"]["2"].replace("Z","+00:00")) == datetime.fromisoformat(later_start)
+preview=call(path,token=viewer)["schedule"]
+assert [(r["players"],r["gameLimit"],r["perTable"]) for r in preview]==[(16,2,4),(8,4,None)]
+assert preview[1]["startsAt"]==created["roundStartsAt"]["2"]
 body.pop("roundStartsAt")
 call(path+"/round-schedule","PUT",{},qualifiers[1],403)
 call(path+"/round-schedule","PUT",{"2":later_start,"3":later_start},qualifiers[0],400)

@@ -152,10 +152,18 @@ paired=call("/event-rule-templates",host,dict(title="同桌协作杯",singleTabl
     regularGames=3,finalGames=3,finalKind="fixed_games",advanceTotals="16,8",
     teamMode="random",teamSize=2,teammatesTogether=True,advanceByTeamScore=True),201)
 path=create(32,paired["id"],seatingMode="random")
+initial=call(path,players[2])["schedule"]
+assert [(r["players"],r["tableCount"],r["advancePlayers"]) for r in initial]==[(32,4,16),(16,2,8),(8,1,None)]
+assert initial[0]["state"]=="signup" and initial[-1]["finalRound"] and not any(r["published"] for r in initial)
+assert not initial[1]["startsAt"] and initial[2]["gameLimit"]==3
 enroll(path,24)
 d=expire(path)
+assert d["schedule"][0]["state"]=="blocked" and d["schedule"][0]["players"]==32
 confirm(path,d)
 before=call(path,host)
+stage=before["schedule"][0]
+assert stage["state"]=="scheduled" and stage["players"]==24 and stage["tableCount"]==len(stage["desks"])==3
+assert stage["advancePlayers"]==16 and stage["perTable"] is None
 assert before["event"]["teammatesTogether"] and len(before["tables"])==3
 for table in before["tables"]:
     names=[seat["teamName"] for seat in table["seats"]]
@@ -174,6 +182,7 @@ assert [r["displayName"] for r in queued["registrants"] if r["status"]=="waitlis
 captain=next(s for s in before["tables"][2]["seats"] if s["captain"])
 withdraw(path,players[int(captain["displayName"].split("#")[0][len(prefix):])])
 after=call(path,players[24])
+assert after["schedule"]==before["schedule"]
 assert after["myRegistration"]=="confirmed" and (after["event"]["confirmed"],after["event"]["waiting"])==(24,4)
 promoted=next(s for s in after["tables"][2]["seats"] if s["displayName"]==name(24))
 assert promoted["replacement"] and promoted["captain"] and promoted["teamName"]==captain["teamName"]

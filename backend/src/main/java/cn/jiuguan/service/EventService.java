@@ -179,13 +179,14 @@ public class EventService {
         boolean invitationsOpen = events.isReserveWindowOpen(id);
         var plan = canEdit && reserveOpen && "draw_blocked".equals(event.status())
             ? draws.preview(id, event) : null;
+        var times = roundSchedule.times(id);
         return new EventDetail(event, mine, issue, cancellation, tables, rounds,
             registrantRows.stream()
                 .map(row -> new EventRegistrant(row.displayName(), row.status(), row.playerId())).toList(),
             achievements.badges(registrantRows.stream().map(EventRegistrantRow::playerId).toList(), true),
             event.teamSize() == null ? List.of() : teams.list(id),
             event.teamSize() == null ? List.of() : teamStandings(id),
-            canEdit, editVersion(event), roundSchedule.times(id),
+            canEdit, editVersion(event), times, roundSchedule.timeline(id, event, times, seatView),
             roundSchedule.canEdit(actor, event.status(), Long.parseLong(event.organizerId())), seatView,
             invitationsOpen, manager && (reserveOpen || invitationsOpen), reserveOpen, plan, policy,
             policy == null ? null : withdrawalVersion(id, actor, policy));

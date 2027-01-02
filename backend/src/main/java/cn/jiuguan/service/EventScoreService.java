@@ -127,20 +127,18 @@ public class EventScoreService {
             Set<Long> myDesks = actor == 0 ? Set.of() : desksWithPlayer(deskIds, actor);
             Map<Long, List<RankClaim>> claimsByDesk = rankClaims(deskIds);
             Map<Long, List<EventRawSeatRow>> seatsByDesk = seatRows(deskIds);
-            if (places != null && !tableRows.isEmpty()) {
-                if (events.isTeamAdvancement(id)) {
-                    places /= events.selectTeamSize(id);
-                    String myTeam = seatsByDesk.values().stream().flatMap(List::stream)
-                        .filter(s -> s.userId() == actor).map(EventRawSeatRow::teamName)
-                        .filter(java.util.Objects::nonNull).findFirst().orElse(null);
-                    leaderboard = stages.liveTeamPoints(current.id()).stream().map(t ->
-                        new EventScoreboard.Ranking(t.name(), t.points(), t.games(), t.name().equals(myTeam))).toList();
-                } else {
+            if (!tableRows.isEmpty()) {
+                boolean finalRound = places == null && tableRows.getFirst().advanceCount() == 0;
+                Integer size = events.selectTeamSize(id);
+                if (size != null && (finalRound || events.isTeamAdvancement(id))) {
+                    if (!finalRound) places = teamQuota(current, tableRows, size);
+                    leaderboard = liveTeams(current.id(), actor, seatsByDesk, standingsByDesk);
+                } else if (places != null) {
                     var mine = seatsByDesk.values().stream().flatMap(List::stream)
                         .filter(s -> s.userId() == actor).map(EventRawSeatRow::registration).collect(Collectors.toSet());
                     leaderboard = standingsByDesk.values().stream().flatMap(List::stream).sorted(OVERALL_ORDER)
                         .map(s -> new EventScoreboard.Ranking(s.snapshot(), s.points(), s.games().size(),
-                            mine.contains(s.registration()))).toList();
+                            mine.contains(s.registration()), null)).toList();
                 }
             }
             int firstPending = firstPending(deskIds, nextGames);
@@ -190,6 +188,28 @@ public class EventScoreService {
             stage.map(EventStageRow::checkThreshold).orElse(null),
             organizer, roundStartsAt, waitingForRound, desks, results, history(id),
             stage.map(EventStageRow::rotationEvery).orElse(null), places, leaderboard);
+    }
+
+    // 队名在本场内唯一。按报名记录匹配已确认成绩，轮换后沿用比赛当局的桌号。
+    private List<EventScoreboard.Ranking> liveTeams(long stage, long actor,
+            Map<Long, List<EventRawSeatRow>> seatsByDesk, Map<Long, List<Standing>> standingsByDesk) {
+        var confirmed = standingsByDesk.values().stream().flatMap(List::stream)
+            .collect(Collectors.toMap(Standing::registration, s -> s));
+        Map<String, List<EventScoreboard.Member>> teams = new HashMap<>();
+        for (var seats : seatsByDesk.values()) for (var seat : seats) {
+            if (seat.teamName() == null) continue;
+            var score = confirmed.get(seat.registration());
+            var member = new EventScoreboard.Member(score == null ? seat.name() : score.snapshot(),
+                score == null ? 0 : score.points(), score == null ? List.of() : score.games(), seat.userId() == actor);
+            teams.computeIfAbsent(seat.teamName(), key -> new ArrayList<>()).add(member);
+        }
+        // 排序、同分规则与晋级查询保持一致，不按成员小计在前端重排。
+        return stages.liveTeamPoints(stage).stream().map(t -> {
+            var members = teams.getOrDefault(t.name(), List.of()).stream()
+                .sorted(Comparator.comparing(EventScoreboard.Member::name)).toList();
+            return new EventScoreboard.Ranking(t.name(), t.points(), t.games(),
+                members.stream().anyMatch(EventScoreboard.Member::mine), members);
+        }).toList();
     }
 
     /** 读取当前成绩；带版本号的客户端在版本落后时直接拒绝。 */
@@ -400,10 +420,13 @@ public class EventScoreService {
     }
 
     /** 团队赛取整队总分前 quota 的队，再展开成选手。 */
+    private static int teamQuota(EventStageRow stage, List<EventTableRow> tables, int members) {
+        return (stage.advanceTotal() != null ? stage.advanceTotal()
+            : tables.stream().mapToInt(EventTableRow::advanceCount).sum()) / members;
+    }
+
     private Set<Long> teamQualifiers(long event, EventStageRow stage, List<EventTableRow> tables) {
-        int members = events.selectTeamSize(event);
-        long quota = (stage.advanceTotal() != null ? stage.advanceTotal()
-            : tables.stream().mapToLong(EventTableRow::advanceCount).sum()) / members;
+        int quota = teamQuota(stage, tables, events.selectTeamSize(event));
         return Set.copyOf(stages.selectTeamQualifiers(stage.id(), quota, event));
     }
 

@@ -46,10 +46,13 @@ import subprocess
 import re
 db=os.environ['OPS_DB']
 assert re.fullmatch(r'jiuguan_ops_[0-9]+',db)
+socket=os.getenv('JIUGUAN_TEST_SOCKET')
+mysql=['mysql','--no-defaults','--socket='+socket if socket else '-h127.0.0.1','-uroot']
 def sql(s):
-    return subprocess.check_output(['mysql','-h127.0.0.1','-uroot','-Ns',db,'-e',s],text=True).strip()
-player_url='http://127.0.0.1:48571/api/v1'
-admin_url='http://127.0.0.1:48572/api/v1'
+    return subprocess.check_output(mysql+['-Ns',db,'-e',s],text=True).strip()
+player_url=os.getenv('JIUGUAN_API','http://127.0.0.1:48571/api/v1')
+admin_url=os.getenv('JIUGUAN_ADMIN_API','http://127.0.0.1:48572/api/v1')
+assert all(re.fullmatch(r'http://127\.0\.0\.1:[0-9]+/api/v1',url) for url in (player_url,admin_url))
 base=player_url
 assert sql('select count(*) from app_users')=='0'
 host,h=player('host')
@@ -59,7 +62,7 @@ sql(f"UPDATE app_users SET is_platform_admin=1 WHERE game_id='{admin}#2026'")
 base=admin_url
 a=call('/auth/login','POST',dict(username=admin,password=password))['token']
 with open(os.path.join(os.path.dirname(__file__), "initial_season_s1.sql")) as init:
-    subprocess.run(["mysql","-h127.0.0.1","-uroot",db],stdin=init,check=True)
+    subprocess.run(mysql+[db],stdin=init,check=True)
 season=sql("SELECT active_season_id FROM community_season_clock WHERE id=1")
 call('/admin/crown/'+season,'POST',{},a,204)
 base=player_url
@@ -69,7 +72,8 @@ p='/events/'+e['event']['id']
 op='/operations'+p
 for token in ts.values():call(p+'/registration','POST',None,token)
 for _ in range(45):
-    if call(p+'/scores',token=h).get('desks'):break
+    desks=call(p+'/scores',token=h)['desks']
+    if desks and all(d['open'] for d in desks):break
     time.sleep(.3)
 def panel():return call(op,token=h)
 def change(act,q=0,expected=200):
@@ -98,6 +102,10 @@ call('/admin/deliveries',token=a)
 base=player_url
 change('publish')
 assert len(panel()['active'])==16
+assert panel()['quotaLimits']==dict(min=9,max=18,issue='')
+change('quota',8,409)
+change('retain',16,409)
+assert len(panel()['active'])==16
 change('quota',12)
 assert len(panel()['active'])==12
 before=panel()['active']
@@ -109,6 +117,8 @@ z=panel()
 who=ts[z['reserves'][0]['name'].split('#')[0]]
 call(op+'/reserve','POST',dict(draw=z['stage']['draw'],decision='ready'),who)
 assert panel()['reserves'][0]['decision']=='ready'
+assert panel()['quotaLimits']['issue']
+change('quota',12,409)
 fill()
 assert len(panel()['active'])==8
 z=panel()

@@ -1,8 +1,9 @@
+import { eventConsole, bindConsole, restoreConsole } from "./event-console.js";
 import { operations, bindOperations } from "./operations.js";
 import { poolAmount, poolLedger, poolPage, poolPaging, poolStatistics, poolTotals, poolYuan } from "./prize-pool-ui.js";
 import { confirmAction } from "./dialog-ui.js";
 import { bindReserveSearch, reservePicker, submitReserve } from "./event-reserves.js";
-import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, roundScheduleList, cutoffControls, reductionMessage } from "./event-round-schedule.js";
+import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, scheduleChart, cutoffControls, reductionMessage } from "./event-round-schedule.js";
 
 const root = document.querySelector("#app");
 bindReserveSearch(root);
@@ -360,7 +361,7 @@ function eventOperations(id,board) {
     ${board.desks.map((desk,index) => {
       const reported=desk.seats.filter(seat=>seat.rank).length;
       const ready=reported>0 && reported===desk.seats.length && new Set(desk.seats.map(seat=>seat.rank)).size===reported;
-      const status=desk.complete?"已结算":desk.open?`第 ${desk.nextGame} 局 · ${reported}/${desk.seats.length} 人已报分`:"待开赛";
+      const status=desk.complete?"已结算":desk.waitingForTables?"等待其他桌确认后换桌":desk.open?`第 ${desk.nextGame} 局 · ${reported}/${desk.seats.length} 人已报分`:"待开赛";
       return `<details class="event-draw-round" data-admin-desk="${id}:${desk.id}" ${index===0?"open":""}>
         <summary>第 ${desk.number} 桌 · ${status}</summary>
         <ul class="event-game-results">${desk.seats.map(seat=>`<li class="admin-score-seat">
@@ -383,7 +384,7 @@ function eventOperations(id,board) {
       </details>`;
     }).join("")}
     ${board.history.length?`<details class="event-draw-round"><summary>已确认成绩</summary>
-      ${board.history.map(table=>`<h3>第 ${table.stage} 轮 · 第 ${table.table} 桌</h3>
+      ${board.history.map(table=>`<h3 data-admin-history="${table.stage}-${table.table}" tabindex="-1">第 ${table.stage} 轮 · 第 ${table.table} 桌</h3>
         <ul class="event-game-results">${table.standings.map(row=>`<li>
           <strong>${escape(row.name)}</strong> · ${row.points} 分
           <small>${row.games.map(game=>`第 ${game.game} 局第 ${game.rank} 名`).join(" · ")}</small>
@@ -451,17 +452,16 @@ async function adminRecord(section,id,params) {
         <ol>${table.seats.map(seat=>`<li value="${seat.number}">${seat.teamName?badge(seat.teamName,"event-team-prefix"):""}<strong>${escape(seat.displayName)}</strong>${seat.captain?badge("队长","good"):""}${seat.replacement?badge("递补","dim"):""}${seat.advanced===true?badge("已晋级","good"):seat.advanced===false?badge("未晋级","dim"):""}</li>`).join("")}</ol></section>`).join("")}</div>
       </details>`).join(""):"<p>暂无已发布分桌。</p>"}
     ${results.length?`<h3>最终排名</h3><ol>${results.map(row=>`<li>${escape(row.name)} · ${row.points} 分</li>`).join("")}</ol>`:""}</section>
-    ${operations("event",id)}${operations("scores","events/"+id)}${eventOperations(id,scoreboard)}
+    ${eventConsole(detail,scoreboard)}${operations("scores","events/"+id)}${eventOperations(id,scoreboard)}
     ${detail.seating?.canFill?`<section class="panel"><h2>自由选桌</h2>
       <form data-form="event-fill-seats" data-id="${id}" data-round="${detail.seating.stage}">
         <button type="submit">系统补齐未选座位</button>
         <p class="auth-error" role="alert" hidden></p>
       </form></section>`:""}
     ${canEdit?eventEditForm(event,detail.editVersion,params.get("edit")==="1"):""}
-    <section class="panel stack"><h2>各轮开赛时间</h2><p>第 1 轮 · ${date(event.startsAt)}（北京时间）</p>
-      ${roundScheduleList(detail.roundStartsAt,date)}
-      ${["registration_open","draw_pending","draw_blocked","drawn","running"].includes(event.status)?`<form class="stack" data-form="event-round-schedule" data-id="${id}">
-        ${roundScheduleFields(detail.roundStartsAt,{lastRound:rounds.length+1,picker:false})}
+    <section class="panel stack event-schedule">${scheduleChart(detail)}
+      ${detail.schedule?.length!==1 && ["registration_open","draw_pending","draw_blocked","drawn","running"].includes(event.status)?`<form class="stack" data-form="event-round-schedule" data-id="${id}">
+        ${roundScheduleFields(detail.roundStartsAt,{lastRound:detail.schedule?.length||rounds.length+1,picker:false})}
         <button type="submit" class="primary">保存各轮开赛时间</button>
       </form>`:""}
     </section>
@@ -512,7 +512,9 @@ async function render() {
     const content=me?(route==="admin/password"?passwordPage():await adminPage(valid?route:"admin")):loginForm();
     if(version===renderVersion) {
       const openDesks=new Map(Array.from(root.querySelectorAll("[data-admin-desk]"),desk=>[desk.dataset.adminDesk,desk.open]));
+      const control=root.querySelector(".match-console[open]");
       shell(content);
+      restoreConsole(control,root);
       for(const desk of root.querySelectorAll("[data-admin-desk]"))
         if(openDesks.has(desk.dataset.adminDesk)) desk.open=openDesks.get(desk.dataset.adminDesk);
     }
@@ -755,6 +757,28 @@ window.addEventListener("hashchange",render);
 render();
 
 bindOperations(root,api,showNotice,render,true);
+bindConsole(root,showNotice,async box=>{
+  await render();
+  const next=root.querySelector(".match-console");
+  if(next?.dataset.key===box.dataset.key) next.querySelector("[data-ops-refresh]").focus({preventScroll:true});
+},(box,id,state)=>{
+  const desk=root.querySelector(`[data-admin-desk="${box.dataset.key}:${id}"]`);
+  if(state==="done") {
+    const number=box.querySelector(`[data-ops-id="${id}"]`).dataset.number;
+    const history=root.querySelector(`[data-admin-history="${box.dataset.stageNo}-${number}"]`);
+    if(history) {
+      history.closest("details").open=true;
+      history.focus({preventScroll:true});
+      history.scrollIntoView({block:"start"});
+      return;
+    }
+  }
+  const target=(state==="seating" && root.querySelector('[data-form="event-fill-seats"]')) || desk;
+  if(!target) return showNotice("桌次已变动，请刷新战况",true);
+  if(target.matches("details")) target.open=true;
+  target.querySelector("summary,button")?.focus({preventScroll:true});
+  target.scrollIntoView({block:"start"});
+});
 
 root.addEventListener("click",async e=>{
   const btn=e.target.closest("[data-activate-crown]");

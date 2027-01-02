@@ -1,6 +1,7 @@
+import { consoleDraft, managementTools, quotaPreview } from "./event-console.js";
 import { confirmAction } from "./dialog-ui.js";
 
-const titles={event:"赛事控制台",reserve:"递补意向",merge:"合并微信账号",consent:"重复账号合并授权",deliveries:"微信投递记录",scores:"已确认成绩纠错"};
+const titles={reserve:"递补意向",merge:"合并微信账号",consent:"重复账号合并授权",deliveries:"微信投递记录",scores:"已确认成绩纠错"};
 const decisions={ready:"愿意递补",declined:"放弃递补",pending:"未回应"};
 const safe=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const button=(key,label)=>`<button type="button" class="quiet" data-op="${key}">${label}</button>`;
@@ -15,14 +16,18 @@ export function bindOperations(root,api,notice,render,admin=false) {
   const endpoint=id=>(admin?"/admin":"")+"/operations/events/"+id;
   async function run(box,key) {
     const {tool,key:id}=box.dataset;
+    if(tool==="event" && box.dataset.individual!=="true") return;
     const body=box.querySelector("[data-body]");
     const status=box.querySelector('[role="status"]');
     const val=name=>body.querySelector('[name="'+name+'"]')?.value.trim()||"";
-    const why=()=>{if(!val("reason")) throw Error("请填写操作原因");return val("reason");};
+    const why=()=>{if(!val("reason")) {body.querySelector('[name="reason"]')?.focus(); throw Error("请填写操作原因");}return val("reason");};
     const data=states.get(box);
-    if(box.getAttribute("aria-busy")==="true") return;
+    if(box.getAttribute("aria-busy")==="true") {
+      if(tool==="event" && key==="load") box.dataset.pendingLoad="true";
+      return;
+    }
     box.setAttribute("aria-busy","true");
-    status.textContent="处理中…";
+    if(tool!=="event" || key!=="load" || !data) status.textContent="处理中…";
     try {
       if(key==="load") {
         if(tool==="consent") body.innerHTML=`<p>两个账号分别登录，按相同方向授权。15 分钟内由管理员核对。合并后微信可登录保留账号，旧账号停用。</p>
@@ -32,20 +37,27 @@ export function bindOperations(root,api,notice,render,admin=false) {
         if(tool==="merge") body.innerHTML=`<p>保留当前玩家 #${id} 的网页密码和战网 ID。请先核实双方身份。</p>
           <label>微信来源玩家编号<input name="source" inputmode="numeric"></label>${button("preview","检查合并冲突")}<div class="stack" data-preview></div>`;
         if(tool==="event") {
-          const d=await api(endpoint(id)), s=d.stage;
-          states.set(box,d);
-          const canChange=s.individual&&s.number>1&&!s.reported&&!s.rotating;
-          body.innerHTML=`<div class="actions"><h3>第 ${s.number} 轮 · ${d.active.length} 人</h3>${button("load","刷新战况")}</div>
-            ${d.desks.map(t=>line("第 "+t.desk+" 桌 · "+t.size+" 人","已确认 "+t.games+" 局 · 待确认 "+t.filled+" 人")).join("")}
-            ${s.individual&&s.regular?`<h3>${s.due?"等待主办方确认晋级":s.review?"手动确认晋级":"自动晋级"}</h3>
-            ${d.board.map((r,i)=>line((i+1)+" · "+r.snapshot,r.points+" 分"+(d.proposed.includes(r.registration)?" · 拟晋级":""))).join("")}
-            ${s.due?button("publish","确认晋级并分桌"):button(s.review?"automatic":"review",s.review?"切换为自动晋级":"本轮改为手动确认")}`:""}
-            ${s.individual&&s.number>1?`<h3>上一轮递补顺位</h3>
-            ${d.reserves.map((r,i)=>line((i+1)+" · "+r.name,r.points+" 分 · "+decisions[r.decision])).join("")||"暂无递补选手"}
-            ${button(s.optIn?"default":"optIn",s.optIn?"恢复默认顺延":"仅递补已同意的选手")}`:""}
-            ${canChange?`<h3>上轮全场积分晋级</h3><label>晋级人数<input type="number" min="8" max="${d.previous.length-1}" name="quota" value="${d.active.length}"></label>
-            ${button("diff","预览名单变动")}<div data-diff></div>`:""}
-            ${reason}`;
+          const d=await api(endpoint(id));
+          if(!box.isConnected) return;
+          if(String(d.stage.number)!==box.dataset.stageNo) throw Error("轮次已更新，请刷新战况");
+          if(data?.snapshot!==d.snapshot || !body.childElementCount) {
+            const draft=box.consoleDraft || consoleDraft(box);
+            delete box.consoleDraft;
+            const focus=body.contains(document.activeElement)?document.activeElement.name:null;
+            body.innerHTML=managementTools(d);
+            if(draft.draw===String(d.stage.draw)) {
+              for(const part of body.querySelectorAll("[data-ops-part]"))
+                part.open=draft.opened.includes(part.dataset.opsPart)
+                  || (part.dataset.opsPart==="picks" && d.stage.due && !data?.stage.due);
+              for(const name of ["reason","quota"]) {
+                const field=body.querySelector(`[name="${name}"]`);
+                if(field && draft[name]!=null) field.value=draft[name];
+                if(field && focus===name) field.focus({preventScroll:true});
+              }
+            }
+            box.dataset.draw=String(d.stage.draw);
+            states.set(box,d);
+          }
         }
         if(tool==="reserve") {
           const r=await api(endpoint(id)+"/reserve");
@@ -80,22 +92,26 @@ export function bindOperations(root,api,notice,render,admin=false) {
         target.innerHTML=d.accounts.map((a,i)=>line((i?"保留 · ":"停用 · ")+a.tag,a.games+" 局 · "+a.events+" 个有效报名")).join("")+
           `<p>已授权 ${d.approved}/2。将迁移微信、成绩与有效报名，两个账号都需重新登录。</p>${d.approved===2?reason+button("merge","确认合并"):""}`;
       }
+      if(tool==="event" && key!=="load" && (!data || String(data.stage.number)!==box.dataset.stageNo))
+        throw Error("轮次已更新，请刷新战况");
       if(key==="diff") {
-        const q=Number(val("quota")), rows=data.previous;
+        const q=Number(val("quota"));
         const result=body.querySelector("[data-diff]");
-        result.innerHTML="";
-        if(!Number.isInteger(q)||q<8||q>=rows.length) throw Error("请核对人数，至少 8 人且小于上轮人数");
+        delete data.quota;
+        result.replaceChildren();
+        result.innerHTML=quotaPreview(data,q);
         data.quota=q;
-        result.innerHTML=rows.map((r,i)=>line((i+1)+" · "+r.snapshot+" · "+r.points+"分",
-          data.active.includes(r.registration)?(i<q?"保留":"退出"):(i<q?"新增":"未晋级"))).join("")+
-          button("quota","按此名单重新随机分桌")+(q>d.active.length?button("retain","保留座位并补齐"):"");
       }
       if(!["load","preview","diff","search"].includes(key)) {
         let path=endpoint(id),payload,message;
         if(tool==="event") {
-          if(["retain","quota"].includes(key)&&data.quota!==Number(val("quota"))) throw Error("人数有变化，请重新预览");
-          payload={draw:data.stage.draw,snapshot:data.snapshot,action:key,quota:data.quota||0,reason:why()};
-          message=key==="quota"?"将重排上轮全场名次并重新随机分桌，现有座位会改变。":box.querySelector('[data-op="'+key+'"]').textContent+"？";
+          const resize=["retain","quota"].includes(key);
+          if(resize && data.quota!==Number(val("quota"))) throw Error("人数有变化，请重新预览");
+          payload={draw:data.stage.draw,snapshot:data.snapshot,action:key,quota:resize?data.quota:0,reason:why()};
+          message=`第 ${data.stage.number} 轮 · `+(key==="quota"?`将晋级人数调整为 ${data.quota} 人并重新随机分桌，现有座位会改变。`:
+            key==="retain"?`保留现有座位并补齐至 ${data.quota} 人？`:
+            key==="publish"?`确认 ${data.proposed.length} 人晋级并生成下一轮分桌？`:
+            box.querySelector('[data-op="'+key+'"]').textContent+"？");
         } else if(tool==="reserve") {
           path+="/reserve";payload={draw:data.draw,decision:key};message=decisions[key]+"？";
         } else if(tool==="merge") {
@@ -113,15 +129,42 @@ export function bindOperations(root,api,notice,render,admin=false) {
         }
         if(await confirmAction(message,{danger:true})) {
           if(!box.isConnected) return;
+          if(tool==="event" && (String(data.stage.number)!==box.dataset.stageNo ||
+             (payload.quota && payload.quota!==Number(val("quota"))))) throw Error("轮次或人数已变，请重新核对");
           await api(path,"POST",payload);
           notice(key==="approve"?"已授权，15 分钟内有效":"操作已完成");
+          if(tool==="event") delete box.dataset.draw;
           await render();
         }
       }
       status.textContent="";
-    } catch(error) {status.textContent=error.message;}
-    finally {box.removeAttribute("aria-busy");}
+    } catch(error) {
+      status.textContent=error.message;
+      if(tool==="event" && key!=="load") notice(error.message,true);
+    }
+    finally {
+      box.removeAttribute("aria-busy");
+      if(box.dataset.pendingLoad && box.isConnected && box.open) {
+        delete box.dataset.pendingLoad;
+        run(box,"load");
+      }
+    }
   }
+  root.addEventListener("console-refresh",e=>{
+    const box=e.target;
+    if(!box.matches(".match-console[open]")) return;
+    const data=states.get(box);
+    if(data && String(data.stage.number)!==box.dataset.stageNo) states.delete(box);
+    run(box,"load");
+  });
+  root.addEventListener("input",e=>{
+    if(!e.target.matches('.match-console [name="quota"]')) return;
+    const box=e.target.closest(".match-console");
+    const data=states.get(box);
+    if(data) delete data.quota;
+    box.querySelector("[data-diff]").replaceChildren();
+    box.querySelector("[role=status]").textContent="";
+  });
   root.addEventListener("toggle",e=>{
     if(e.target.matches?.("details[data-tool]")&&e.target.open) run(e.target,"load");
   },true);

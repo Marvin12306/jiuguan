@@ -18,5 +18,8 @@ public record EventScoreboard(
     Integer rotationEvery,
     Integer qualifyingPlaces,
     List<Ranking> leaderboard) {
-    public record Ranking(String name, int points, int games, boolean mine) {}
+    public record Ranking(String name, int points, int games, boolean mine,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        List<Member> members) {}
+    public record Member(String name, int points, List<EventScoreGameResult> games, boolean mine) {}
 }

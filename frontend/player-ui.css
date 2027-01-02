@@ -769,24 +769,145 @@ body.player-view .player-shell { max-width:1536px; }
   .player-view .mobile-hall-action .tavern-icon { width:16px; height:16px; }
 }
 
-/* 全场积分榜与报分共用实时刷新区域。 */
-.player-shell .event-live-ranking { min-width:0; }
-.event-live-ranking .ranking-me { color:#ffdc99; font-weight:650; }
-.event-live-ranking .ranking-scroll {
-  max-height:min(56vh,32rem); overflow:auto; border:1px solid #69506a; border-radius:14px;
-  scrollbar-color:#95768e #22182b; background:#1e1727;
+/* 赛事积分和参赛说明共用赛程图的暗色、金色层级。 */
+.player-shell :is(.event-live-ranking,.event-summary) { min-width:0; container:match / inline-size; }
+.event-live-ranking .point-header,.event-summary .brief-cover {
+  background:linear-gradient(110deg,#2f243f,#1d192d 70%);
+  border:1px solid #685063; border-radius:14px;
+  padding:18px clamp(14px,2.2cqw,26px); color:#fff1d7;
 }
-.event-live-ranking table { width:100%; min-width:0; border-spacing:0; font-variant-numeric:tabular-nums; }
-.event-live-ranking :is(th,td) { padding:.7rem .5rem; text-align:center; white-space:nowrap; }
-.event-live-ranking thead th { position:sticky; top:0; z-index:1; background:#392c42; color:#f0dfca; font-size:.86rem; }
-.event-live-ranking tbody th { font-size:inherit; color:inherit; }
-.event-live-ranking th:nth-child(2) { width:100%; text-align:left; white-space:normal; overflow-wrap:anywhere; }
-.event-live-ranking tbody :is(td,th) { border-top:1px solid #ffffff12; }
-.event-live-ranking tbody td:last-child { color:#ffe0a1; font-weight:700; }
-.event-live-ranking tr.is-me { background:#483759; }
-.event-live-ranking tr.ranking-cut td { padding:.3rem; font-size:.78rem; letter-spacing:.1em; background:#493422; }
-@media(max-width:540px) {
-  .event-live-ranking :is(th,td) { padding:.65rem .35rem; font-size:.875rem; }
+.event-live-ranking .point-header {
+  display:flex; gap:16px; justify-content:space-between; align-items:center;
+}
+.event-live-ranking .point-header h2,.event-summary .brief-cover h2 {
+  font-size:clamp(18px,2.3cqw,24px); line-height:1.35; margin:0; color:#fff1d7; overflow-wrap:anywhere;
+}
+.event-live-ranking .point-header p,.event-live-ranking p.point-help,.point-subtle,.brief-mode,.brief-host {
+  margin:6px 0 0; line-height:1.55; font-size:14px; color:#d2c8de;
+}
+.event-live-ranking .point-stats { display:flex; gap:22px; }
+.player-shell .point-stats > :is(button,div) {
+  display:grid; justify-items:start; align-content:center; gap:4px;
+  min-width:0; min-height:48px; padding:0; margin:0; line-height:1.4; font-weight:500;
+  border:0; border-radius:0; background:none; box-shadow:none; color:#d8cce3; font-size:13px;
+}
+.point-stats strong { color:#ffda9c; font-size:17px; font-variant-numeric:tabular-nums; }
+.point-stats button strong,.point-stats i { color:#a2edd7; font-style:normal; }
+.point-stats button:hover strong { text-decoration:underline; text-underline-offset:4px; }
+.event-live-ranking p.point-help,.event-live-ranking p.rotation-wait { margin:12px 2px; }
+.event-live-ranking p.rotation-wait { color:#a2eddb; }
+.event-live-ranking .ranking-scroll {
+  max-height:min(62vh,42rem); overflow:auto; border:1px solid #584960; border-radius:14px;
+  background:#1c1a2d; scrollbar-color:#90738f #211b2d; overscroll-behavior:contain;
+  --tracks:64px minmax(0,1fr) 115px 90px 28px;
+}
+.event-live-ranking .ranking-scroll ol { margin:0; padding:0; list-style:none; }
+.event-live-ranking .point-grid {
+  display:grid; grid-template-columns:var(--tracks); gap:8px; align-items:center;
+  text-align:center; padding:0 15px; min-height:54px; margin:0; font-size:15px;
+  color:#f1e8f6; font-weight:500; line-height:1.4; font-variant-numeric:tabular-nums;
+}
+.point-grid > :nth-child(2) { text-align:left; }
+.event-live-ranking .point-columns {
+  position:sticky; top:0; z-index:2; background:#383044;
+  min-height:40px; font-size:13px; color:#ddcfe6; font-weight:600;
+}
+.point-row { border-top:1px solid #ffffff14; }
+.point-row.is-me { background:#1d343d; box-shadow:inset 3px 0 #7fe5cc; }
+.point-row > details { background:none; border:0; padding:0; margin:0; }
+.point-row > details[open] { box-shadow:inset 0 0 0 1px #94714c; background:#342a3c; padding-bottom:1px; }
+.point-row summary.point-grid { list-style:none; cursor:pointer; scroll-margin-top:44px; }
+.point-row summary::-webkit-details-marker { display:none; }
+.point-grid i {
+  justify-self:center; width:8px; height:8px; transform:rotate(45deg);
+  border-bottom:2px solid #dec196; border-right:2px solid #dec196;
+}
+.point-row details[open] .point-grid i { transform:rotate(225deg); }
+.point-row summary:hover { background:#ecbb7111; }
+.point-row summary:focus-visible { outline:2px solid #ffd290; outline-offset:-3px; }
+.point-place {
+  display:grid; place-items:center; justify-self:center;
+  min-width:28px; height:28px; border-radius:8px; color:#c7bdd5; font-weight:650;
+}
+.point-row:nth-child(1) .point-place { color:#ffdb89; background:#624222; }
+.point-row:nth-child(2) .point-place { color:#e0ecff; background:#404c66; }
+.point-row:nth-child(3) .point-place { color:#ffc6a6; background:#5e3d3a; }
+.point-name,.split-identity { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; font-weight:650; overflow-wrap:anywhere; min-width:0; }
+.point-name { padding-block:7px; }
+.player-shell :is(.point-name,.split-identity,.brief-host) button.copy-player-name {
+  text-align:left; height:auto; line-height:1.5; overflow-wrap:anywhere; word-break:normal;
+}
+.point-mine,.brief-tag { display:inline-block; padding:3px 7px; border-radius:6px; background:#24534f; color:#abf3de; font-size:12px; line-height:1.35; white-space:nowrap; }
+.point-games { color:#cec4dc; }
+.point-total { color:#ffda91; font-size:19px; }
+.point-cut {
+  display:flex; align-items:center; justify-content:center; gap:12px; font-size:13px; font-weight:600;
+  color:#ffdc99; padding:7px 10px; background:#3c2b2d;
+}
+.point-cut::before,.point-cut::after { content:""; height:1px; flex:1; background:#95683e; }
+.team-splits { background:#151428; border-radius:10px; margin:0 14px 14px; padding:0 16px; }
+.team-member-score {
+  display:grid; grid-template-columns:minmax(142px,1fr) minmax(0,2.5fr) auto;
+  align-items:center; gap:14px; padding:14px 0; color:#f0e7f1; font-size:14px;
+}
+.team-member-score + .team-member-score { border-top:1px solid #524256; }
+.split-games { display:flex; flex-wrap:wrap; gap:7px; min-width:0; }
+.split-game { display:grid; grid-template-columns:auto auto; gap:2px 8px; align-items:center; background:#2d283f; border-radius:8px; padding:7px 10px; min-width:84px; font-size:13px; }
+.split-game small { grid-column:1/-1; color:#bfb4ce; font-size:12px; }
+.split-game strong { justify-self:end; color:#ffdc9a; font-size:15px; }
+.split-total { color:#d6c8dd; white-space:nowrap; font-size:13px; }
+.split-total b { font-size:17px; color:#ffdb97; }
+.event-summary .brief-cover {
+  background:linear-gradient(90deg,#191529 4%,#1c162de8 38%,#1812251a 90%),
+    url("/event-art-stag.jpg") right 45% / auto 125% no-repeat,#191529;
+  display:grid; gap:9px; min-height:144px; align-content:center; border-color:#876242;
+}
+.brief-mode,.brief-host { margin:0; }
+.brief-host { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.brief-mode { color:#ffcf86; font-weight:600; }
+.brief-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:14px 0 20px; }
+.brief-grid > section { background:#17172b85; padding:18px 20px; border:1px solid #52445f; border-radius:13px; }
+.event-summary :is(.brief-grid,.brief-description) h3 {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  font-size:17px; color:#fff3df; margin:0; line-height:1.45;
+}
+.brief-grid h3 small { color:#c2b6d0; font-size:13px; font-weight:500; }
+.brief-grid dl,.brief-grid .score-progress { margin:12px 0 0; }
+.brief-grid .score-progress progress { display:block; margin:7px 0 0; }
+.brief-grid dl > div { display:flex; justify-content:space-between; gap:12px; margin-top:10px; font-size:14px; }
+.brief-grid dt { color:#c6bbd4; flex:none; }
+.brief-grid dd { text-align:right; margin:0; font-weight:600; color:#f4e7ef; }
+.event-summary .brief-description { padding:0 4px 4px; }
+.event-summary .event-instructions { color:#ded5e8; margin:9px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.8; font-size:15px; }
+.event-summary [data-withdraw-control]:not(:empty) { margin-top:14px; }
+@container match (max-width:720px) {
+  .event-live-ranking .point-header { display:block; padding:14px; }
+  .event-live-ranking .point-stats:not(:empty) { margin-top:13px; padding-top:12px; border-top:1px solid #57485f; gap:10px; }
+  .point-stats > * { flex:1; }
+  .point-stats strong { font-size:15px; }
+  .event-live-ranking .ranking-scroll { --tracks:38px minmax(0,1fr) 66px 42px 16px; }
+  .event-live-ranking .point-grid { padding:0 8px; gap:5px; font-size:14px; }
+  .event-live-ranking .point-columns { font-size:12px; }
+  .point-total { font-size:17px; }
+  .team-member-score { grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+  .split-games { grid-area:2/1/3/-1; }
+  .team-splits { margin:0 7px 8px; padding:0 10px; }
+  .split-game { min-width:76px; gap:2px 5px; padding:6px 8px; font-size:12px; }
+  .brief-grid { grid-template-columns:1fr; gap:10px; }
+  .brief-grid > section { padding:14px; }
+  .event-summary .brief-cover {
+    background:linear-gradient(90deg,#1a172aea,#19162dbf 58%,#19162d33),
+      url("/event-art-stag.jpg") 81% 43% / auto 108% no-repeat,#191529;
+  }
+}
+@container match (max-width:370px) {
+  .event-live-ranking .ranking-scroll { --tracks:30px minmax(0,1fr) 52px 32px 14px; }
+  .event-live-ranking .point-grid { padding:0 6px; gap:4px; }
+  .point-mine { padding:2px 4px; }
+  .event-live-ranking .point-help,.event-live-ranking .point-header p,.brief-mode,.brief-host { font-size:13px; }
+  .point-stats strong { font-size:14px; }
+  .event-live-ranking .point-stats { flex-wrap:wrap; }
+  .brief-grid dl > div { gap:6px; }
 }
 
 /* 赛制编辑：说明文字独立占行，选择控件保持相同高度。 */
@@ -828,7 +949,6 @@ body.player-view .player-shell { max-width:1536px; }
 .rule-editor .actions { justify-content:flex-end; }
 .rule-editor .actions button { min-width:138px; min-height:44px; }
 .player-shell .event-live-ranking p.rotation-wait { color:#a5e6d9; font-size:.875rem; }
-.event-live-ranking .ranking-scroll { margin-top:10px; max-height:min(38vh,320px); }
 @media(max-width:600px) {
   .rule-editor .actions button { width:100%; }
   .rule-editor form[data-form="event-template"] { gap:13px; }

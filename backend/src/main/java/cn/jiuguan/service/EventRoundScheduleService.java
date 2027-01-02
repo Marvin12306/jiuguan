@@ -2,12 +2,18 @@ package cn.jiuguan.service;
 
 import cn.jiuguan.EventScoreSocket;
 import cn.jiuguan.common.Problems;
+import cn.jiuguan.dto.EventScheduleRound;
+import cn.jiuguan.dto.EventSeating;
+import cn.jiuguan.dto.EventView;
+import cn.jiuguan.mapper.EventRoundScheduleMapper.Published;
 import cn.jiuguan.mapper.AuditEventMapper;
 import cn.jiuguan.mapper.EventMapper;
 import cn.jiuguan.mapper.EventRoundScheduleMapper;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -42,6 +48,71 @@ public class EventRoundScheduleService {
 
     public boolean canEdit(Long actor, String status, long organizer) {
         return !CLOSED.contains(status) && accounts.canManageEvent(actor, organizer);
+    }
+
+    /** 已公布的桌位和名额优先，仅用规则快照推演尚未抽签的轮次。时间表不决定轮数。 */
+    public List<EventScheduleRound> timeline(long id, EventView event, Map<Integer, Instant> times, EventSeating seating) {
+        var rule = schedules.rule(id);
+        if (rule == null) return List.of();
+        var published = schedules.published(id).stream().collect(
+            java.util.stream.Collectors.groupingBy(Published::stageNo));
+        var quotas = rule.advanceTotals() == null ? new String[0] : rule.advanceTotals().split(",");
+        var rounds = new ArrayList<EventScheduleRound>();
+        var now = Instant.now();
+        int players = event.capacity();
+        for (int number = 1; number <= 32; number++) {
+            var desks = published.getOrDefault(number, List.of());
+            var actual = desks.isEmpty() ? null : desks.getFirst();
+            if (actual != null) players = desks.stream().mapToInt(Published::expectedPlayers).sum();
+            int count = actual == null ? (players + 7) / 8 : desks.size();
+            boolean last = actual == null ? count == 1 : "final".equals(actual.kind());
+            Integer perTable = null, advance = null;
+            if (!last) {
+                if (actual != null) {
+                    advance = actual.advanceTotal();
+                    if (advance == null) {
+                        perTable = actual.advanceCount();
+                        advance = desks.stream().mapToInt(Published::advanceCount).sum();
+                    }
+                } else if (number <= quotas.length && quotas[number - 1].matches("[1-9][0-9]{0,2}")) {
+                    advance = Integer.valueOf(quotas[number - 1]);
+                } else if (quotas.length == 0 && rule.advancePerTable() != null) {
+                    perTable = rule.advancePerTable();
+                    advance = count * perTable;
+                }
+                // 不为无法收敛的旧规则虚构晋级名额和决赛。
+                if (advance == null || advance <= 0 || advance >= players) return List.of();
+            }
+            Instant start = number == 1 ? event.startsAt() : times.get(number);
+            String state = roundState(event, number, desks, seating, start, now);
+            rounds.add(new EventScheduleRound(number, last, actual != null, state, start, players, count,
+                actual != null ? actual.gameLimit() : last ? rule.finalGames() : rule.regularGames(),
+                actual != null ? actual.pointsThreshold() : last ? rule.finalThreshold() : null,
+                last ? rule.checkThreshold() : null, last ? null : rule.rotationEvery(),
+                advance, event.advanceByTeamScore() ? null : perTable,
+                desks.stream().map(d -> new EventScheduleRound.Desk(d.tableNo(), d.expectedPlayers(), d.confirmedGames())).toList()));
+            if (last) return List.copyOf(rounds);
+            players = advance;
+        }
+        return List.of();
+    }
+
+    private static String roundState(EventView event, int number, List<Published> desks, EventSeating seating,
+                                     Instant start, Instant now) {
+        if (!desks.isEmpty() && "completed".equals(desks.getFirst().status())) return "completed";
+        if ("cancelled".equals(event.status())) return "cancelled";
+        if (desks.isEmpty()) {
+            if (number > 1) return "upcoming";
+            if ("draw_blocked".equals(event.status())) return "blocked";
+            if ("registration_open".equals(event.status()) && event.signupClosesAt().isAfter(now))
+                return event.signupOpensAt() != null && event.signupOpensAt().isAfter(now) ? "pending" : "signup";
+            return "drawing";
+        }
+        if (desks.getFirst().reviewDue()) return "review";
+        if (seating != null && seating.stage() == number && seating.tables().stream().anyMatch(t -> t.occupied() < t.capacity()))
+            return "seating";
+        if (desks.stream().anyMatch(t -> t.reportedGames() > 0)) return "playing";
+        return start != null && start.isAfter(now) ? "scheduled" : "ready";
     }
 
     @Transactional

@@ -1,3 +1,4 @@
+import { eventConsole, restoreConsole, syncEventConsole, bindConsole } from "./event-console.js";
 import {bindCrown} from "./crown.js";
 import { operations, bindOperations } from "./operations.js";
 import { changeRoster } from "./car-roster.js";
@@ -9,7 +10,8 @@ import { escape, nav, action, copyablePlayerName, badge, pageHead, scoreProgress
 import { confirmAction } from "./dialog-ui.js";
 import { confirmEventRegistration } from "./event-registration-notice.js";
 import { bindReserveSearch, reservePicker, submitReserve } from "./event-reserves.js";
-import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, roundScheduleList, cutoffControls, reductionMessage } from "./event-round-schedule.js";
+import { eventLiveRanking, eventBrief } from "./event-score-view.js";
+import { bindRoundScheduleFields, readRoundSchedule, roundScheduleFields, scheduleChart, cutoffControls, reductionMessage } from "./event-round-schedule.js";
 import { bindDateTimeFields, dateTimeField, dateTimeValue, validateDateTimeFields } from "./date-time-ui.js";
 
 const root = document.querySelector("#app");
@@ -972,27 +974,6 @@ function eventResultList(rows, label, ranked = true) {
   </div>`;
 }
 
-function eventLiveRanking(board,detail) {
-  if (!board.qualifyingPlaces || !board.desks.length) return "";
-  const rows=board.leaderboard;
-  const teams=detail.event.advanceByTeamScore;
-  const unit=teams?"队":"人";
-  const mine=rows.findIndex(row=>row.mine);
-  const waiting=board.desks.filter(d=>d.waitingForTables).length;
-  const mode=board.rotationEvery?rotationLabel(board.rotationEvery):"固定分桌";
-  return `<section class="panel event-live-ranking" data-pane="ranking">
-    <div class="score-title"><h2>全场实时积分榜</h2>${badge("第 "+board.stageNo+" 轮","dim")}</div>
-    <p>${mode} · 前 ${board.qualifyingPlaces} ${unit}晋级 · 仅统计已确认成绩</p>
-    ${waiting?`<p class="rotation-wait">${waiting} / ${board.desks.length} 桌等待换桌，全部确认后自动分桌。</p>`:""}
-    ${mine<0?"":`<p class="ranking-me">${teams?"我的战队":"我的排名"} · 暂列第 ${mine+1} 名 · ${rows[mine].points} 分</p>`}
-    ${rows.length?`<div class="ranking-scroll" tabindex="0" role="region" aria-label="本轮暂定排名"><table>
-      <thead><tr><th>排名</th><th>${teams?"战队":"选手"}</th><th>${teams?"计分人次":"已赛局数"}</th><th>积分</th></tr></thead>
-      <tbody>${rows.map((row,i)=>`<tr class="${row.mine?"is-me":""}"><td>${i+1}</td><th scope="row">${escape(row.name)}</th><td>${row.games}</td><td>${row.points}</td></tr>
-        ${i+1===board.qualifyingPlaces&&rows.length>i+1?'<tr class="ranking-cut"><td colspan="4">暂定晋级线</td></tr>':""}`).join("")}</tbody>
-    </table></div>`:'<p class="muted">首桌成绩确认后显示排名。</p>'}
-  </section>`;
-}
-
 function rotationHistory(tables) {
   const groups=new Map();
   for(const table of tables) for(const row of table.standings) for(const game of row.games) {
@@ -1153,7 +1134,7 @@ function eventDraws(detail) {
         ${badge(round.complete?"已结算":"已分桌",round.complete?"good":"dim")}
         <span class="draw-chevron" aria-hidden="true"></span>
       </summary>
-      <div class="event-draw-grid">${[...round.tables].sort((a,b)=>Number(myTable(b))-Number(myTable(a))).map(table=>`<section class="event-draw-table ${myTable(table)?"draw-my-table":""}">
+      <div class="event-draw-grid">${[...round.tables].sort((a,b)=>Number(myTable(b))-Number(myTable(a))).map(table=>`<section class="event-draw-table ${myTable(table)?"draw-my-table":""}" data-draw-table="${table.number}" tabindex="-1">
         <header><div class="draw-table-title"><h3>第 ${table.number} 桌</h3>${myTable(table)?badge("我的桌","seat-marker seat-table"):""}</div>
           <small>${table.seats.length} 人 · ${table.advanceTotal?(detail.event.advanceByTeamScore?`全场前 ${table.advanceTotal/detail.event.teamSize} 队晋级`:`全场总积分前 ${table.advanceTotal} 名晋级`):table.advanceCount?(detail.event.advanceByTeamScore?"按团队总分晋级":`前 ${table.advanceCount} 晋级`):"决赛"}</small></header>
         <ol>${table.seats.map((seat,seatIndex)=>`<li class="event-draw-seat${seat.teamName&&seatIndex>0&&seat.teamName!==table.seats[seatIndex-1].teamName?" draw-team-start":""}">
@@ -1336,15 +1317,6 @@ function eventEditPayload(form,data) {
   return payload;
 }
 
-function registrationFacts(detail) {
-  const event=detail.event;
-  const joined=["confirmed","waitlisted"].includes(detail.myRegistration);
-  return `<div data-registration-fact><dt>正式报名</dt><dd>${event.confirmed} / ${event.capacity} 人</dd></div>
-            ${detail.reserveSignupOpen?`<div data-registration-fact><dt>替补报名</dt><dd>开放至开赛前</dd></div>`:""}
-            <div data-registration-fact><dt>候补</dt><dd>${event.waiting} 人</dd></div>
-            ${joined||detail.myRegistration==="removed"?`<div data-registration-fact><dt>我的报名</dt><dd>${detail.myRegistration==="removed"?badge("已判弃权","dim"):badge(detail.myRegistration==="confirmed"?"已报名":"候补中","good")}</dd></div>`:""}`;
-}
-
 function withdrawalControl(detail) {
   const policy=detail.withdrawal;
   const active=policy?.allowed ?? (["confirmed","waitlisted"].includes(detail.myRegistration)
@@ -1387,29 +1359,23 @@ async function eventDetail(id) {
     `<div class="grid event-detail-grid detail-switcher" data-event="${id}" data-share-title="${escape(event.title)}" data-share-start="${escape(eventStartLabel(event))}" data-share-slots="${Math.max(0,event.capacity-event.confirmed)}" data-registration="${escape(detail.myRegistration||"")}" data-event-status="${event.status}" data-withdrawal-version="${detail.withdrawalVersion||""}" data-withdrawal="${escape(JSON.stringify(detail.withdrawal??null))}" data-stage="${board.stageNo||1}" data-signup-open="${open}" data-reward-phase="${eventRewardPhase(event)}">
       <div class="stack event-main-column">
         ${cancelled?cancellation:""}
-        ${["running","drawn"].includes(event.status)?((me?.platformAdmin||event.organizerId===me?.id?operations("event",id):"")+(joined&&board.stageNo>1&&event.teamMode==="individual"?operations("reserve",id):"")):""}
+        ${["running","drawn"].includes(event.status)?(eventConsole(detail,board)+(joined&&board.stageNo>1&&event.teamMode==="individual"?operations("reserve",id):"")):""}
         <nav id="match-links" class="section-links" aria-label="赛事快捷导航"></nav>
         ${open&&eligible&&needsTeamSignup(event)?freeTeamSignup(detail):""}
         ${reservePicker(detail,escape)}
         <div class="stack" data-score-sync>${eventScoreSections(detail,board)}</div>
-        ${canAppeal?submitCase("event",id):""}
       </div>
       <div class="stack event-support-column">
-        <section class="panel event-summary" data-pane="info"><h2>赛事说明</h2><p class="event-instructions">${escape(event.instructions)}</p>
-          <dl class="event-facts">
-            <div><dt>主办方</dt><dd>${escape(event.organizer)}${me?.platformAdmin&&me.id!==event.organizerId?badge("你是协办管理员","dim"):""}</dd></div>
-            <div><dt>报名开始</dt><dd>${event.signupOpensAt?date(event.signupOpensAt):"发布即开放"}</dd></div>
-            <div><dt>报名截止</dt><dd>${date(event.signupClosesAt)}</dd></div>
-            ${registrationFacts(detail)}
-          </dl>
+        <section class="panel event-summary" data-pane="info">
+          <div data-event-brief>${eventBrief(detail,me,date)}</div>
           <div data-withdraw-control>${withdrawalControl(detail)}</div>
         </section>
-      <section class="panel stack event-schedule" data-pane="schedule"><h2>各轮开赛时间</h2>
-        <p>第 1 轮 · ${eventStartLabel(event)}（北京时间）</p>
-        ${roundScheduleList(detail.roundStartsAt,date)}
-        ${detail.canEditRoundSchedule?`<details><summary>设置后续轮次开赛时间</summary>
+        ${canAppeal?submitCase("event",id):""}
+      <section class="panel stack event-schedule" data-pane="schedule">
+        <div data-schedule-chart>${scheduleChart(detail,me?.id)}</div>
+        ${detail.canEditRoundSchedule && detail.schedule?.length!==1?`<details><summary>设置后续轮次开赛时间</summary>
           <form class="stack" data-form="event-round-schedule">
-            ${roundScheduleFields(detail.roundStartsAt,{lastRound:detail.rounds.length+1})}
+            ${roundScheduleFields(detail.roundStartsAt,{lastRound:detail.schedule?.length||detail.rounds.length+1})}
             <button type="submit" class="primary">保存各轮开赛时间</button>
           </form>
         </details>`:""}
@@ -1677,7 +1643,7 @@ function resumeRoute() {
 function restorePanels(previous, next) {
   const rules = next.querySelector(".report-rules");
   if (rules) rules.open = !!previous.querySelector(".report-rules[open]");
-  for (const key of ["data-event-history","data-draw-round","data-score-desk"]) {
+  for (const key of ["data-event-history","data-draw-round","data-score-desk","data-rank-team"]) {
     for (const panel of previous.querySelectorAll(`details[${key}]`)) {
       const match = next.querySelector(`details[${key}="${CSS.escape(panel.getAttribute(key))}"]`);
       if (match && (key!=="data-score-desk" || panel.hasAttribute("data-own-desk")===match.hasAttribute("data-own-desk")))
@@ -1804,7 +1770,9 @@ async function render() {
     if (version === renderVersion) {
       const scroll = changing ? hallState[route]?.scroll || 0 : window.scrollY;
       const previous = changing ? null : root.querySelector("[data-score-sync]");
+      const control=changing?null:root.querySelector(".match-console[open]");
       shell(html);
+      restoreConsole(control,root);
       const createForm=root.querySelector('[data-form="create-event"]');
       if(createForm) updateEventTemplatePreview(createForm);
       const current = root.querySelector("[data-score-sync]");
@@ -2038,6 +2006,31 @@ root.addEventListener("click", event => {
     input.value = "";
     filterHall(input);
     input.focus();
+    return;
+  }
+  if(event.target.closest("[data-show-standing]")) {
+    const mine=root.querySelector("[data-my-standing]");
+    if(!mine) return;
+    const team=mine.querySelector("details");
+    if(team) team.open=true;
+    const scroll=mine.closest(".ranking-scroll");
+    const row=mine.getBoundingClientRect(), box=scroll.getBoundingClientRect();
+    scroll.scrollTop+=row.top-box.top-scroll.querySelector(".point-columns").offsetHeight;
+    (team?.querySelector("summary")||mine.querySelector("button")||scroll).focus({preventScroll:true});
+    scroll.scrollIntoView({block:"nearest"});
+    return;
+  }
+  const desk = event.target.closest("[data-cup-table]");
+  if (desk) {
+    const round = root.querySelector(`[data-draw-round="${desk.dataset.cupRound}"]`);
+    const table = round?.querySelector(`[data-draw-table="${desk.dataset.cupTable}"]`);
+    if (!table) return showNotice("分桌已更新，请刷新后查看");
+    sectionScroll.set("schedule",window.scrollY);
+    selectedSection = "draw";
+    updateSectionLinks();
+    round.open = true;
+    table.focus({preventScroll:true});
+    table.scrollIntoView({block:"center",behavior:"instant"});
     return;
   }
   const section = event.target.closest(".section-links [data-section]");
@@ -2320,9 +2313,9 @@ async function syncScores(force=false) {
       const changed=!promoted && panel.dataset.registration!==registration;
       panel.dataset.stage=String(board.stageNo||1);
       panel.dataset.withdrawalVersion=detail.withdrawalVersion||"";
-      const facts=panel.querySelector(".event-facts");
-      facts.querySelectorAll("[data-registration-fact]").forEach(row=>row.remove());
-      facts.insertAdjacentHTML("beforeend",registrationFacts(detail));
+      const brief=panel.querySelector("[data-event-brief]");
+      fragment.innerHTML=eventBrief(detail,me,date);
+      if(brief && brief.innerHTML!==fragment.innerHTML) brief.replaceChildren(fragment.content);
       const reserveJoin=root.querySelector('[data-action="event-reserve-signup"]');
       const canReserve=!!detail.reserveSignupOpen&&!["confirmed","waitlisted","removed"].includes(registration);
       const signupOpen=!detail.reserveSignupOpen && eventRegistrationOpen(detail.event);
@@ -2356,6 +2349,22 @@ async function syncScores(force=false) {
           return;
         }
       }
+      const control=panel.querySelector(".match-console");
+      if(control && board.organizer && board.desks.length) {
+        const changed=control.dataset.stageNo!==String(board.stageNo) || current.dataset.refreshVersion!==snapshot;
+        syncEventConsole(control,detail,board);
+        if(control.open && (force || changed)) control.dispatchEvent(new Event("console-refresh",{bubbles:true}));
+      } else if(control) control.remove();
+      // 只更新图表，保留主办方正在编辑的开赛时间和当前桌次焦点。
+      const chart=panel.querySelector("[data-schedule-chart]");
+      if(chart) {
+        fragment.innerHTML=scheduleChart(detail,me?.id);
+        if(fragment.innerHTML!==chart.innerHTML) {
+          const focus=chart.querySelector("[data-cup-table]:focus")?.dataset;
+          chart.replaceChildren(fragment.content);
+          if(focus) chart.querySelector(`[data-cup-round="${focus.cupRound}"][data-cup-table="${focus.cupTable}"]`)?.focus({preventScroll:true});
+        }
+      }
       fragment.innerHTML=eventScoreSections(detail,board);
     } else {
       fragment.innerHTML=await carDetail(car.dataset.car,true);
@@ -2378,6 +2387,8 @@ async function syncScores(force=false) {
     const nextHtml=event?Array.from(replacement.children,child=>child.outerHTML).join(""):replacement.innerHTML;
     if((event?Array.from(current.children,child=>child.outerHTML).join(""):current.innerHTML)!==nextHtml) {
       const rankingOffset=current.querySelector(".ranking-scroll")?.scrollTop;
+      const focusedTeam=document.activeElement.closest("details[data-rank-team]")?.dataset.rankTeam;
+      const focusedStanding=document.activeElement.matches("[data-show-standing]");
       const search=current.querySelector("[data-roster-search]");
       const selection=search && document.activeElement===search ? [search.selectionStart,search.selectionEnd] : null;
       updateScoreContent(current,replacement,showNotice);
@@ -2386,8 +2397,10 @@ async function syncScores(force=false) {
         field?.focus({preventScroll:true});
         field?.setSelectionRange(...selection);
       }
-      if(rankingOffset) current.querySelector(".ranking-scroll")?.scrollTo(0,rankingOffset);
       updateSectionLinks();
+      if(rankingOffset) current.querySelector(".ranking-scroll")?.scrollTo(0,rankingOffset);
+      if(focusedTeam) current.querySelector(`[data-rank-team="${CSS.escape(focusedTeam)}"] summary`)?.focus({preventScroll:true});
+      if(focusedStanding) current.querySelector("[data-show-standing]")?.focus({preventScroll:true});
     }
     if(updatedEvent) {
       const share=root.querySelector("[data-event]").dataset;
@@ -2655,5 +2668,18 @@ window.addEventListener("hashchange", render);
 render();
 
 bindOperations(root,api,showNotice,render,false);
+bindConsole(root,showNotice,()=>syncScores(true),(box,id,state)=>{
+  const desk=root.querySelector(`[data-score-desk="${id}"]`);
+  if(!desk) return showNotice("桌次已变动，请刷新战况",true);
+  const history=state==="done" && (root.querySelector(`[data-event-history="${box.dataset.stageNo}-${desk.dataset.tableNumber}"]`)
+    || root.querySelector(`[data-event-history="rotation-${box.dataset.stageNo}"]`));
+  const target=history || (state==="seating" && root.querySelector(".event-seating")) || desk;
+  selectedSection=target.closest("[data-pane]").dataset.pane;
+  updateSectionLinks();
+  if(target.matches("details")) target.open=true;
+  const focus=target.querySelector("summary,button") || target;
+  focus.focus({preventScroll:true});
+  target.scrollIntoView({block:"start"});
+});
 
 bindCrown(root,api,render,showNotice);

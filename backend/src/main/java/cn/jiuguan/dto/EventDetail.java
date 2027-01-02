@@ -19,6 +19,7 @@ public record EventDetail(
     boolean canEdit,
     String editVersion,
     Map<Integer, Instant> roundStartsAt,
+    List<EventScheduleRound> schedule,
     boolean canEditRoundSchedule,
     EventSeating seating,
     boolean reserveInvitationsOpen,

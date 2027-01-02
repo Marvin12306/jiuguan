@@ -105,6 +105,10 @@ for stage, quota in enumerate((16,8,None), 1):
     board = call(path+"/scores",token=owner)
     assert board["stageNo"] == stage and len(board["desks"]) == 4-stage
     active = call(path, token=viewer)
+    route = active["schedule"]
+    assert len(route)==3 and route[stage-1]["state"]=="ready"
+    assert all(r["state"]=="completed" for r in route[:stage-1])
+    assert all(r["state"]=="upcoming" for r in route[stage:])
     assert active["event"]["teammatesTogether"] and active["tables"] == active["rounds"][stage-1]["tables"]
     assert len(active["tables"]) == 4-stage
     for table in active["tables"]:
@@ -116,6 +120,8 @@ for stage, quota in enumerate((16,8,None), 1):
             call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
         call(game+"/confirm","POST",token=owner,expected=204)
     result = call(path, token=viewer)
+    assert result["schedule"][stage-1]["state"]=="completed"
+    assert all(d["confirmedGames"]==1 for d in result["schedule"][stage-1]["desks"])
     tables = result["rounds"][stage-1]["tables"]
     assert all(t["advanceTotal"] == quota for t in tables)
     if quota:
@@ -157,6 +163,23 @@ def test_rotation(template, team=False):
         time.sleep(.25)
     earned = Counter()
     originals = {}
+    confirmed = {}
+    def check_details(board):
+        if not team:
+            assert all("members" not in row for row in board["leaderboard"])
+            return
+        actual = {}
+        for row in board["leaderboard"]:
+            assert len(row["members"]) == 2
+            assert sum(m["points"] for m in row["members"]) == row["points"]
+            assert sum(len(m["games"]) for m in row["members"]) == row["games"]
+            for member in row["members"]:
+                assert member["points"] == sum(g["points"] for g in member["games"])
+                for g in member["games"]:
+                    key = member["name"],g["game"]
+                    assert key not in actual
+                    actual[key] = (row["name"], g["table"], g["rank"], g["points"])
+        assert actual == confirmed
     for n in range(1,count+1):
         board = scores()
         assert board["rotationEvery"] == frequency and len(board["desks"]) == 2
@@ -172,7 +195,9 @@ def test_rotation(template, team=False):
                 originals[seat["name"],n] = desk["number"]
                 earned[seat["teamName"] if team else seat["name"]] += 9 if rank == 1 else 9-rank
                 call(game+"/seats/"+seat["id"],"PUT",{"rank":rank,"version":0},owner,204)
-            assert sum(row["points"] for row in scores()["leaderboard"]) == (2*(n-1)+i)*37
+            unconfirmed = scores()
+            check_details(unconfirmed)
+            assert sum(row["points"] for row in unconfirmed["leaderboard"]) == (2*(n-1)+i)*37
             if i and n == frequency:
                 def confirm(_):
                     return call(game+"/confirm","POST",token=owner,expected=(204,409))
@@ -180,8 +205,14 @@ def test_rotation(template, team=False):
                     assert sorted(pool.map(confirm, range(2))) == [204,409]
             else:
                 call(game+"/confirm","POST",token=owner,expected=204)
+            if team:
+                for rank,seat in enumerate(desk["seats"],1):
+                    confirmed[seat["name"],n] = (seat["teamName"],desk["number"],rank,9 if rank==1 else 9-rank)
             if not i:
                 mid = scores()
+                check_details(mid)
+                if team and n == 1:
+                    assert all(sorted(len(m["games"]) for m in r["members"]) == [0,1] for r in mid["leaderboard"])
                 assert {r["name"]:r["points"] for r in mid["leaderboard"]} == earned
                 if n < count and n % frequency == 0:
                     assert mid["desks"][0]["waitingForTables"] and not mid["desks"][0]["open"]
@@ -190,6 +221,7 @@ def test_rotation(template, team=False):
         assert all(g["table"] == originals[row["name"],g["game"]] for t in after["history"]
                    for row in t["standings"] for g in row["games"])
         if n < count:
+            check_details(after)
             assert {r["name"]:r["points"] for r in after["leaderboard"]} == earned
             first, new = before[0]["seats"], after["desks"][0]["seats"]
             if n % frequency == 0:
